@@ -1,0 +1,11 @@
+#write test.ts {
+function f(n: number) {
+  return g(n);
+}
+function g(n: number) {
+  return f(n);
+}
+#}
+#check errors {
+test.ts:5:10: error: 'f' calls itself, so it needs a return type
+#}

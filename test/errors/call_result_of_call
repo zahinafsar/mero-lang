@@ -1,0 +1,9 @@
+#write test.ts {
+function f(): number {
+  return 1;
+}
+f()();
+#}
+#check errors {
+test.ts:4:1: error: this cannot be called yet
+#}

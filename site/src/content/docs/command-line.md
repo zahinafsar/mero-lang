@@ -1,0 +1,29 @@
+---
+title: Command line
+description: Every option of the trust command.
+---
+
+```sh
+trust build <file.ts> [options]
+```
+
+`trust build` compiles one `.ts` file into a program.
+
+| Option | Effect |
+|---|---|
+| `-o <path>` | Where to write the program |
+| `--release` | Optimize for speed |
+| `--release-fast` | Optimize for speed and drop array bounds checks |
+| `--native` | Tune for the CPU of this machine |
+
+Without `-o`, the program goes to the current folder and is named after the source file, so `src/main.ts` becomes `main`.
+
+If you pass more than one of the release options, the last one counts.
+
+## Portable programs
+
+Programs run on macOS 13.3 or later, on any Mac with Apple silicon. With `--native`, they may only run on a Mac with the same CPU or a newer one.
+
+## Exit codes
+
+`trust build` exits with 0 when it succeeds and 1 when it fails. A finished program exits with 0, and one that stops with a panic exits with 1.

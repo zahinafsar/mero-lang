@@ -1,0 +1,6 @@
+#write test.ts {
+let a: number32 = 6 / 2;
+#}
+#check errors {
+test.ts:1:21: error: type 'number' cannot be used as 'number32' without a conversion, write number32(...)
+#}

@@ -1,0 +1,7 @@
+#write test.ts {
+let a: unumber8 = 1;
+let b = a === -1;
+#}
+#check errors {
+test.ts:2:15: error: this value does not fit in unumber8
+#}

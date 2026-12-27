@@ -1,0 +1,41 @@
+---
+import { Moon, Search, Sun } from "@lucide/astro";
+import { link, repository } from "../lib/site";
+import Mark from "./Mark.astro";
+
+interface Props {
+  current?: "docs" | "benchmarks";
+  isWide?: boolean;
+  isBrand?: boolean;
+}
+
+const { current, isWide = false, isBrand = false } = Astro.props;
+const entries = [
+  { id: "docs", label: "Docs", href: link("/docs/") },
+  { id: "benchmarks", label: "Benchmarks", href: link("/docs/benchmarks/") },
+  { id: "github", label: "GitHub", href: repository },
+];
+---
+
+<header class:list={["header", { "header-wide": isWide, "header-brand": isBrand }]}>
+  <div class="header-inner">
+    <a class="logo" href={link("/")} aria-label="trust home">
+      <Mark />
+      <span>trust</span>
+    </a>
+    <nav class="header-nav" aria-label="Main">
+      {entries.map((entry) => (
+        <a href={entry.href} aria-current={entry.id === current ? "true" : undefined}>{entry.label}</a>
+      ))}
+    </nav>
+    <button class="search-button" type="button" data-search-open aria-label="Search the docs">
+      <Search size={18} aria-hidden="true" />
+      <span>Search</span>
+      <kbd>⌘K</kbd>
+    </button>
+    <button class="theme-button" type="button" data-theme-toggle aria-label="Switch between light and dark">
+      <Sun class="theme-sun" size={20} aria-hidden="true" />
+      <Moon class="theme-moon" size={20} aria-hidden="true" />
+    </button>
+  </div>
+</header>

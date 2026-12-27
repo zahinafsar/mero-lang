@@ -1,0 +1,7 @@
+#write test.ts {
+if true {
+}
+#}
+#check errors {
+test.ts:1:4: error: expected '(' but found 'true'
+#}

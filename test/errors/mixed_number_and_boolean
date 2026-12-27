@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 1 + true;
+#}
+#check errors {
+test.ts:1:11: error: types 'number' and 'boolean' cannot be mixed
+#}

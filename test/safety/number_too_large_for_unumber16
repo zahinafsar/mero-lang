@@ -1,0 +1,14 @@
+#write test.ts {
+let a = 65536;
+console.log(unumber16(a));
+#}
+#check debug panic {
+panic: value does not fit in unumber16
+  at test.ts:2:13
+#}
+#check release stdout {
+65535
+#}
+#check release-fast stdout {
+65535
+#}

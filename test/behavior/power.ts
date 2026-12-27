@@ -1,0 +1,12 @@
+let two = 2;
+console.log(two ** 10, two ** 0, two ** -1);
+console.log(2 ** 3 ** 2, (2 ** 3) ** 2);
+console.log((-two) ** 2, (-two) ** 3, -(two ** 2));
+console.log(2 * 3 ** 2, 2 ** 2 * 3);
+console.log(9 ** 0.5, two ** 0.5);
+console.log(NaN ** 0, 1 ** NaN, 1 ** Infinity, (-1) ** -Infinity);
+console.log((-8) ** 0.5, 0 ** 0, 0 ** -1);
+let small: float32 = 1.5;
+console.log(small ** 2);
+two **= 5;
+console.log(two);

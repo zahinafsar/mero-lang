@@ -1,0 +1,15 @@
+let a = 1;
+let b = 2;
+console.log(a < b, a <= b, a > b, a >= b);
+console.log(a < a, a <= a, a > a, a >= a);
+console.log(a === b, a !== b, a == a, a != a);
+let low: number8 = -1;
+let high: number8 = 1;
+console.log(low < high, low > high, low <= -1, high >= 2);
+let big: unumber8 = 255;
+let little: unumber8 = 1;
+console.log(big > little, big < little, big >= 255, little <= 0);
+let bigger: unumber64 = 18446744073709551615;
+console.log(bigger > 1, bigger < 1);
+console.log(true === true, true === false, true !== false);
+console.log(1 < 2 === true, 1 + 1 === 2);

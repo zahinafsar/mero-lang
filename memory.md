@@ -2,7 +2,7 @@
 
 Context for anyone (or any AI session) picking this project up. Update it when a decision, milestone or known gap changes.
 
-Last updated: 2026-12-17
+Last updated: 2026-12-27
 
 ## Goal
 
@@ -22,6 +22,9 @@ A compiled language that looks like TypeScript. `trust build main.ts` produces a
 | Compiler language | C++ with our own hand-written parser (Rust with oxc was considered and dropped) |
 | Backend | LLVM (Cranelift and generating C were considered and dropped) |
 | First platform | macOS arm64 only |
+| Marketing | Present trust as its own new language. Never brand it as TypeScript on the site, in the docs or in the README intro |
+| Site look | Yellow and black, own layout that must not look like a copy of deno.com |
+| Logo | Same style as the TypeScript logo but with Tr (small r): yellow `#ebcf47` rounded square, black `#1c1a17` letters bottom right, colors swapped on yellow backgrounds and in the favicon, glossy 3D finish (`site/src/components/Mark.astro`, `site/public/favicon.svg`) |
 
 An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not bring it back.
 
@@ -49,7 +52,7 @@ Confirm 1 to 3 before building milestone 2, since it depends on them.
 
 `README.md` holds the full task list. Tick items there as they land. The split of milestones 6 to 10 is proposed, not confirmed by the user.
 
-Milestone 1 builds, both examples give the expected results in debug and release, and the four benchmarks match Rust and Node output. There is no automated test suite yet. Most error messages and less common operators have not been exercised.
+Milestone 1 builds, both examples give the expected results in debug and release, and the four benchmarks match Rust and Node output. An automated test suite was written on 2026-12-27 in the style of Zig's `test` directory, but it has not been run yet.
 
 ## Build and use
 
@@ -74,6 +77,9 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `src/main.cpp` | Command line and linking |
 | `runtime/runtime.cpp` | Printing, string comparison, power, panics. Linked into every program |
 | `lib/trust.d.ts`, `tsconfig.json` | Editor support for the new number types |
+| `test/` | Test cases and `run.py`, the runner behind `make test` |
+| `.github/workflows/` | `ci.yml` tests, `release.yml` publishes on `v*` tags, `site.yml` deploys the website |
+| `site/` | Marketing page, docs and `install.sh`. Astro, hosted on GitHub Pages |
 | `examples/`, `benchmarks/` | Sample programs, and matching trust and Rust benchmarks |
 
 There is no separate typed IR yet: codegen works directly from the checked syntax tree.
@@ -109,6 +115,14 @@ Median times. 7 runs for trust and Rust, 3 for Node. trust `--release` on LLVM 2
 | mandelbrot | 1282 ms | 1277 ms | 1315 ms |
 
 These cover only math, loops and calls. Nothing here tests memory allocation.
+
+## Releases
+
+- `make STATIC=1` links LLVM and zstd into the compiler, so users do not need Homebrew. They still need Apple's command line tools for linking.
+- Release binaries need macOS 15, because Homebrew's static LLVM is built for the runner's macOS version.
+- Binaries are signed ad hoc, not notarized.
+- The workflows, static build and website were written on 2026-12-27 and have not been run yet.
+- When a feature lands, update `site/src/content/docs/status.md` and the language pages.
 
 ## Working rules
 

@@ -1,0 +1,6 @@
+#write test.ts {
+let a: unumber32 = -1;
+#}
+#check errors {
+test.ts:1:20: error: this value does not fit in unumber32
+#}

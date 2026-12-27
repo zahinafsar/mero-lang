@@ -1,0 +1,8 @@
+#write test.ts {
+if (true) {
+  {
+  }
+#}
+#check errors {
+test.ts:1:11: error: this '{' is never closed
+#}

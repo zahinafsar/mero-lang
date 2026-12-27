@@ -1,0 +1,16 @@
+#write source/main.ts {
+console.log("hello");
+#}
+#trust build source/main.ts
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}
+#check exists main
+#check missing source/main
+#run main
+#check exit 0
+#check stdout {
+hello
+#}

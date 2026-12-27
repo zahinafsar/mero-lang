@@ -1,0 +1,10 @@
+#write main.ts {
+console.log("hello");
+#}
+#trust build main.ts -o
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+-o needs a path
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let a = true ? 1;
+#}
+#check errors {
+test.ts:1:17: error: expected ':' but found ';'
+#}

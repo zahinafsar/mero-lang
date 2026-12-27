@@ -1,0 +1,7 @@
+#write test.ts {
+let a: unumber32 = 1;
+let b = -a;
+#}
+#check errors {
+test.ts:2:9: error: an unsigned unumber32 cannot be negated
+#}

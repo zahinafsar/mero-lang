@@ -1,0 +1,10 @@
+#write test.ts {
+function f() {
+  return total;
+}
+f();
+let total = 1;
+#}
+#check errors {
+test.ts:2:10: error: 'total' is used before it is declared, adding a return type to 'f' may fix this
+#}

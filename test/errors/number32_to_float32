@@ -1,0 +1,7 @@
+#write test.ts {
+let a: number32 = 1;
+let b: float32 = a;
+#}
+#check errors {
+test.ts:2:18: error: type 'number32' cannot be used as 'float32' without a conversion, write float32(...)
+#}

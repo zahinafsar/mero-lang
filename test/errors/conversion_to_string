@@ -1,0 +1,6 @@
+#write test.ts {
+let a = String(5);
+#}
+#check errors {
+test.ts:1:9: error: cannot find function 'String'
+#}

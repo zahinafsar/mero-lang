@@ -1,0 +1,7 @@
+#write test.ts {
+for await (const a of b) {
+}
+#}
+#check errors {
+test.ts:1:5: error: 'for await' is not supported yet
+#}

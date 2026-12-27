@@ -1,0 +1,16 @@
+let a: float32 = 0.1;
+let b: float32 = 0.2;
+console.log(a, b);
+let one: float32 = 1;
+let three: float32 = 3;
+console.log(one / three, one + three, three - one, three * three);
+console.log(three % 2, -three, +three);
+let wide: number = a;
+console.log(wide);
+let precise: float32 = 16777217;
+console.log(precise);
+console.log(one / 0, -one / 0);
+console.log(one < three, one === 1, one !== one);
+one++;
+one += 0.5;
+console.log(one);

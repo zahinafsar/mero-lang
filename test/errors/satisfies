@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 1 satisfies number;
+#}
+#check errors {
+test.ts:1:11: error: 'satisfies' is not supported yet
+#}

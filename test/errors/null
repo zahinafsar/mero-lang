@@ -1,0 +1,6 @@
+#write test.ts {
+let a = null;
+#}
+#check errors {
+test.ts:1:9: error: 'null' is not supported yet
+#}

@@ -1,0 +1,7 @@
+#write test.ts {
+function f<T>(a: T) {
+}
+#}
+#check errors {
+test.ts:1:11: error: generics are not supported yet
+#}

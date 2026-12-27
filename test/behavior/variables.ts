@@ -1,0 +1,15 @@
+let a = 1, b = 2, c = a + b;
+console.log(a, b, c);
+const d: number32 = 4;
+const e = d;
+let f: number32 = e;
+console.log(d, e, f);
+let $dollar = 1;
+let _under = 2;
+let camelCase9 = 3;
+let naïve = 4;
+console.log($dollar, _under, camelCase9, naïve);
+let of = 5;
+let type = 6;
+let as = 7;
+console.log(of, type, as);

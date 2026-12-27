@@ -1,0 +1,6 @@
+#write test.ts {
+let a: number[] = 1;
+#}
+#check errors {
+test.ts:1:14: error: this kind of type is not supported yet
+#}

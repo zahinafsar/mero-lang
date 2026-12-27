@@ -1,0 +1,6 @@
+#write test.ts {
+function f(a: number): number;
+#}
+#check errors {
+test.ts:1:30: error: function overloads are not supported yet
+#}

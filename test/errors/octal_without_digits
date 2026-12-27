@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 0o;
+#}
+#check errors {
+test.ts:1:9: error: this number has no digits
+#}

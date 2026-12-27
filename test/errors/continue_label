@@ -1,0 +1,8 @@
+#write test.ts {
+while (true) {
+  continue outer;
+}
+#}
+#check errors {
+test.ts:2:12: error: labels are not supported yet
+#}

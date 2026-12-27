@@ -1,0 +1,21 @@
+#write test.ts {
+let a: number8 = 127;
+console.log("before");
+a += 1;
+console.log("after");
+#}
+#check debug panic {
+panic: integer overflow
+  at test.ts:3:3
+#}
+#check debug stdout {
+before
+#}
+#check release stdout {
+before
+after
+#}
+#check release-fast stdout {
+before
+after
+#}

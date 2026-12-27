@@ -1,0 +1,8 @@
+#write test.ts {
+function f(): void {
+}
+let a = Number(f());
+#}
+#check errors {
+test.ts:3:16: error: converting 'void' to a number is not supported yet
+#}

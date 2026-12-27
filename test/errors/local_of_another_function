@@ -1,0 +1,11 @@
+#write test.ts {
+function f(): void {
+  let a = 1;
+}
+function g(): void {
+  console.log(a);
+}
+#}
+#check errors {
+test.ts:5:15: error: cannot find 'a'
+#}

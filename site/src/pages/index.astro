@@ -1,0 +1,261 @@
+---
+import "../styles/home.css";
+import Editor from "../components/Editor.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Mark from "../components/Mark.astro";
+import Tabs from "../components/Tabs.astro";
+import Terminal from "../components/Terminal.astro";
+import TerminalLines from "../components/TerminalLines.astro";
+import Base from "../layouts/Base.astro";
+import { benchmarks } from "../lib/benchmarks";
+import { absolute, link, repository } from "../lib/site";
+import type { TerminalLine } from "../lib/terminal";
+
+const command = (text: string): TerminalLine => ({ kind: "command", text });
+
+const installs = [
+  { tab: "Script", commands: [`curl -fsSL ${absolute("/install.sh", Astro.site)} | sh`] },
+  {
+    tab: "From source",
+    commands: ["brew install llvm@22", `git clone ${repository}.git`, "cd trust-lang && make"],
+  },
+];
+
+const fibonacci = `function fibonacci(n: number32): number32 {
+  if (n < 2) {
+    return n;
+  }
+  return fibonacci(n - 1) + fibonacci(n - 2);
+}
+
+console.log("fibonacci(30) =", fibonacci(30));`;
+
+const fibonacciRun: TerminalLine[] = [
+  command("trust build fibonacci.ts --release"),
+  command("./fibonacci"),
+  { kind: "accent", text: "fibonacci(30) = 832040" },
+];
+
+const sizes = [
+  { name: "number8", bits: 8, range: "-128 to 127" },
+  { name: "number16", bits: 16, range: "-32,768 to 32,767" },
+  { name: "number32", bits: 32, range: "about 2 billion either way" },
+  { name: "number64", bits: 64, range: "about 9 quintillion either way" },
+];
+
+const overflow = `let small: number8 = 127;
+small += 1;
+console.log(small);`;
+
+const cart = `let total: number64 = 0;
+let price = 5;
+total = price;
+console.log(total);`;
+
+const scenarios: {
+  tab: string;
+  about: string;
+  file: string;
+  code: string;
+  line: number;
+  column: number;
+  isMarked: boolean;
+  output: TerminalLine[];
+}[] = [
+  {
+    tab: "While you work",
+    about: "Debug builds stop at the first overflow and name the line.",
+    file: "overflow.ts",
+    code: overflow,
+    line: 2,
+    column: 7,
+    isMarked: true,
+    output: [
+      command("trust build overflow.ts"),
+      command("./overflow"),
+      { kind: "error", text: "panic: integer overflow" },
+      { kind: "output", text: "  at overflow.ts:2:7" },
+    ],
+  },
+  {
+    tab: "When you ship",
+    about: "Release builds drop the overflow checks and optimize for speed.",
+    file: "overflow.ts",
+    code: overflow,
+    line: 3,
+    column: 20,
+    isMarked: false,
+    output: [
+      command("trust build overflow.ts --release"),
+      command("./overflow"),
+      { kind: "accent", text: "-128" },
+    ],
+  },
+  {
+    tab: "When you slip",
+    about: "Compile errors point at the exact spot and suggest the fix.",
+    file: "cart.ts",
+    code: cart,
+    line: 3,
+    column: 9,
+    isMarked: true,
+    output: [
+      command("trust build cart.ts"),
+      {
+        kind: "error",
+        text: "cart.ts:3:9: error: type 'number' cannot be used as 'number64' without a conversion, write number64(...)",
+      },
+      { kind: "output", text: "  total = price;" },
+      { kind: "error", text: "          ^" },
+    ],
+  },
+];
+
+const ready = [
+  "Sized integers and floats", "Type inference", "Functions and recursion",
+  "Branches and loops", "Overflow checks", "Native programs for Apple silicon",
+];
+const missing = [
+  "Arrays and objects", "Joining strings", "Classes and closures",
+  "Programs with several files", "Files and networking", "Linux and Windows",
+];
+---
+
+<Base
+  title="trust: a small language for fast programs"
+  description="trust is a new programming language that compiles straight to machine code, with exact number types and checked arithmetic."
+>
+  <Header isBrand />
+  <main id="main" tabindex="-1">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <h1><span>Small language.</span> <span>Fast programs.</span></h1>
+          <p>trust is a new programming language that compiles straight to machine code. No virtual machine, no garbage collector, just a program that runs by itself.</p>
+          <div class="actions">
+            <a class="button" href={link("/docs/first-program/")}>Write your first program</a>
+            <a class="button button-outline" href={link("/docs/")}>Read the docs</a>
+          </div>
+        </div>
+        <Mark class="hero-mark" />
+      </div>
+    </section>
+
+    <section class="install container" id="install">
+      <h2 class="visually-hidden">Install trust</h2>
+      <Tabs id="install" label="Ways to install" tabs={installs.map((install) => install.tab)} class="window">
+        {installs.map((install, index) => (
+          <div role="tabpanel" id={`install-panel-${index}`} aria-labelledby={`install-tab-${index}`} hidden={index !== 0}>
+            <TerminalLines lines={install.commands.map(command)} copy={install.commands.join("\n")} />
+          </div>
+        ))}
+      </Tabs>
+      <p>For macOS 15 on Apple silicon. <a href={link("/docs/installation/")}>Requirements</a></p>
+    </section>
+
+    <section class="band container split">
+      <div>
+        <h2>Easy to read, compiled all the way down</h2>
+        <p>Functions, loops and types look familiar from the first line. Types are inferred where they are obvious, and LLVM turns the result into optimized machine code.</p>
+        <a class="text-link" href={link("/docs/functions/")}>Learn about functions</a>
+      </div>
+      <div class="window-stack">
+        <Editor file="fibonacci.ts" code={fibonacci} line={8} column={47} />
+        <Terminal lines={fibonacciRun} />
+      </div>
+    </section>
+
+    <section class="band container">
+      <div class="heading">
+        <h2>Numbers that say how big they are</h2>
+        <p>Pick the width you need. Safe conversions happen for you, and anything that could lose data has to be written out.</p>
+      </div>
+      <dl class="sizes">
+        {sizes.map((size) => (
+          <div>
+            <dt>{size.name}</dt>
+            <dd><i style={`width: ${(size.bits / 64) * 100}%`}></i><span>{size.range}</span></dd>
+          </div>
+        ))}
+      </dl>
+      <a class="text-link" href={link("/docs/number-types/")}>See every number type</a>
+    </section>
+
+    <section class="band band-dark">
+      <div class="container">
+        <div class="heading">
+          <h2>It tells you when something is wrong</h2>
+        </div>
+        <Tabs id="scenario" label="Compiler examples" tabs={scenarios.map((scenario) => scenario.tab)} class="scenarios">
+          {scenarios.map((scenario, index) => (
+            <div role="tabpanel" id={`scenario-panel-${index}`} aria-labelledby={`scenario-tab-${index}`} hidden={index !== 0}>
+              <p>{scenario.about}</p>
+              <div class="workspace">
+                <Editor
+                  file={scenario.file}
+                  code={scenario.code}
+                  line={scenario.line}
+                  column={scenario.column}
+                  isMarked={scenario.isMarked}
+                />
+                <Terminal lines={scenario.output} />
+              </div>
+            </div>
+          ))}
+        </Tabs>
+      </div>
+    </section>
+
+    <section class="band container">
+      <div class="heading">
+        <h2>About as fast as Rust</h2>
+        <p>Median run time of four small programs on an Apple M3 Pro. They test math, loops and calls, not memory.</p>
+      </div>
+      <div class="benchmarks">
+        {benchmarks.map((benchmark) => (
+          <section class="benchmark" aria-label={benchmark.name}>
+            <div>
+              <h3>{benchmark.name}</h3>
+              <p>{benchmark.about}</p>
+            </div>
+            <dl>
+              {benchmark.rows.map((row) => (
+                <div class:list={["bar", { "bar-trust": row.label === "trust" }]}>
+                  <dt>{row.label}</dt>
+                  <dd><span><i style={`width: ${row.width}%`}></i></span>{row.seconds}s</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+      <a class="text-link" href={link("/docs/benchmarks/")}>How these were measured</a>
+    </section>
+
+    <section class="band container progress">
+      <div class="heading">
+        <h2>Young, and open about it</h2>
+        <p>trust has finished the first of ten milestones. It is ready to play with, not to run your business on.</p>
+        <a class="text-link" href={link("/docs/status/")}>Status and roadmap</a>
+      </div>
+      <div>
+        <h3>Works today</h3>
+        <ul>{ready.map((item) => <li>{item}</li>)}</ul>
+      </div>
+      <div class="progress-missing">
+        <h3>Not yet</h3>
+        <ul>{missing.map((item) => <li>{item}</li>)}</ul>
+      </div>
+    </section>
+
+    <section class="closing">
+      <div class="container">
+        <h2>Give it an afternoon</h2>
+        <a class="button" href="#install">Install trust</a>
+        <Mark class="closing-mark" />
+      </div>
+    </section>
+  </main>
+  <Footer />
+</Base>

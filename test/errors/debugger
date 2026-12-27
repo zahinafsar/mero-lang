@@ -1,0 +1,6 @@
+#write test.ts {
+debugger;
+#}
+#check errors {
+test.ts:1:1: error: 'debugger' is not supported yet
+#}

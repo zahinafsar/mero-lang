@@ -1,0 +1,6 @@
+#write test.ts {
+let a = number8();
+#}
+#check errors {
+test.ts:1:9: error: number8(...) takes exactly one value
+#}

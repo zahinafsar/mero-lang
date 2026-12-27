@@ -1,0 +1,28 @@
+#write test.ts {
+function divide(a: number32, b: number32): number32 {
+  return a / b;
+}
+console.log(divide(6, 3));
+console.log(divide(6, 0));
+#}
+#check debug panic {
+panic: division by zero
+  at test.ts:2:12
+#}
+#check debug stdout {
+2
+#}
+#check release panic {
+panic: division by zero
+  at test.ts:2:12
+#}
+#check release stdout {
+2
+#}
+#check release-fast panic {
+panic: division by zero
+  at test.ts:2:12
+#}
+#check release-fast stdout {
+2
+#}

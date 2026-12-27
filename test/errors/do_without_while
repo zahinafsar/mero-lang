@@ -1,0 +1,7 @@
+#write test.ts {
+do {
+} until (true);
+#}
+#check errors {
+test.ts:2:3: error: expected 'while' but found 'until'
+#}

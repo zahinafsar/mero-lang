@@ -1,0 +1,6 @@
+#write test.ts {
+delete a;
+#}
+#check errors {
+test.ts:1:1: error: 'delete' is not supported yet
+#}

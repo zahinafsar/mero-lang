@@ -1,0 +1,7 @@
+#write test.ts {
+let a: number32 = 1;
+let b: number8 = a;
+#}
+#check errors {
+test.ts:2:18: error: type 'number32' cannot be used as 'number8' without a conversion, write number8(...)
+#}

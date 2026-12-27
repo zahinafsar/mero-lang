@@ -1,0 +1,6 @@
+#write test.ts {
+console.log(...a);
+#}
+#check errors {
+test.ts:1:13: error: spread arguments are not supported yet
+#}

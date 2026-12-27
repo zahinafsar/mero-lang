@@ -1,0 +1,8 @@
+#write test.ts {
+function f(): void {
+}
+let a = f;
+#}
+#check errors {
+test.ts:3:9: error: using a function as a value is not supported yet
+#}

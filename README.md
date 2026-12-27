@@ -1,6 +1,6 @@
 # trust
 
-A compiled language that looks like TypeScript. `trust build main.ts` produces a native binary, with no Node and no garbage collector.
+A small programming language that compiles to machine code. `trust build main.ts` produces a native binary, with no virtual machine and no garbage collector.
 
 **Status:** early. Milestone 1 of 10 is done. Math, loops, functions and printing work on macOS arm64. Arrays, objects, string joining and modules do not exist yet.
 
@@ -12,6 +12,49 @@ Needs Homebrew `llvm@22` and Apple clang.
 make
 ./build/trust build examples/hello.ts -o hello --release
 ./hello
+```
+
+## Tests
+
+```
+make test
+make test FILTER=errors/const
+```
+
+The layout follows Zig's `test` directory:
+
+| Path | Checks |
+|---|---|
+| `test/behavior` | Programs with expected output, in debug, release and release-fast |
+| `test/errors` | The exact position and message of each compile error |
+| `test/safety` | Panics in debug, and what release does instead |
+| `test/cli` | Options, output files, exit codes and error formatting |
+
+A behavior case is a `.ts` file with a matching `.out` file. Every other case is one file made of `#write`, `#check`, `#trust` and `#run` directives.
+
+When a feature lands, its "not supported yet" case in `test/errors` becomes a behavior case.
+
+GitHub Actions runs the suite on every push to `main` and every pull request (`.github/workflows/ci.yml`).
+
+## Release
+
+Push a version tag. `.github/workflows/release.yml` builds the compiler with LLVM linked in, runs the tests, and publishes `trust-macos-arm64.tar.gz` with a checksum:
+
+```
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+`make STATIC=1` does the same build locally. Run `make clean` first when switching between the two.
+
+## Website
+
+`site/` holds the marketing page and the docs, built with Astro. `.github/workflows/site.yml` publishes it to GitHub Pages when `site/` changes on `main`.
+
+```
+cd site
+npm install
+npm run dev
 ```
 
 ## Up next
@@ -220,7 +263,7 @@ All of these must be true before 1.0:
 
 ## Known gaps today
 
-- There are no automated tests. The examples and benchmarks were checked by hand, and less common operators have not been exercised
+- The test suite has been written but not run yet, so expect some cases to need a compiler fix or a corrected expectation
 - `--release` and `--release-fast` behave the same until arrays exist
 - Only one input file per build
 - Editors treat sized types as plain `number`, so only the compiler reports missing conversions

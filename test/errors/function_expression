@@ -1,0 +1,7 @@
+#write test.ts {
+let a = function () {
+};
+#}
+#check errors {
+test.ts:1:9: error: 'function' is not supported yet
+#}

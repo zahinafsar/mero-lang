@@ -1,0 +1,11 @@
+let a: number32 = -8;
+console.log(a >> 1, a << 1);
+let b: unumber32 = 4294967288;
+console.log(b >> 1, b >>> 1, b << 1);
+let c: number32 = 1;
+let amount: number32 = 33;
+console.log(c << amount, c << 31, c << 32);
+let d: number8 = 127;
+console.log(d << 1, d << 8, d >> 9);
+let e: unumber16 = 65535;
+console.log(e >> 15, e >> 16, e >>> 17);

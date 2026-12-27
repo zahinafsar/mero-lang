@@ -1,0 +1,7 @@
+#write test.ts {
+function f(): number {
+}
+#}
+#check errors {
+test.ts:1:1: error: 'f' must return a number on every path
+#}

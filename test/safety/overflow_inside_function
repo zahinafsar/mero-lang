@@ -1,0 +1,16 @@
+#write test.ts {
+function add(a: unumber16, b: unumber16): unumber16 {
+  return a + b;
+}
+console.log(add(65530, 10));
+#}
+#check debug panic {
+panic: integer overflow
+  at test.ts:2:12
+#}
+#check release stdout {
+4
+#}
+#check release-fast stdout {
+4
+#}

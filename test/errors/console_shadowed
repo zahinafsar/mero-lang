@@ -1,0 +1,7 @@
+#write test.ts {
+let console = 1;
+console.log(1);
+#}
+#check errors {
+test.ts:2:9: error: this cannot be called yet
+#}

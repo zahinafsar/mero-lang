@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 1 in 2;
+#}
+#check errors {
+test.ts:1:11: error: 'in' is not supported yet
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let a = true ? 1 : "a";
+#}
+#check errors {
+test.ts:1:14: error: types 'number' and 'string' cannot be mixed
+#}

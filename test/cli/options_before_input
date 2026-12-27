@@ -1,0 +1,14 @@
+#write main.ts {
+console.log("hello");
+#}
+#trust build --release -o app main.ts
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}
+#run app
+#check exit 0
+#check stdout {
+hello
+#}

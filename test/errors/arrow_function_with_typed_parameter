@@ -1,0 +1,6 @@
+#write test.ts {
+let a = (b: number) => b;
+#}
+#check errors {
+test.ts:1:11: error: arrow functions are not supported yet
+#}

@@ -1,0 +1,9 @@
+#write test.ts {
+{
+  let a = 1;
+  const a = 2;
+}
+#}
+#check errors {
+test.ts:3:9: error: 'a' is already declared in this scope
+#}

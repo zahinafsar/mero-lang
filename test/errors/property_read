@@ -1,0 +1,6 @@
+#write test.ts {
+let a = "abc".length;
+#}
+#check errors {
+test.ts:1:15: error: properties are not supported yet
+#}

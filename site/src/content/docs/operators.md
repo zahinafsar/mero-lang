@@ -1,0 +1,58 @@
+---
+title: Operators
+description: Arithmetic, comparison, bitwise and logical operators.
+---
+
+Multiplication binds tighter than addition, and `**` tighter than both. Use parentheses when in doubt. Both sides must have the same type, or one side must [convert automatically](../number-types/#automatic-conversions).
+
+## Arithmetic
+
+`+`, `-`, `*`, `/` and `%` work on every number type. `**` works on `number` and `float32`.
+
+Integer division drops the fraction:
+
+```ts
+let a: number32 = 17;
+console.log(a / 5, a % 5);
+console.log(17 / 5);
+```
+
+```text
+3 2
+3.4
+```
+
+Dividing an integer by zero stops the program in every build mode. Dividing a float by zero gives `Infinity` or `NaN`.
+
+Negating an unsigned integer is a compile error.
+
+## Comparison
+
+`<`, `<=`, `>` and `>=` compare numbers. `===` and `!==` also work on strings and booleans. `==` and `!=` mean the same as `===` and `!==`, because both sides always have the same type.
+
+## Bitwise
+
+`&`, `|`, `^`, `~`, `<<` and `>>` work on integers and on `number`. On `number` they first convert each side to a 32-bit integer. They do not work on `float32`.
+
+`>>>` works on `number` and on unsigned integers. On an unsigned integer it is the same as `>>`.
+
+Shift amounts wrap at the width of the type, so shifting a `number32` by 33 shifts it by 1.
+
+## Logical
+
+`&&`, `||` and `!` treat `0`, `NaN` and `""` as false. `&&` and `||` return one of their two values, so both sides need the same type:
+
+```ts
+let count: number32 = 0;
+console.log(count || 10);
+```
+
+```text
+10
+```
+
+`? :` also needs the same type on both sides.
+
+## Assignment
+
+Every arithmetic and bitwise operator has an assignment form, such as `+=` and `<<=`. `++` and `--` work before and after a variable.

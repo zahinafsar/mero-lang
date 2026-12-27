@@ -1,0 +1,6 @@
+#write test.ts {
+let a = console.log(1);
+#}
+#check errors {
+test.ts:1:5: error: a variable cannot have type 'void'
+#}

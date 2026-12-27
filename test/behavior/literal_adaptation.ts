@@ -1,0 +1,16 @@
+let a: number8 = 10;
+console.log(a + 5, 5 + a, a * 2, 100 - a);
+console.log(a === 10, 10 === a, a > 9);
+let b: number8 = 100 + 27;
+let c: number8 = -(100 + 28);
+let d: number32 = 1e3;
+let e: number32 = 2.0;
+let f: number32 = 10 * 10 - 1;
+console.log(b, c, d, e, f);
+let flag = true;
+let g: number8 = flag ? 1 : 2;
+let h: unumber16 = flag ? (flag ? 7 : 8) : 9;
+console.log(g, h, a + (flag ? 1 : 2));
+let i: number32 = 0xff;
+let j: unumber64 = 0xffffffffffffffff;
+console.log(i, j);

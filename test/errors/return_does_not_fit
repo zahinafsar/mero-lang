@@ -1,0 +1,8 @@
+#write test.ts {
+function f(): unumber8 {
+  return 300;
+}
+#}
+#check errors {
+test.ts:2:10: error: this value does not fit in unumber8
+#}

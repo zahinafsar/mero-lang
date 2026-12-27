@@ -1,0 +1,6 @@
+#write test.ts {
+let a: boolean = 1;
+#}
+#check errors {
+test.ts:1:18: error: type 'number' cannot be used as 'boolean'
+#}

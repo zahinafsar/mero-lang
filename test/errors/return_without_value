@@ -1,0 +1,8 @@
+#write test.ts {
+function f(): number {
+  return;
+}
+#}
+#check errors {
+test.ts:2:3: error: this return needs a number
+#}

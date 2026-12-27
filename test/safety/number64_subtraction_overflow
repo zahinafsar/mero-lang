@@ -1,0 +1,14 @@
+#write test.ts {
+let a: number64 = -9223372036854775808;
+console.log(a - 1);
+#}
+#check debug panic {
+panic: integer overflow
+  at test.ts:2:15
+#}
+#check release stdout {
+9223372036854775807
+#}
+#check release-fast stdout {
+9223372036854775807
+#}

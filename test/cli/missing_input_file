@@ -1,0 +1,8 @@
+#trust build missing.ts
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+cannot read missing.ts
+#}
+#check missing missing

@@ -1,0 +1,9 @@
+#write test.ts {
+function f(): number {
+  return 1;
+  console.log(missing);
+}
+#}
+#check errors {
+test.ts:3:15: error: cannot find 'missing'
+#}

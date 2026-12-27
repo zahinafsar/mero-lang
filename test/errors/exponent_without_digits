@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 1e;
+#}
+#check errors {
+test.ts:1:9: error: this exponent has no digits
+#}

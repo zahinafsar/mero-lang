@@ -1,0 +1,10 @@
+let a = 5;
+let b = 3;
+console.log(a & b, a | b, a ^ b, ~a);
+console.log(a << 1, a >> 1, -8 >> 1, -8 >>> 28);
+console.log(1 << 31, 1 << 32, 1 << 33);
+console.log(-1 >>> 0, 4294967295 | 0, 2147483648 | 0);
+console.log(3.7 | 0, -3.7 | 0, ~~3.9);
+console.log(NaN | 0, Infinity | 0, -Infinity | 0);
+console.log(4294967296 | 0, 1e20 | 0);
+console.log(1 | 2 ^ 3 & 4, 1 + 2 << 3);

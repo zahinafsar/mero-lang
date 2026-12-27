@@ -1,0 +1,7 @@
+#write test.ts {
+const enum A {
+}
+#}
+#check errors {
+test.ts:1:7: error: 'enum' is not supported yet
+#}

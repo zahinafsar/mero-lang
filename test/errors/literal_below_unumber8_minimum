@@ -1,0 +1,6 @@
+#write test.ts {
+let a: unumber8 = -1;
+#}
+#check errors {
+test.ts:1:19: error: this value does not fit in unumber8
+#}

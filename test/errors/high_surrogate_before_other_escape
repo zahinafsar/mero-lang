@@ -1,0 +1,6 @@
+#write test.ts {
+let a = "\uD800\u0041";
+#}
+#check errors {
+test.ts:1:10: error: unpaired surrogates in strings are not supported yet
+#}

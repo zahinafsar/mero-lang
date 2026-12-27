@@ -1,0 +1,6 @@
+#write test.ts {
+console.log(missing);
+#}
+#check errors {
+test.ts:1:13: error: cannot find 'missing'
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+yield 1;
+#}
+#check errors {
+test.ts:1:1: error: 'yield' is not supported yet
+#}

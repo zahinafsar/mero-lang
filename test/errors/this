@@ -1,0 +1,6 @@
+#write test.ts {
+let a = this;
+#}
+#check errors {
+test.ts:1:9: error: 'this' is not supported yet
+#}

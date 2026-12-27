@@ -1,0 +1,14 @@
+#write test.ts {
+let a: number8 = -1;
+console.log(unumber64(a));
+#}
+#check debug panic {
+panic: value does not fit in unumber64
+  at test.ts:2:13
+#}
+#check release stdout {
+18446744073709551615
+#}
+#check release-fast stdout {
+18446744073709551615
+#}

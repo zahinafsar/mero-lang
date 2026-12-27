@@ -1,0 +1,7 @@
+#write test.ts {
+function f(...a: number) {
+}
+#}
+#check errors {
+test.ts:1:12: error: rest parameters are not supported yet
+#}

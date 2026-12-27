@@ -1,0 +1,6 @@
+#write test.ts {
+export const a = 1;
+#}
+#check errors {
+test.ts:1:1: error: 'export' is not supported yet
+#}

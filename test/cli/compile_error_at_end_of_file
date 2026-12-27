@@ -1,0 +1,12 @@
+#write main.ts {
+let a =
+#}
+#trust build main.ts
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+main.ts:2:1: error: expected an expression but found the end of the file
+  
+  ^
+#}

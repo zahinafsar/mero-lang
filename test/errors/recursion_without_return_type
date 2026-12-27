@@ -1,0 +1,11 @@
+#write test.ts {
+function f(n: number) {
+  if (n === 0) {
+    return 0;
+  }
+  return f(n - 1);
+}
+#}
+#check errors {
+test.ts:5:10: error: 'f' calls itself, so it needs a return type
+#}

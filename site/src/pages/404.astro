@@ -1,0 +1,17 @@
+---
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Mark from "../components/Mark.astro";
+import Base from "../layouts/Base.astro";
+import { link } from "../lib/site";
+---
+
+<Base title="Page not found | trust" description="This page does not exist.">
+  <Header />
+  <main id="main" class="missing" tabindex="-1">
+    <Mark class="missing-mark" />
+    <h1>There is no page here</h1>
+    <a class="button" href={link("/docs/")}>Go to the docs</a>
+  </main>
+  <Footer />
+</Base>

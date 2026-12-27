@@ -1,0 +1,6 @@
+#write test.ts {
+let a = /abc/;
+#}
+#check errors {
+test.ts:1:9: error: regular expressions are not supported yet
+#}

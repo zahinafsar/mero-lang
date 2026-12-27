@@ -1,0 +1,10 @@
+#write main.ts {
+console.log("hello");
+#}
+#trust build main.ts other.ts
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+only one input file is supported
+#}

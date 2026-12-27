@@ -1,0 +1,6 @@
+#write test.ts {
+let a = "\u{110000}";
+#}
+#check errors {
+test.ts:1:19: error: this character code is above 10FFFF
+#}

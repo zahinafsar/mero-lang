@@ -1,0 +1,7 @@
+#write test.ts {
+if (true) {
+} else const a = 1;
+#}
+#check errors {
+test.ts:2:8: error: a declaration here must be inside a block
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+import "a";
+#}
+#check errors {
+test.ts:1:1: error: 'import' is not supported yet
+#}

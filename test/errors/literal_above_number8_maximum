@@ -1,0 +1,6 @@
+#write test.ts {
+let a: number8 = 128;
+#}
+#check errors {
+test.ts:1:18: error: this value does not fit in number8
+#}

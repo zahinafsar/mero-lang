@@ -1,0 +1,15 @@
+#write test.ts {
+let a: number32 = 2147483647;
+a++;
+console.log(a);
+#}
+#check debug panic {
+panic: integer overflow
+  at test.ts:2:2
+#}
+#check release stdout {
+-2147483648
+#}
+#check release-fast stdout {
+-2147483648
+#}

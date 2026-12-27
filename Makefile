@@ -2,12 +2,18 @@ LLVM := /opt/homebrew/opt/llvm@22
 CXX := /usr/bin/clang++
 CXXFLAGS := -std=c++20 -O2 -g -Wall -Wextra -Wno-trigraphs -isystem $(LLVM)/include
 LDFLAGS := -L$(LLVM)/lib -lLLVM-22 -Wl,-rpath,$(LLVM)/lib
+ZSTD := /opt/homebrew/opt/zstd
 RUNTIME_FLAGS := -std=c++20 -O3 -Wall -Wextra -fno-exceptions -fno-rtti -mmacosx-version-min=13.3
+
+ifdef STATIC
+LLVM_LIBRARIES := $(shell $(LLVM)/bin/llvm-config --link-static --libs --system-libs passes aarch64)
+LDFLAGS := -L$(LLVM)/lib $(filter-out -lzstd,$(LLVM_LIBRARIES)) $(ZSTD)/lib/libzstd.a -Wl,-dead_strip
+endif
 
 SOURCES := $(wildcard src/*.cpp)
 OBJECTS := $(SOURCES:src/%.cpp=build/%.o)
 
-.PHONY: all clean
+.PHONY: all clean test
 
 all: build/trust build/runtime.o
 
@@ -25,5 +31,8 @@ build:
 
 clean:
 	rm -rf build
+
+test: all
+	/usr/bin/python3 test/run.py $(FILTER)
 
 -include $(OBJECTS:.o=.d)

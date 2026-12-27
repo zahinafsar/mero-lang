@@ -1,0 +1,6 @@
+#write test.ts {
+throw 1;
+#}
+#check errors {
+test.ts:1:1: error: 'throw' is not supported yet
+#}

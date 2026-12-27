@@ -1,0 +1,7 @@
+#write test.ts {
+namespace A {
+}
+#}
+#check errors {
+test.ts:1:1: error: 'namespace' is not supported yet
+#}

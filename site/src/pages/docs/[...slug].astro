@@ -1,0 +1,27 @@
+---
+import { render } from "astro:content";
+import Docs from "../../layouts/Docs.astro";
+import { getSections, type DocsPage } from "../../lib/docs";
+
+export async function getStaticPaths() {
+  const sections = await getSections();
+  return sections.flatMap((section) => section.pages).map((page) => {
+    let slug: string | undefined = page.entry.id;
+    if (slug === "introduction") {
+      slug = undefined;
+    }
+    return { params: { slug }, props: { page } };
+  });
+}
+
+interface Props {
+  page: DocsPage;
+}
+
+const { page } = Astro.props;
+const { Content, headings } = await render(page.entry);
+---
+
+<Docs page={page} headings={headings}>
+  <Content />
+</Docs>

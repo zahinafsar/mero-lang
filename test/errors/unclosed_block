@@ -1,0 +1,7 @@
+#write test.ts {
+function f(): void {
+  return;
+#}
+#check errors {
+test.ts:1:20: error: this '{' is never closed
+#}

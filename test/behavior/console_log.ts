@@ -1,0 +1,11 @@
+console.log();
+console.log("");
+console.log(1, "two", true, false, 3.5);
+console.log("%d");
+console.log("100%", 5);
+console.log(5, "%d");
+let tiny: number8 = -1;
+let large: unumber8 = 255;
+let real: float32 = 1.5;
+console.log(tiny, large, real);
+console.log(1, 2,);

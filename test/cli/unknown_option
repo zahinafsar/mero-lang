@@ -1,0 +1,20 @@
+#write main.ts {
+console.log("hello");
+#}
+#trust build main.ts --fast
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+unknown option --fast
+
+Usage: trust build <file.ts> [options]
+
+Options:
+  -o <path>        where to write the program
+  --release        optimize for speed
+  --release-fast   optimize for speed and drop array bounds checks
+  --native         tune for this exact CPU
+
+#}
+#check missing main

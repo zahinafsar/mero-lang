@@ -1,0 +1,28 @@
+---
+import { Check, Copy } from "@lucide/astro";
+import { Code } from "astro:components";
+import type { TerminalLine } from "../lib/terminal";
+
+interface Props {
+  lines: TerminalLine[];
+  copy?: string;
+}
+
+const { lines, copy } = Astro.props;
+const themes = { light: "github-dark", dark: "github-dark" } as const;
+---
+
+<div class="terminal-body">
+  <div class="terminal-lines">
+    {lines.map((line) => line.kind === "command"
+      ? <pre class="terminal-command"><span class="terminal-prompt" aria-hidden="true">$ </span><Code code={line.text} lang="bash" themes={themes} defaultColor={false} inline /></pre>
+      : <pre class={`terminal-${line.kind}`}>{line.text}</pre>
+    )}
+  </div>
+  {copy && (
+    <button class="copy-button" type="button" data-copy={copy} aria-label="Copy commands">
+      <Copy class="copy-idle" size={16} aria-hidden="true" />
+      <Check class="copy-done" size={16} aria-hidden="true" />
+    </button>
+  )}
+</div>

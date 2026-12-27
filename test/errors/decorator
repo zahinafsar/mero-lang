@@ -1,0 +1,8 @@
+#write test.ts {
+@sealed
+class A {
+}
+#}
+#check errors {
+test.ts:1:1: error: decorators are not supported yet
+#}

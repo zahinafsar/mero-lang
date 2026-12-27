@@ -1,0 +1,6 @@
+#write test.ts {
+let a = ;
+#}
+#check errors {
+test.ts:1:9: error: expected an expression but found ';'
+#}

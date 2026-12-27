@@ -1,0 +1,10 @@
+#write test.ts {
+function f(a: boolean) {
+  if (a) {
+    return "a";
+  }
+}
+#}
+#check errors {
+test.ts:1:1: error: 'f' must return a string on every path
+#}

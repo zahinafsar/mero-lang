@@ -1,0 +1,6 @@
+#write test.ts {
+let a: number;
+#}
+#check errors {
+test.ts:1:5: error: variables without an initial value are not supported yet
+#}

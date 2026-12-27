@@ -1,0 +1,7 @@
+#write test.ts {
+let a = true;
+a &&= false;
+#}
+#check errors {
+test.ts:2:3: error: '&&=' is not supported yet
+#}

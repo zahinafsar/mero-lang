@@ -1,0 +1,8 @@
+#write test.ts {
+try {
+} catch {
+}
+#}
+#check errors {
+test.ts:1:1: error: 'try' is not supported yet
+#}

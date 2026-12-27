@@ -1,0 +1,6 @@
+#write test.ts {
+let a = -2 ** 2;
+#}
+#check errors {
+test.ts:1:12: error: add parentheses to show which side of '**' the unary operator belongs to
+#}

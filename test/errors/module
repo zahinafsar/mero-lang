@@ -1,0 +1,7 @@
+#write test.ts {
+module A {
+}
+#}
+#check errors {
+test.ts:1:1: error: 'module' is not supported yet
+#}

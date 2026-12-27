@@ -1,0 +1,6 @@
+#write test.ts {
+let a = Math.floor(1.5);
+#}
+#check errors {
+test.ts:1:14: error: this cannot be called yet
+#}

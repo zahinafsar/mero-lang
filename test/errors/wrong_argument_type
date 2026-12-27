@@ -1,0 +1,8 @@
+#write test.ts {
+function f(a: number): void {
+}
+f("a");
+#}
+#check errors {
+test.ts:3:3: error: type 'string' cannot be used as 'number'
+#}

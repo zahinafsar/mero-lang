@@ -1,0 +1,18 @@
+#write main.ts {
+console.log("hello");
+#}
+#write out/keep {
+#}
+#trust build main.ts -o out/app
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}
+#check exists out/app
+#check missing main
+#run out/app
+#check exit 0
+#check stdout {
+hello
+#}

@@ -1,0 +1,19 @@
+#write main.ts {
+let a: number8 = 127;
+a += 1;
+console.log(a);
+#}
+#trust build main.ts --native
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}
+#run main
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+panic: integer overflow
+  at main.ts:2:3
+#}

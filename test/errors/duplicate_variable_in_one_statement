@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 1, a = 2;
+#}
+#check errors {
+test.ts:1:12: error: 'a' is already declared in this scope
+#}

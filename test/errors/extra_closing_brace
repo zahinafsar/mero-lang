@@ -1,0 +1,6 @@
+#write test.ts {
+}
+#}
+#check errors {
+test.ts:1:1: error: expected an expression but found '}'
+#}

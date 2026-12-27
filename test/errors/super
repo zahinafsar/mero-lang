@@ -1,0 +1,6 @@
+#write test.ts {
+let a = super;
+#}
+#check errors {
+test.ts:1:9: error: 'super' is not supported yet
+#}

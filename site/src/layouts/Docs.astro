@@ -1,0 +1,91 @@
+---
+import type { MarkdownHeading } from "astro";
+import { Check, Copy } from "@lucide/astro";
+import "../styles/docs.css";
+import Header from "../components/Header.astro";
+import { getSections, type DocsPage } from "../lib/docs";
+import { repository } from "../lib/site";
+import Base from "./Base.astro";
+
+interface Props {
+  page: DocsPage;
+  headings: MarkdownHeading[];
+}
+
+const { page, headings } = Astro.props;
+const { title, description } = page.entry.data;
+const sections = await getSections();
+const pages = sections.flatMap((section) => section.pages);
+const position = pages.findIndex((candidate) => candidate.entry.id === page.entry.id);
+const previous = pages[position - 1];
+const next = pages[position + 1];
+const outline = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+let current: "docs" | "benchmarks" = "docs";
+if (page.entry.id === "benchmarks") {
+  current = "benchmarks";
+}
+---
+
+<Base title={`${title} | trust`} description={description}>
+  <Header current={current} isWide />
+  <div class="docs">
+    <details class="docs-menu">
+      <summary>{page.section}: {title}</summary>
+      {sections.map((section) => (
+        <nav aria-label={section.title}>
+          <h2>{section.title}</h2>
+          <ul>
+            {section.pages.map((item) => (
+              <li><a href={item.href} aria-current={item.entry.id === page.entry.id ? "page" : undefined}>{item.entry.data.title}</a></li>
+            ))}
+          </ul>
+        </nav>
+      ))}
+    </details>
+    <aside class="docs-sidebar">
+      {sections.map((section) => (
+        <nav aria-label={section.title}>
+          <h2>{section.title}</h2>
+          <ul>
+            {section.pages.map((item) => (
+              <li><a href={item.href} aria-current={item.entry.id === page.entry.id ? "page" : undefined}>{item.entry.data.title}</a></li>
+            ))}
+          </ul>
+        </nav>
+      ))}
+    </aside>
+    <main id="main" class="docs-main" tabindex="-1">
+      <p class="docs-section">{page.section}</p>
+      <h1>{title}</h1>
+      <article class="prose" data-prose>
+        <slot />
+      </article>
+      <nav class="docs-pager" aria-label="More pages">
+        {previous && <a href={previous.href}><span>Previous</span>{previous.entry.data.title}</a>}
+        {next && <a class="docs-pager-next" href={next.href}><span>Next</span>{next.entry.data.title}</a>}
+      </nav>
+      <a class="docs-edit" href={`${repository}/edit/main/site/src/content/docs/${page.entry.id}.md`}>Edit this page on GitHub</a>
+    </main>
+    <aside class="docs-outline">
+      {outline.length > 0 && (
+        <nav aria-label="On this page" data-outline>
+          <h2>This page</h2>
+          <ul>
+            {outline.map((heading) => (
+              <li class:list={{ "docs-outline-nested": heading.depth === 3 }}><a href={`#${heading.slug}`}>{heading.text}</a></li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </aside>
+  </div>
+  <template data-copy-template>
+    <button class="copy-button" type="button" aria-label="Copy code">
+      <Copy class="copy-idle" size={16} aria-hidden="true" />
+      <Check class="copy-done" size={16} aria-hidden="true" />
+    </button>
+  </template>
+  <script>
+    import "../scripts/docs";
+  </script>
+</Base>

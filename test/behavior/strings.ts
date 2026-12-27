@@ -1,0 +1,10 @@
+const name = "trust";
+let quote = 'single';
+console.log(name, quote, "", "end");
+console.log(name === "trust", name === "Trust", name !== quote);
+console.log("" === "", "a" === "ab", "a" == 'a', "a" != "b");
+console.log("it's", 'say "hi"');
+quote = "changed";
+console.log(quote);
+console.log("// not a comment", "/* nor this */");
+console.log("héllo", "日本");

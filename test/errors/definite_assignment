@@ -1,0 +1,6 @@
+#write test.ts {
+let a!: number;
+#}
+#check errors {
+test.ts:1:6: error: definite assignment is not supported yet
+#}

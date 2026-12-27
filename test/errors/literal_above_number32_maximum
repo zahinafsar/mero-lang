@@ -1,0 +1,6 @@
+#write test.ts {
+let a: number32 = 2147483648;
+#}
+#check errors {
+test.ts:1:19: error: this value does not fit in number32
+#}

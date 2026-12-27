@@ -1,0 +1,8 @@
+#write test.ts {
+let a: number32 = 1;
+let b: unumber32 = 1;
+let c = a + b;
+#}
+#check errors {
+test.ts:3:11: error: types 'number32' and 'unumber32' cannot be mixed without a conversion
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let a = [1, 2];
+#}
+#check errors {
+test.ts:1:9: error: arrays are not supported yet
+#}

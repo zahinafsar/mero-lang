@@ -1,0 +1,14 @@
+#write main.ts {
+{
+	let	a = missing;
+}
+#}
+#trust build main.ts
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+main.ts:2:10: error: cannot find 'missing'
+  	let	a = missing;
+  	   	    ^
+#}

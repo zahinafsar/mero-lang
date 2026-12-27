@@ -1,0 +1,6 @@
+#write test.ts {
+while (false) function f() {}
+#}
+#check errors {
+test.ts:1:15: error: a declaration here must be inside a block
+#}

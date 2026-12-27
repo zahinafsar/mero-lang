@@ -1,0 +1,6 @@
+#write test.ts {
+console.log(1 + );
+#}
+#check errors {
+test.ts:1:17: error: expected an expression but found ')'
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let a = true + true;
+#}
+#check errors {
+test.ts:1:14: error: this operator needs numbers, not 'boolean'
+#}

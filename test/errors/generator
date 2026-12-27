@@ -1,0 +1,7 @@
+#write test.ts {
+function *f() {
+}
+#}
+#check errors {
+test.ts:1:10: error: generators are not supported yet
+#}

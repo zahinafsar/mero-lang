@@ -1,0 +1,7 @@
+#write test.ts {
+let a = true;
+a++;
+#}
+#check errors {
+test.ts:2:2: error: only numbers can be incremented or decremented
+#}

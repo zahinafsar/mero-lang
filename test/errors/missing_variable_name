@@ -1,0 +1,6 @@
+#write test.ts {
+let  = 1;
+#}
+#check errors {
+test.ts:1:5: error: expected a variable name but found '='
+#}

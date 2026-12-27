@@ -1,0 +1,6 @@
+#write test.ts {
+5++;
+#}
+#check errors {
+test.ts:1:1: error: this cannot be assigned to
+#}

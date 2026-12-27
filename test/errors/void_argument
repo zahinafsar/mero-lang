@@ -1,0 +1,10 @@
+#write test.ts {
+function f(): void {
+}
+function g(a: number): void {
+}
+g(f());
+#}
+#check errors {
+test.ts:5:3: error: type 'void' cannot be used as 'number'
+#}

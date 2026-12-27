@@ -1,0 +1,11 @@
+#write test.ts {
+function f(a: boolean) {
+  if (a) {
+    return 1;
+  }
+  return "a";
+}
+#}
+#check errors {
+test.ts:5:10: error: type 'string' cannot be used as 'number'
+#}

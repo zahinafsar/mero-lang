@@ -1,0 +1,18 @@
+#write source/main.ts {
+let a: number32 = 0;
+console.log(1 / a);
+#}
+#trust build source/main.ts --release
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}
+#run main
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+panic: division by zero
+  at source/main.ts:2:15
+#}

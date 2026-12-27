@@ -1,0 +1,6 @@
+#write test.ts {
+declare const a: number;
+#}
+#check errors {
+test.ts:1:1: error: 'declare' is not supported yet
+#}

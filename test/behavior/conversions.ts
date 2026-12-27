@@ -1,0 +1,17 @@
+let a = 3.9;
+let b = -3.9;
+console.log(number8(a), number16(a), number32(a), number64(a));
+console.log(number8(b), number16(b), number32(b), number64(b));
+console.log(unumber8(a), unumber16(a), unumber32(a), unumber64(a));
+console.log(number8(127.9), number8(-128.9), unumber8(255.9), unumber8(-0.9));
+let c: number64 = 9007199254740991;
+console.log(Number(c), Number(5), Number(true), Number(false));
+console.log(number32(true), unumber8(false), float32(true));
+let d: number32 = 100;
+console.log(number8(d), unumber64(d), float32(d));
+console.log(float32(0.1), Number(float32(0.1)));
+let e: unumber64 = 200;
+console.log(unumber8(e), number16(e));
+let f = true;
+console.log(number32(f ? 1 : 2), number64(1.5 + 1.5));
+console.log(number32(d) + number32(a));

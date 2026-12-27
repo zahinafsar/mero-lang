@@ -1,0 +1,14 @@
+#write test.ts {
+let a: number64 = 5000000000;
+console.log(number32(a));
+#}
+#check debug panic {
+panic: value does not fit in number32
+  at test.ts:2:13
+#}
+#check release stdout {
+705032704
+#}
+#check release-fast stdout {
+705032704
+#}

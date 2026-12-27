@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and test the release
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install LLVM
+        run: brew install llvm@22
+
+      - name: Build with LLVM included
+        run: make STATIC=1 -j"$(sysctl -n hw.ncpu)"
+
+      - name: Check that nothing depends on Homebrew
+        run: |
+          otool -L build/trust
+          if otool -L build/trust | grep -q /opt/homebrew; then
+            echo "::error::build/trust still links to a Homebrew library"
+            exit 1
+          fi
+
+      - name: Run the test suite
+        run: /usr/bin/python3 test/run.py
+
+      - name: Package
+        run: |
+          mkdir -p package/trust/bin package/trust/lib package/trust/licenses dist
+          strip -x build/trust
+          codesign --force --sign - build/trust
+          cp build/trust build/runtime.o package/trust/bin/
+          cp lib/trust.d.ts package/trust/lib/
+          cp /opt/homebrew/opt/llvm@22/LICENSE.TXT package/trust/licenses/LLVM.txt
+          cp /opt/homebrew/opt/zstd/LICENSE package/trust/licenses/zstd.txt
+          tar -czf dist/trust-macos-arm64.tar.gz -C package trust
+          cd dist
+          shasum -a 256 trust-macos-arm64.tar.gz > trust-macos-arm64.tar.gz.sha256
+
+      - name: Try the packaged compiler
+        run: |
+          mkdir unpacked
+          tar -xzf dist/trust-macos-arm64.tar.gz -C unpacked
+          ./unpacked/trust/bin/trust build examples/hello.ts -o hello --release
+          ./hello
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/trust-macos-arm64.tar.gz
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          options=(--verify-tag --generate-notes --title "trust $TAG")
+          if [[ "$TAG" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$TAG" dist/* "${options[@]}"

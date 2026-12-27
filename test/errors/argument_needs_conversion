@@ -1,0 +1,9 @@
+#write test.ts {
+function f(a: number32): void {
+}
+let a = 1;
+f(a);
+#}
+#check errors {
+test.ts:4:3: error: type 'number' cannot be used as 'number32' without a conversion, write number32(...)
+#}

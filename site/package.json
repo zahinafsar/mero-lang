@@ -1,0 +1,16 @@
+{
+  "name": "trust-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource-variable/geist-mono": "^6.0.0",
+    "@lucide/astro": "^1.96.0",
+    "astro": "^7.5.3"
+  }
+}

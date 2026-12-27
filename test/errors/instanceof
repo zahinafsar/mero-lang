@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 1 instanceof 2;
+#}
+#check errors {
+test.ts:1:11: error: 'instanceof' is not supported yet
+#}

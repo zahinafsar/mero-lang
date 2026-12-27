@@ -1,0 +1,6 @@
+#write test.ts {
+let a = "\1";
+#}
+#check errors {
+test.ts:1:10: error: octal escapes are not allowed, use \x instead
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 0x_ff;
+#}
+#check errors {
+test.ts:1:11: error: a numeric separator must sit between two digits
+#}

@@ -1,0 +1,8 @@
+#write test.ts {
+function f(): void {
+}
+let a = f() + f();
+#}
+#check errors {
+test.ts:3:13: error: this operator needs numbers, not 'void'
+#}

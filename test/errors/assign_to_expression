@@ -1,0 +1,7 @@
+#write test.ts {
+let a = 1;
+a + 1 = 2;
+#}
+#check errors {
+test.ts:2:3: error: this cannot be assigned to
+#}

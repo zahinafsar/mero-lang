@@ -1,0 +1,9 @@
+#write test.ts {
+function f(): number {
+  return 1;
+}
+f() = 2;
+#}
+#check errors {
+test.ts:4:1: error: this cannot be assigned to
+#}

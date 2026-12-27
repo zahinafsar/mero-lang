@@ -1,0 +1,14 @@
+#write "my code/main file.ts" {
+console.log("hello");
+#}
+#trust build "my code/main file.ts" -o "my program"
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}
+#run "my program"
+#check exit 0
+#check stdout {
+hello
+#}

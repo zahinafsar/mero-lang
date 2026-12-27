@@ -1,0 +1,9 @@
+#write test.ts {
+function f(): number {
+  return total;
+}
+let total = f();
+#}
+#check errors {
+test.ts:4:13: error: this call can use 'total' before it is declared
+#}

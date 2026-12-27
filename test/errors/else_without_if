@@ -1,0 +1,7 @@
+#write test.ts {
+else {
+}
+#}
+#check errors {
+test.ts:1:1: error: this 'else' has no matching 'if'
+#}

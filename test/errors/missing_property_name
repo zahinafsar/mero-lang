@@ -1,0 +1,6 @@
+#write test.ts {
+console.;
+#}
+#check errors {
+test.ts:1:9: error: expected a property name but found ';'
+#}

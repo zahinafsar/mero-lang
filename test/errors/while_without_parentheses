@@ -1,0 +1,7 @@
+#write test.ts {
+while true {
+}
+#}
+#check errors {
+test.ts:1:7: error: expected '(' but found 'true'
+#}

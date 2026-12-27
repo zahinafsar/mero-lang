@@ -1,0 +1,13 @@
+let a = 7;
+let b = 2;
+console.log(a + b, a - b, a * b, a / b, a % b);
+console.log(b - a, -a, +a);
+console.log(1 + 2 * 3, (1 + 2) * 3);
+console.log(10 - 4 - 3, 100 / 10 / 5);
+console.log(2 * 3 % 4, 2 + 7 % 4);
+console.log(- -5, -(-5));
+console.log(5.5 % 2, -5 % 3, 5 % -3);
+let zero = 0;
+console.log(a / zero, -a / zero, zero / zero);
+console.log(a % zero, a % Infinity);
+console.log(0.1 + 0.2, 0.5 + 0.25);

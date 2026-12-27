@@ -1,0 +1,8 @@
+#write test.ts {
+do {
+  let a = 1;
+} while (a);
+#}
+#check errors {
+test.ts:3:10: error: cannot find 'a'
+#}

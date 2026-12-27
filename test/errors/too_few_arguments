@@ -1,0 +1,8 @@
+#write test.ts {
+function f(a: number, b: number): void {
+}
+f(1);
+#}
+#check errors {
+test.ts:3:1: error: 'f' takes 2 arguments but got 1
+#}

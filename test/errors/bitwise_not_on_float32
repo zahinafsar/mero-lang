@@ -1,0 +1,7 @@
+#write test.ts {
+let a: float32 = 1;
+let b = ~a;
+#}
+#check errors {
+test.ts:2:9: error: bitwise operators do not work on float32
+#}

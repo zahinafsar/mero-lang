@@ -1,0 +1,7 @@
+#write test.ts {
+function () {
+}
+#}
+#check errors {
+test.ts:1:10: error: expected a function name but found '('
+#}

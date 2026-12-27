@@ -1,0 +1,8 @@
+#write test.ts {
+function unused(): void {
+  console.log(missing);
+}
+#}
+#check errors {
+test.ts:2:15: error: cannot find 'missing'
+#}

@@ -1,0 +1,8 @@
+#write test.ts {
+function f(a: unumber8): void {
+}
+f(300);
+#}
+#check errors {
+test.ts:3:3: error: this value does not fit in unumber8
+#}

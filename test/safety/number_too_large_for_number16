@@ -1,0 +1,14 @@
+#write test.ts {
+let a = 32768;
+console.log(number16(a));
+#}
+#check debug panic {
+panic: value does not fit in number16
+  at test.ts:2:13
+#}
+#check release stdout {
+32767
+#}
+#check release-fast stdout {
+32767
+#}

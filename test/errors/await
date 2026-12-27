@@ -1,0 +1,6 @@
+#write test.ts {
+let a = await 1;
+#}
+#check errors {
+test.ts:1:9: error: 'await' is not supported yet
+#}

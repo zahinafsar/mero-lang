@@ -1,0 +1,6 @@
+#write test.ts {
+let a = a;
+#}
+#check errors {
+test.ts:1:9: error: 'a' is used before it is declared
+#}

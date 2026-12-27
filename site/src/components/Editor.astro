@@ -1,0 +1,42 @@
+---
+import { FileCode } from "@lucide/astro";
+import { Code } from "astro:components";
+import type { ShikiTransformer } from "shiki";
+
+interface Props {
+  file: string;
+  code: string;
+  line: number;
+  column: number;
+  isMarked?: boolean;
+}
+
+const { file, code, line, column, isMarked = false } = Astro.props;
+const themes = { light: "github-dark", dark: "github-dark" } as const;
+const highlightLine: ShikiTransformer = {
+  line(node, number) {
+    if (number !== line) {
+      return;
+    }
+    this.addClassToHast(node, "line-current");
+    if (isMarked) {
+      this.addClassToHast(node, "line-marked");
+    }
+  },
+};
+---
+
+<figure class="window editor">
+  <figcaption class="window-bar">
+    <span class="editor-tab"><FileCode size={15} aria-hidden="true" />{file}</span>
+  </figcaption>
+  <div class="editor-code">
+    <Code code={code} lang="ts" themes={themes} defaultColor={false} transformers={[highlightLine]} />
+  </div>
+  <div class="editor-status" aria-hidden="true">
+    <span>Ln {line}, Col {column}</span>
+    <span>Spaces: 2</span>
+    <span>UTF-8</span>
+    <span>trust</span>
+  </div>
+</figure>

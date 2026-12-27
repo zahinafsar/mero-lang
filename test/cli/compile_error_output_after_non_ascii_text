@@ -1,0 +1,12 @@
+#write main.ts {
+console.log("é", missing);
+#}
+#trust build main.ts
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+main.ts:1:18: error: cannot find 'missing'
+  console.log("é", missing);
+                   ^
+#}

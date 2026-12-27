@@ -1,0 +1,8 @@
+#write test.ts {
+function f(): void {
+}
+true && f();
+#}
+#check errors {
+test.ts:3:9: error: a void value cannot be used as a condition
+#}

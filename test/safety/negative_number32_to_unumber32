@@ -1,0 +1,14 @@
+#write test.ts {
+let a: number32 = -1;
+console.log(unumber32(a));
+#}
+#check debug panic {
+panic: value does not fit in unumber32
+  at test.ts:2:13
+#}
+#check release stdout {
+4294967295
+#}
+#check release-fast stdout {
+4294967295
+#}

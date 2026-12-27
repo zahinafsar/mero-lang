@@ -1,0 +1,6 @@
+#write test.ts {
+let a = undefined;
+#}
+#check errors {
+test.ts:1:9: error: cannot find 'undefined'
+#}

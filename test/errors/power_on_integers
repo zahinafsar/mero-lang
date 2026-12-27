@@ -1,0 +1,7 @@
+#write test.ts {
+let a: number32 = 2;
+let b = a ** a;
+#}
+#check errors {
+test.ts:2:11: error: '**' only works on number and float32
+#}

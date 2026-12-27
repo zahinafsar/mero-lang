@@ -1,0 +1,17 @@
+#write test.ts {
+let a: number32 = 1;
+let b: number32 = 0;
+console.log(a % b);
+#}
+#check debug panic {
+panic: division by zero
+  at test.ts:3:15
+#}
+#check release panic {
+panic: division by zero
+  at test.ts:3:15
+#}
+#check release-fast panic {
+panic: division by zero
+  at test.ts:3:15
+#}

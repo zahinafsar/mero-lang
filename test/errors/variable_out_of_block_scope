@@ -1,0 +1,9 @@
+#write test.ts {
+{
+  let a = 1;
+}
+console.log(a);
+#}
+#check errors {
+test.ts:4:13: error: cannot find 'a'
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let a = "a" + "b";
+#}
+#check errors {
+test.ts:1:13: error: joining strings is not supported yet
+#}

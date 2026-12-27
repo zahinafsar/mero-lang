@@ -1,0 +1,10 @@
+#write main.js {
+console.log(1);
+#}
+#trust build main.js
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+the input must be a .ts file
+#}

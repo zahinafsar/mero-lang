@@ -1,0 +1,7 @@
+#write test.ts {
+let a = 1;
+let b = a!;
+#}
+#check errors {
+test.ts:2:10: error: the non-null '!' is not supported yet
+#}

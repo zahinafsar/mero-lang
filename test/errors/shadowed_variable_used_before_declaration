@@ -1,0 +1,10 @@
+#write test.ts {
+let a = 1;
+{
+  console.log(a);
+  let a = 2;
+}
+#}
+#check errors {
+test.ts:3:15: error: 'a' is used before it is declared
+#}

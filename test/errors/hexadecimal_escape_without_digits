@@ -1,0 +1,6 @@
+#write test.ts {
+let a = "\xzz";
+#}
+#check errors {
+test.ts:1:12: error: expected a hexadecimal digit
+#}

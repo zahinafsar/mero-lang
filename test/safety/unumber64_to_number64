@@ -1,0 +1,14 @@
+#write test.ts {
+let a: unumber64 = 18446744073709551615;
+console.log(number64(a));
+#}
+#check debug panic {
+panic: value does not fit in number64
+  at test.ts:2:13
+#}
+#check release stdout {
+-1
+#}
+#check release-fast stdout {
+-1
+#}

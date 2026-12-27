@@ -1,0 +1,16 @@
+#write main.ts {
+let a: number8 = 127;
+a += 1;
+console.log(a);
+#}
+#trust build main.ts --release
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}
+#run main
+#check exit 0
+#check stdout {
+-128
+#}

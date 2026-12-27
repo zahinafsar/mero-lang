@@ -1,0 +1,12 @@
+let a = 1;
+let b = 2;
+let c = 3;
+a = b = c;
+console.log(a, b, c);
+console.log(a = 9, a);
+(a) = 4;
+console.log(a);
+let wide: number64 = 0;
+let narrow: number8 = 5;
+wide = narrow;
+console.log(wide);

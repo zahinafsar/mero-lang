@@ -1,0 +1,15 @@
+let a: number32 = 17;
+let b: number32 = 5;
+console.log(a + b, a - b, a * b, a / b, a % b);
+console.log(-a / b, -a % b, a / -b, a % -b);
+let c: unumber8 = 250;
+console.log(c / 7, c % 7, c - 250, c + 5);
+let d: number64 = 4611686018427387904;
+console.log(d + (d - 1), -d - d);
+let e: unumber64 = 18446744073709551615;
+console.log(e / 10, e % 10);
+let f: number16 = -300;
+console.log(f * 100, f / 7, f % 7);
+let minimum: number8 = -128;
+let minusOne: number8 = -1;
+console.log(minimum % minusOne, minimum + 127);

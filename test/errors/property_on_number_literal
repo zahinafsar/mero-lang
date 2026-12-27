@@ -1,0 +1,6 @@
+#write test.ts {
+let a = 1.toString();
+#}
+#check errors {
+test.ts:1:11: error: a number cannot be followed directly by a letter or digit
+#}

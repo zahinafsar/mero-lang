@@ -1,0 +1,13 @@
+let a = 5;
+console.log(a++, a, ++a, a);
+console.log(a--, a, --a, a);
+let b: unumber8 = 254;
+b++;
+console.log(b);
+let c = 0.5;
+c++;
+console.log(c);
+let d: number64 = -9223372036854775807;
+d--;
+console.log(d);
+console.log(a++ + ++a);

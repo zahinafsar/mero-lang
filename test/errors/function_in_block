@@ -1,0 +1,9 @@
+#write test.ts {
+{
+  function f(): void {
+  }
+}
+#}
+#check errors {
+test.ts:2:3: error: functions inside functions or blocks are not supported yet
+#}
