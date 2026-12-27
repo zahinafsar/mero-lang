@@ -1,7 +1,0 @@
-#write test.ts {
-interface A {
-}
-#}
-#check errors {
-test.ts:1:1: error: 'interface' is not supported yet
-#}

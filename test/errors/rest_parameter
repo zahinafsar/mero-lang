@@ -3,5 +3,5 @@ function f(...a: number) {
 }
 #}
 #check errors {
-test.ts:1:12: error: rest parameters are not supported yet
+test.ts:1:15: error: a rest parameter needs an array type, such as number[]
 #}

@@ -30,6 +30,7 @@ A panic stops a running program. It prints the reason and position to stderr, an
 | `pop from an empty array` | `pop()` was called with nothing left | Every build |
 | `use after free` | Memory was used after it was freed | Debug builds |
 | `double free` | The same memory was freed twice | Debug builds |
+| `this function was only valid during the call it was passed to` | A closure passed directly as an argument was kept and used later | Debug builds |
 | `out of memory` | The system had no memory left to give | Every build |
 | `stack overflow` | Functions called each other too deeply | Every build |
 

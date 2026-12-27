@@ -1,0 +1,7 @@
+#write test.ts {
+enum A { X }
+A.X = 1;
+#}
+#check errors {
+test.ts:2:3: error: an enum cannot be changed
+#}

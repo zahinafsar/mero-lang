@@ -1,0 +1,11 @@
+#modes debug
+#write test.ts {
+function drop(f: () => number): void { free(f); }
+function use(call: (f: () => number) => void, n: number): void { call(() => n); }
+use(drop, 5);
+#}
+#check debug panic {
+panic: this function belongs to the call it was passed to, so it cannot be freed
+  at test.ts:1:40
+  created at test.ts:2:71
+#}

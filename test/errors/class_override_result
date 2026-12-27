@@ -1,0 +1,7 @@
+#write test.ts {
+class A { run(): number { return 1; } }
+class B extends A { run(): string { return ""; } }
+#}
+#check errors {
+test.ts:2:21: error: 'run' must return 'number' as in 'A'
+#}

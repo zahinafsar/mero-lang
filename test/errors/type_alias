@@ -1,6 +1,0 @@
-#write test.ts {
-type A = number;
-#}
-#check errors {
-test.ts:1:1: error: 'type' is not supported yet
-#}

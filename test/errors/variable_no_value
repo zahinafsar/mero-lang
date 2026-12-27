@@ -1,0 +1,7 @@
+#write test.ts {
+let a: number;
+console.log(a);
+#}
+#check errors {
+test.ts:2:13: error: 'a' is used before it has a value
+#}

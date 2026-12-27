@@ -1,0 +1,8 @@
+#write test.ts {
+class A { x = 1; }
+class B { x = 1; }
+const b: B = new A();
+#}
+#check errors {
+test.ts:3:14: error: type 'A' cannot be used as 'B': it is not a 'B'
+#}

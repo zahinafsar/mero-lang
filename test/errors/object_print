@@ -1,0 +1,7 @@
+#write test.ts {
+const p = { x: 1 };
+console.log(p);
+#}
+#check errors {
+test.ts:2:13: error: printing '{ x: number }' is not supported yet
+#}

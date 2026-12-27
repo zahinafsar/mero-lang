@@ -1,0 +1,7 @@
+#write test.ts {
+interface P { x: number; y: number }
+const p: P = { x: 1, y: "a" };
+#}
+#check errors {
+test.ts:2:25: error: type 'string' cannot be used as 'number'
+#}

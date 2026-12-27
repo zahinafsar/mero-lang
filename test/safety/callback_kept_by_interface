@@ -1,0 +1,17 @@
+#modes debug
+#write test.ts {
+interface Keeper { keep(f: () => number): void }
+class Store implements Keeper {
+  f: () => number = () => 0;
+  keep(f: () => number): void { this.f = f; }
+}
+const store = new Store();
+function use(keeper: Keeper, n: number): void { keeper.keep(() => n); }
+use(store, 4);
+console.log(store.f());
+#}
+#check debug panic {
+panic: this function was only valid during the call it was passed to
+  at test.ts:9:19
+  created at test.ts:7:61
+#}

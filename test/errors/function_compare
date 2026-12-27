@@ -1,0 +1,7 @@
+#write test.ts {
+const f = () => 1;
+console.log(f === f);
+#}
+#check errors {
+test.ts:2:15: error: '() => number' values cannot be compared yet
+#}

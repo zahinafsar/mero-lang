@@ -1,0 +1,6 @@
+#write test.ts {
+function f(g: (n: number) => void): void { g(); }
+#}
+#check errors {
+test.ts:1:44: error: 'g' takes 1 arguments but got 0
+#}

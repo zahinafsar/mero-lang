@@ -1,6 +1,6 @@
 ---
 title: Functions
-description: Declare functions, infer return types and use recursion.
+description: Declare functions, pass them around and understand what closures cost.
 ---
 
 Parameters need a type. The return type can be inferred:
@@ -29,6 +29,91 @@ function factorial(n: number): number {
 ```
 
 Use `void` for functions that return nothing. If a function returns a value, every path through it must return one. The compiler reports the ones that do not.
+
+## Default and rest parameters
+
+```ts
+function power(base: number, exponent = 2): number {
+  return base ** exponent;
+}
+
+function sum(...values: number[]): number {
+  let total = 0;
+  for (const value of values) {
+    total += value;
+  }
+  return total;
+}
+
+console.log(power(3), power(2, 10), sum(1, 2, 3));
+```
+
+```text
+9 1024 6
+```
+
+The array behind a rest parameter is freed when the call ends, so do not keep it. Default values do not carry over when a function is stored in a variable with a function type.
+
+## Functions as values
+
+Functions can be stored, passed and returned. An arrow function is a short way to write one:
+
+```ts
+const double = (n: number): number => n * 2;
+
+function twice(change: (n: number) => number, value: number): number {
+  return change(change(value));
+}
+
+console.log(twice(double, 3), twice(n => n + 1, 3));
+```
+
+```text
+12 5
+```
+
+## Closures
+
+A function can use variables from the code around it. What that costs depends on where you write it.
+
+A function written directly as an argument lives on the stack. There is nothing to free:
+
+```ts
+using list = [1, 2, 3];
+let total = 0;
+list.forEach(value => {
+  total += value;
+});
+console.log(total);
+```
+
+```text
+6
+```
+
+A function that is stored or returned needs memory if it uses variables from outside, so you have to free it:
+
+```ts
+function counter(): () => number {
+  let count = 0;
+  return () => {
+    count++;
+    return count;
+  };
+}
+
+using next = counter();
+next();
+console.log(next());
+```
+
+```text
+2
+```
+
+A function that uses no outside variables never allocates. Freeing one does nothing.
+
+If you call a function that keeps its argument for later, store the closure in a variable first. The compiler reports this when it can see that the function keeps it. Otherwise a debug build panics when the closure is used too late.
 
 ## Arrays and strings
 
@@ -63,4 +148,4 @@ console.log(text);
 
 ## Not supported yet
 
-Arrow functions, nested functions, functions as values, and optional, default or rest parameters. Functions can only be declared at the top level of a file.
+Optional parameters (`name?: string`), overloads, generic functions, and comparing two functions.

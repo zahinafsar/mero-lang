@@ -1,0 +1,9 @@
+#write test.ts {
+enum A { X }
+enum B { X }
+let a = A.X;
+a = B.X;
+#}
+#check errors {
+test.ts:4:7: error: type 'B' cannot be used as 'A'
+#}

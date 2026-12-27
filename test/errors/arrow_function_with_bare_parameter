@@ -2,5 +2,5 @@
 let a = b => b;
 #}
 #check errors {
-test.ts:1:11: error: arrow functions are not supported yet
+test.ts:1:9: error: parameter 'b' needs a type
 #}

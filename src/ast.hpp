@@ -12,8 +12,6 @@
 
 namespace trust {
 
-struct FunctionStatement;
-
 struct Variable {
   std::string name;
   Type type = Type::Void;
@@ -22,13 +20,40 @@ struct Variable {
   bool isUsing = false;
   size_t globalIndex = 0;
   std::optional<NumericConstant> constant;
+  FunctionStatement *owner = nullptr;
+  FunctionStatement *function = nullptr;
+  size_t sequence = 0;
+  int keptUses = 0;
+  bool isMutated = false;
+  bool isBoxed = false;
+  bool isHoisted = false;
+  bool lacksInitializer = false;
 };
 
+enum class TypeNodeKind {
+  Named,
+  Length,
+  Function,
+  Object,
+};
+
+struct TypeMember;
+
 struct TypeNode {
+  TypeNodeKind kind = TypeNodeKind::Named;
   Span span;
   std::string name;
   std::vector<TypeNode> arguments;
-  std::optional<uint64_t> length;
+  uint64_t length = 0;
+  std::vector<TypeMember> members;
+};
+
+struct TypeMember {
+  Span span;
+  std::string name;
+  TypeNode type;
+  bool isMethod = false;
+  bool isReadonly = false;
 };
 
 struct IntegerRange {
@@ -82,6 +107,10 @@ enum class ExpressionKind {
   Array,
   New,
   Template,
+  Object,
+  Function,
+  Spread,
+  Comma,
 };
 
 struct Expression {
@@ -122,6 +151,8 @@ struct IdentifierExpression : Expression {
 
   std::string name;
   Variable *variable = nullptr;
+  FunctionStatement *function = nullptr;
+  bool isCallback = false;
 };
 
 struct MemberExpression : Expression {
@@ -130,6 +161,8 @@ struct MemberExpression : Expression {
 
   ExpressionPointer object;
   std::string property;
+  FunctionStatement *getter = nullptr;
+  FunctionStatement *setter = nullptr;
 };
 
 struct UnaryExpression : Expression {
@@ -204,6 +237,7 @@ struct ArrayExpression : Expression {
       : Expression(ExpressionKind::Array, span), elements(std::move(elements)) {}
 
   std::vector<ExpressionPointer> elements;
+  bool isTemporary = false;
 };
 
 struct NewExpression : Expression {
@@ -212,6 +246,7 @@ struct NewExpression : Expression {
 
   TypeNode typeNode;
   std::vector<ExpressionPointer> arguments;
+  size_t provided = 0;
 };
 
 struct TemplateExpression : Expression {
@@ -220,11 +255,53 @@ struct TemplateExpression : Expression {
   std::vector<ExpressionPointer> parts;
 };
 
+struct ObjectEntry {
+  Span span;
+  std::string name;
+  ExpressionPointer value;
+  bool isSpread = false;
+  std::set<std::string> excluded;
+};
+
+struct ObjectExpression : Expression {
+  explicit ObjectExpression(Span span) : Expression(ExpressionKind::Object, span) {}
+
+  std::vector<ObjectEntry> entries;
+};
+
+struct SpreadExpression : Expression {
+  SpreadExpression(Span span, ExpressionPointer operand)
+      : Expression(ExpressionKind::Spread, span), operand(std::move(operand)) {}
+
+  ExpressionPointer operand;
+};
+
+struct CommaExpression : Expression {
+  CommaExpression(Span span, ExpressionPointer left, ExpressionPointer right)
+      : Expression(ExpressionKind::Comma, span), left(std::move(left)), right(std::move(right)) {}
+
+  ExpressionPointer left;
+  ExpressionPointer right;
+};
+
+struct FunctionExpression : Expression {
+  FunctionExpression(Span span, std::unique_ptr<FunctionStatement> function);
+  ~FunctionExpression() override;
+
+  std::unique_ptr<FunctionStatement> function;
+  bool isCallback = false;
+};
+
 enum class CallKind {
   Unresolved,
   Function,
   ConsoleLog,
   Builtin,
+  Value,
+  Method,
+  Interface,
+  SuperMethod,
+  SuperConstructor,
 };
 
 enum class Builtin {
@@ -249,6 +326,14 @@ enum class Builtin {
   Pop,
   View,
   Join,
+  Map,
+  Filter,
+  ForEach,
+  Reduce,
+  Some,
+  Every,
+  FindIndex,
+  Sort,
 };
 
 struct CallExpression : Expression {
@@ -260,6 +345,7 @@ struct CallExpression : Expression {
   CallKind callKind = CallKind::Unresolved;
   Builtin builtin = Builtin::None;
   FunctionStatement *function = nullptr;
+  size_t provided = 0;
 };
 
 struct CastExpression : Expression {
@@ -286,6 +372,11 @@ enum class StatementKind {
   Return,
   Break,
   Continue,
+  Class,
+  TypeDeclaration,
+  Enum,
+  Switch,
+  Label,
 };
 
 struct Statement {
@@ -311,6 +402,7 @@ struct Declarator {
   std::optional<TypeNode> annotation;
   ExpressionPointer initializer;
   Variable *variable = nullptr;
+  bool isTemporary = false;
 };
 
 struct VariableStatement : Statement {
@@ -318,6 +410,7 @@ struct VariableStatement : Statement {
 
   bool isConst;
   bool isUsing = false;
+  bool isHoisted = false;
   std::vector<Declarator> declarators;
 };
 
@@ -330,15 +423,28 @@ struct BlockStatement : Statement {
 struct Parameter {
   Span span;
   std::string name;
-  TypeNode typeNode;
+  std::optional<TypeNode> typeNode;
   Type type = Type::Void;
   Variable *variable = nullptr;
+  ExpressionPointer defaultValue;
+  bool isRest = false;
+  bool isProperty = false;
+  bool isReadonly = false;
+  Access access = Access::Public;
 };
 
 enum class CheckState {
   Pending,
   Active,
   Done,
+};
+
+enum class FunctionKind {
+  Declaration,
+  Closure,
+  Method,
+  Constructor,
+  Initializer,
 };
 
 struct FunctionStatement : Statement {
@@ -352,7 +458,122 @@ struct FunctionStatement : Statement {
   CheckState state = CheckState::Pending;
   std::set<Variable *> usedGlobals;
   std::set<FunctionStatement *> calledFunctions;
+  FunctionKind kind = FunctionKind::Declaration;
+  FunctionStatement *parent = nullptr;
+  ClassStatement *owner = nullptr;
+  Variable *thisVariable = nullptr;
+  std::vector<Variable *> captures;
+  std::vector<Variable *> hoisted;
+  std::set<FunctionStatement *> usedClosures;
+  std::vector<FunctionStatement *> overriders;
+  FunctionStatement *overridden = nullptr;
+  size_t slot = 0;
+  Access access = Access::Public;
+  bool isAbstract = false;
+  bool isStatic = false;
+  bool isExpressionBody = false;
+  bool takesCount = false;
+  bool isKept = false;
+
+  bool isInstance() const {
+    return kind == FunctionKind::Method || kind == FunctionKind::Constructor || kind == FunctionKind::Initializer;
+  }
 };
+
+struct ClassField {
+  Span span;
+  std::string name;
+  std::optional<TypeNode> typeNode;
+  ExpressionPointer initializer;
+  Type type = Type::Void;
+  Access access = Access::Public;
+  bool isReadonly = false;
+  bool isStatic = false;
+  Variable *variable = nullptr;
+};
+
+struct ClassStatement : Statement {
+  explicit ClassStatement(Span span) : Statement(StatementKind::Class, span) {}
+
+  std::string name;
+  bool isAbstract = false;
+  std::string baseName;
+  Span baseSpan;
+  ClassStatement *base = nullptr;
+  std::vector<TypeNode> interfaces;
+  std::vector<ClassField> fields;
+  std::vector<std::unique_ptr<FunctionStatement>> methods;
+  std::vector<std::unique_ptr<FunctionStatement>> getters;
+  std::vector<std::unique_ptr<FunctionStatement>> setters;
+  std::unique_ptr<FunctionStatement> constructor;
+  std::unique_ptr<FunctionStatement> initializer;
+  std::vector<ClassStatement *> derived;
+  std::vector<FunctionStatement *> virtuals;
+  Shape *shape = nullptr;
+  CheckState state = CheckState::Pending;
+
+  bool isPolymorphic() const {
+    return base != nullptr || !derived.empty();
+  }
+};
+
+struct TypeStatement : Statement {
+  explicit TypeStatement(Span span) : Statement(StatementKind::TypeDeclaration, span) {}
+
+  std::string name;
+  TypeNode type;
+  std::vector<TypeNode> bases;
+  Shape *shape = nullptr;
+  std::optional<Type> resolved;
+  CheckState state = CheckState::Pending;
+};
+
+struct EnumMember {
+  Span span;
+  std::string name;
+  ExpressionPointer value;
+  int64_t number = 0;
+  std::string text;
+};
+
+struct EnumStatement : Statement {
+  explicit EnumStatement(Span span) : Statement(StatementKind::Enum, span) {}
+
+  std::string name;
+  std::vector<EnumMember> members;
+  Enumeration enumeration;
+};
+
+struct SwitchClause {
+  Span span;
+  ExpressionPointer test;
+  std::unique_ptr<BlockStatement> body;
+};
+
+struct SwitchStatement : Statement {
+  explicit SwitchStatement(Span span) : Statement(StatementKind::Switch, span) {}
+
+  ExpressionPointer value;
+  std::vector<SwitchClause> clauses;
+};
+
+struct LabelStatement : Statement {
+  explicit LabelStatement(Span span) : Statement(StatementKind::Label, span) {}
+
+  std::string name;
+  StatementPointer body;
+};
+
+struct JumpStatement : Statement {
+  JumpStatement(StatementKind kind, Span span) : Statement(kind, span) {}
+
+  std::string label;
+};
+
+inline FunctionExpression::FunctionExpression(Span span, std::unique_ptr<FunctionStatement> function)
+    : Expression(ExpressionKind::Function, span), function(std::move(function)) {}
+
+inline FunctionExpression::~FunctionExpression() = default;
 
 struct IfStatement : Statement {
   explicit IfStatement(Span span) : Statement(StatementKind::If, span) {}
@@ -405,6 +626,8 @@ struct Program {
   std::vector<StatementPointer> statements;
   std::vector<std::unique_ptr<Variable>> variables;
   std::vector<FunctionStatement *> functions;
+  std::vector<ClassStatement *> classes;
+  std::vector<Variable *> hoisted;
 };
 
 }

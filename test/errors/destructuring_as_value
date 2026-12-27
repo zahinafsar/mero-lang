@@ -1,0 +1,8 @@
+#write test.ts {
+let a = 1;
+let b = 2;
+const c = [a, b] = [b, a];
+#}
+#check errors {
+test.ts:3:11: error: destructuring here is only allowed as its own statement
+#}

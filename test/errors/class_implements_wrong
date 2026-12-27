@@ -1,0 +1,7 @@
+#write test.ts {
+interface R { run(): number }
+class A implements R { run(): string { return ""; } }
+#}
+#check errors {
+test.ts:2:20: error: 'A' does not implement 'R': 'run' has type '() => string' instead of '() => number'
+#}

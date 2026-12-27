@@ -1,0 +1,15 @@
+#modes debug
+#write test.ts {
+let saved: () => number = () => 0;
+const keep = (f: () => number): void => { saved = f; };
+function use(call: (f: () => number) => void, n: number): void {
+  call(() => n);
+}
+use(keep, 5);
+console.log(saved());
+#}
+#check debug panic {
+panic: this function was only valid during the call it was passed to
+  at test.ts:7:13
+  created at test.ts:4:8
+#}

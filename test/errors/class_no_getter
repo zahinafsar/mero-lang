@@ -1,0 +1,8 @@
+#write test.ts {
+class A { set x(value: number) {} }
+const a = new A();
+console.log(a.x);
+#}
+#check errors {
+test.ts:3:15: error: 'x' can only be set
+#}

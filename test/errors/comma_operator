@@ -1,7 +1,0 @@
-#write test.ts {
-let a = 0;
-a = 1, 2;
-#}
-#check errors {
-test.ts:2:6: error: the comma operator is not supported yet
-#}

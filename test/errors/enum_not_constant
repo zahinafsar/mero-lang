@@ -1,0 +1,7 @@
+#write test.ts {
+let n = 1;
+enum A { X = n }
+#}
+#check errors {
+test.ts:2:14: error: an enum value must be a whole number known at compile time
+#}

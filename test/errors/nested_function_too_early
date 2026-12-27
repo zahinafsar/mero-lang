@@ -1,0 +1,11 @@
+#write test.ts {
+function f(): number {
+  const a = g();
+  let b = 2;
+  function g(): number { return b; }
+  return a;
+}
+#}
+#check errors {
+test.ts:2:13: error: this call can use 'b' before it is declared
+#}

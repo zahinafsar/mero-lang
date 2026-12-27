@@ -2,5 +2,5 @@
 let a = console.log;
 #}
 #check errors {
-test.ts:1:17: error: properties are not supported yet
+test.ts:1:17: error: cannot find 'console'
 #}

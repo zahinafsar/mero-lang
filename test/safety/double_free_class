@@ -1,0 +1,20 @@
+#modes debug
+#write test.ts {
+class Box {
+  size = 1;
+  dispose(): void { console.log("dispose"); }
+  grow(): void { this.size++; }
+  get twice(): number { return this.size * 2; }
+}
+const box = new Box();
+free(box);
+free(box);
+#}
+#check debug panic {
+panic: double free
+  at test.ts:9:1
+  first freed at test.ts:8:1
+#}
+#check debug stdout {
+dispose
+#}

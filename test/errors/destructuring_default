@@ -1,0 +1,6 @@
+#write test.ts {
+const { x = 1 } = { x: 1 };
+#}
+#check errors {
+test.ts:1:11: error: default values in destructuring are not supported yet
+#}

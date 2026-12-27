@@ -1,0 +1,14 @@
+#write test.ts {
+class C {
+  private secret = 1;
+  protected half = 2;
+  readonly fixed = 3;
+  open = 4;
+  run(n: number): number { return n; }
+}
+const c = new C();
+const f = c.run;
+#}
+#check errors {
+test.ts:9:13: error: a method cannot be used as a value yet, wrap it in a function such as () => x.run()
+#}

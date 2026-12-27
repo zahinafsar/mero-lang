@@ -2,5 +2,5 @@
 let a: Point = 1;
 #}
 #check errors {
-test.ts:1:8: error: type 'Point' is not supported yet
+test.ts:1:8: error: cannot find type 'Point'
 #}

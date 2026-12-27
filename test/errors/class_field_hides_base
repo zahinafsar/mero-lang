@@ -1,0 +1,7 @@
+#write test.ts {
+class A { x = 1; }
+class B extends A { x = 2; }
+#}
+#check errors {
+test.ts:2:21: error: 'x' is already declared in 'A'
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+interface A { x: number; x: string }
+#}
+#check errors {
+test.ts:1:26: error: 'x' is already declared in this type
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+enum A { X, X }
+#}
+#check errors {
+test.ts:1:13: error: 'X' is already declared in 'A'
+#}

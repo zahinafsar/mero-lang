@@ -1,0 +1,11 @@
+#write test.ts {
+enum A { X, Y }
+function f(a: A): number {
+  switch (a) {
+    case A.X: return 1;
+  }
+}
+#}
+#check errors {
+test.ts:2:1: error: 'f' must return a number on every path
+#}

@@ -21,6 +21,9 @@ A compiled language that looks like TypeScript. `trust build main.ts` produces a
 | Allocation | Plain code (`a + b`, `[1, 2]`) uses a current default allocator that can be swapped for an arena (confirmed 2026-12-27) |
 | Cleanup | Both `defer` and `using`. `errdefer` waits for error handling (confirmed 2026-12-27) |
 | Strings | UTF-8. `.length` and indexing count bytes, unlike TypeScript (chosen 2026-12-27 over UTF-16) |
+| Objects | `const b = a` shares the object, for `{ ... }` and classes, as in TypeScript. Each one is allocated and freed with `using`, `free` or an arena (confirmed 2026-12-27) |
+| Closures | A function written directly as an argument lives on the stack and needs no freeing. A stored or returned closure is allocated and must be freed. Debug builds panic if a stack closure is used too late (confirmed 2026-12-27) |
+| Class cleanup | `free` and `using` call an optional `dispose()` method first. Freeing an arena does not (confirmed 2026-12-27) |
 | Bounds checks | `--release` keeps them, `--release-fast` removes them |
 | Compiler language | C++ with our own hand-written parser (Rust with oxc was considered and dropped) |
 | Backend | LLVM (Cranelift and generating C were considered and dropped) |
@@ -39,7 +42,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 
 - [x] **Milestone 1, core:** numbers, booleans, functions, `if`, loops, `console.log`, sized number types
 - [x] **Milestone 2, memory:** allocators, `defer`, `using`, strings, arrays, reports for leaks, double frees and use-after-free. Left over: `errdefer` and allocators written in trust
-- [ ] **Milestone 3, types:** objects, interfaces, classes, closures
+- [x] **Milestone 3, types:** objects, interfaces, enums, classes, closures, destructuring, `switch`. Left over: optional parameters and properties, which need `undefined`
 - [ ] **Milestone 4, full typing:** generics, unions, narrowing, errors, modules
 - [ ] **Milestone 5, CLI library:** files, args, env, process. First useful release
 - [ ] **Milestone 6, developer tools:** debug info, language server, formatter, test runner
@@ -50,7 +53,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 
 `README.md` holds the full task list. Tick items there as they land. The split of milestones 6 to 10 is proposed, not confirmed by the user.
 
-Milestone 1 builds, both examples give the expected results in debug and release, and the four benchmarks match Rust and Node output. The test suite follows Zig's `test` directory. On 2026-12-27 all 606 cases passed, the runtime was clean under address and undefined behavior sanitizers, and 4,878 lines of random string and array operations matched Node.
+Milestone 1 builds, both examples give the expected results in debug and release, and the four benchmarks match Rust and Node output. The test suite follows Zig's `test` directory. On 2026-12-27, after milestone 3, all 770 cases passed. The behavior programs were clean under address and undefined behavior sanitizers and under the macOS guard allocator. 480 random programs with classes, closures and sorting gave the same output as Node in all three build modes, apart from a few that trust refuses by design (a captured variable without an initial value).
 
 ## Build and use
 
@@ -91,6 +94,9 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - Integer division truncates. Integer division by zero panics in every build mode.
 - `**` works only on `number` and `float32`. `>>>` is rejected on signed sized types.
 - Shift amounts wrap at the type's width. `number` bitwise operators follow JavaScript's 32-bit rules.
+- Conditions, `switch`, labels, `var`, the comma operator and destructuring follow JavaScript, except that each `switch` case has its own scope.
+- A captured variable must have an initial value. The checker tracks unassigned variables and fields with `Flow`.
+- Classes, interfaces, types and enums exist only at the top level.
 - Recursive functions need a return type. Other return types can be inferred.
 - A top-level call that could use a global before it is declared is a compile error.
 
@@ -106,7 +112,28 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - `.length`, `indexOf`, `push` and `charCodeAt` are `number`, but adapt to an integer type when the range always fits. That is why `i < a.length` is an integer comparison. Lengths stop at 2^30 - 1 so that `a.length + 1` still fits `number32`.
 - Array pointers must be marked dereferenceable, aligned and nonnull in LLVM. Without the alignment, length reads stay inside loops and matrix code runs 4 times slower.
 
+## Object, class and closure design
+
+- An object is a plain pointer without a header. Fields are ordered by alignment, then name. Derived classes put base fields first.
+- Classes get a method table pointer only if they are part of an inheritance chain. Slot 0 is `dispose`. Methods nobody overrides are called directly.
+- An interface value is a plain pointer until something with a different shape is converted to that interface anywhere in the program (`Shape::isDynamic`). Then it is an object pointer plus a table of field offsets and methods.
+- `finishShapes` in the checker decides which shapes are equal and which are dynamic, after everything is checked.
+- A function value is a code pointer plus an environment pointer. Functions that capture nothing have a null environment.
+- Captured variables that never change are copied. Changed ones are passed by address, or moved to a counted box if any kept closure uses them (`Variable::isBoxed`). Writing to an element of a `FixedArray` counts as a change.
+- Closures passed directly as arguments use the stack in release builds. Debug builds allocate and track them to catch late use.
+- A closure kept by a known function is a compile error (`keptSites`). Through a function value or interface it is only caught in debug.
+- Functions with default values take a hidden argument count.
+- `map` and `sort` are generated inline, so the callback can be inlined. `sort` is a stable merge sort that merges from both ends. If the two ends do not meet because the comparison is inconsistent, it merges again one step at a time, so no value is lost.
+- Arrays made in the middle of a call chain are freed by the compiler (`ownsArray`).
+
 ## Known gaps
+
+- Objects are freed with the current allocator, not the one that made them. Debug builds catch a mismatch.
+- A base constructor that calls an overridden method sees unset derived fields.
+- A getter cannot satisfy an interface property, and `Dog[]` is not accepted as `Animal[]`.
+- Default values are lost when a function is stored under a function type.
+- Methods as values, default values in destructuring, `push(...list)`, rest parameters in function types and enum reverse lookup are not supported yet.
+- `sort` takes about twice as long as Rust's.
 
 - Release builds detect neither use after free, double free nor leaks.
 - A view of a local `FixedArray` that escapes in any way other than a direct `return` is not caught.
@@ -115,7 +142,6 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - Editors report errors on `defer`.
 - No dedicated pass turns plain `number` counters into integers. Use `number32` in hot loops.
 - Editors treat every sized type as `number`, so only the compiler reports missing conversions.
-- `var`, `switch`, labels, arrow functions, nested functions and variables without an initial value are not supported yet.
 
 ## Benchmarks (2026-12-17, M3 Pro)
 
@@ -139,6 +165,10 @@ Memory benchmarks, 2026-12-27, same machine on battery in Low Power Mode, median
 | push | 463 ms | 455 ms |
 | strings | 858 ms | 930 ms |
 | arena (strings with an arena) | 701 ms | |
+| shapes (virtual calls) | 555 ms | 547 ms |
+| trees (objects) | 608 ms | 599 ms |
+| callbacks (map, filter, reduce) | 613 ms | 563 ms |
+| sort | 571 ms | 275 ms |
 
 ## Releases
 

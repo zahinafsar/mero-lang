@@ -1,0 +1,6 @@
+#write test.ts {
+class A { dispose(force: boolean): void {} }
+#}
+#check errors {
+test.ts:1:11: error: 'dispose' must take no parameters and return nothing
+#}

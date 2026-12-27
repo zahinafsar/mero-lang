@@ -1,0 +1,10 @@
+using base = { x: 1, y: 2, name: "base" };
+using moved = { ...base, y: 20 };
+using early = { y: 20, ...base };
+using grown = { ...base, z: 3 };
+using merged = { ...base, ...{ x: 100 }, last: true };
+console.log(moved.x, moved.y, moved.name);
+console.log(early.y, grown.z, grown.x);
+console.log(merged.x, merged.y, merged.last);
+moved.x = 50;
+console.log(base.x, moved.x);

@@ -1,0 +1,8 @@
+#write test.ts {
+class A {}
+class B extends A {}
+const b: B = new A();
+#}
+#check errors {
+test.ts:3:14: error: type 'A' cannot be used as 'B': it is not a 'B'
+#}

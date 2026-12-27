@@ -1,0 +1,6 @@
+#write test.ts {
+a: for (;;) { a: for (;;) {} }
+#}
+#check errors {
+test.ts:1:15: error: label 'a' is already used here
+#}

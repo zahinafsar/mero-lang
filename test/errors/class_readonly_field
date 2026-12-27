@@ -1,0 +1,14 @@
+#write test.ts {
+class C {
+  private secret = 1;
+  protected half = 2;
+  readonly fixed = 3;
+  open = 4;
+  run(n: number): number { return n; }
+}
+const c = new C();
+c.fixed = 5;
+#}
+#check errors {
+test.ts:9:3: error: 'fixed' is readonly and cannot be changed
+#}

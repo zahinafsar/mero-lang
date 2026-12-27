@@ -40,7 +40,7 @@ interface Allocator {
   readonly allocator: unique symbol;
 }
 
-declare function free(value: string | Allocator | readonly unknown[]): void;
+declare function free(value: string | object): void;
 declare function createArena(): Allocator;
 declare function resetArena(arena: Allocator): void;
 declare function getAllocator(): Allocator;

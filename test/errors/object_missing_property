@@ -1,0 +1,7 @@
+#write test.ts {
+interface P { x: number; y: number }
+const p: P = { x: 1 };
+#}
+#check errors {
+test.ts:2:14: error: 'y' is missing, 'P' needs it
+#}

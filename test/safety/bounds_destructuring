@@ -1,0 +1,13 @@
+#modes debug release
+#write test.ts {
+const list = [1, 2];
+const [a, b, c] = list;
+#}
+#check debug panic {
+panic: index 2 is out of bounds for length 2
+  at test.ts:2:14
+#}
+#check release panic {
+panic: index 2 is out of bounds for length 2
+  at test.ts:2:14
+#}

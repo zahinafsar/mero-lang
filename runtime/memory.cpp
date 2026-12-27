@@ -18,8 +18,20 @@ struct Chunk {
   size_t size;
 };
 
+struct Box {
+  int64_t count;
+};
+
+struct Closure {
+  Allocator *allocator;
+  Closure *previous;
+  Closure *next;
+  int64_t boxCount;
+};
+
 struct Allocator {
   bool isArena = false;
+  Closure *closures = nullptr;
   Chunk *chunk = nullptr;
   char *cursor = nullptr;
   char *end = nullptr;
@@ -35,6 +47,7 @@ struct Block {
   bool isPart;
   bool isFreed;
   Site freedAt;
+  bool isCallback = false;
 };
 
 constexpr size_t cacheSize = 1024;
@@ -87,7 +100,7 @@ void *trackedAllocate(size_t size, Allocator *owner, bool isPart, Site site) {
   }
   void *memory = requireMemory(std::malloc(reserved), site);
   std::memset(memory, 0xAA, reserved);
-  tracker->blocks[reinterpret_cast<uintptr_t>(memory)] = {reserved, site, owner, isPart, false, {}};
+  tracker->blocks[reinterpret_cast<uintptr_t>(memory)] = {reserved, site, owner, isPart, false, {}, false};
   return memory;
 }
 
@@ -222,7 +235,25 @@ void requireArena(const Allocator *allocator, Site site) {
   }
 }
 
+void releaseBox(Box *box, Site site) {
+  box->count--;
+  if (box->count == 0) {
+    release(general, box, site);
+  }
+}
+
+void releaseBoxes(Closure &closure, Site site) {
+  Box **boxes = reinterpret_cast<Box **>(&closure + 1);
+  for (int64_t index = 0; index < closure.boxCount; index++) {
+    releaseBox(boxes[index], site);
+  }
+}
+
 void emptyArena(Allocator &arena, bool keepsChunk, Site site) {
+  for (Closure *closure = arena.closures; closure != nullptr; closure = closure->next) {
+    releaseBoxes(*closure, site);
+  }
+  arena.closures = nullptr;
   if (tracker != nullptr) {
     for (void *memory : *arena.tracked) {
       auto entry = tracker->blocks.find(reinterpret_cast<uintptr_t>(memory));
@@ -461,6 +492,109 @@ void trust_grow_array(Array *array, int64_t elementSize, int32_t line, int32_t c
                                          static_cast<size_t>(array->length * elementSize),
                                          static_cast<size_t>(capacity * elementSize), site));
   array->capacity = capacity;
+}
+
+void *trust_create_object(int64_t size, int32_t line, int32_t column) {
+  Site site = {line, column};
+  requireLiveAllocator(current, site);
+  return allocate(*current, static_cast<size_t>(size), false, site);
+}
+
+void trust_check_owned(const void *object, int32_t line, int32_t column) {
+  requireOwned(object, 0, {line, column});
+}
+
+void trust_free_object(void *object, int32_t line, int32_t column) {
+  Site site = {line, column};
+  if (tracker != nullptr) {
+    requireOwned(object, 0, site);
+    if (findBlock(reinterpret_cast<uintptr_t>(object))->owner != current) {
+      fail("this object belongs to another allocator", site);
+    }
+  }
+  release(*current, object, site);
+}
+
+Box *trust_create_box(int64_t size, int32_t line, int32_t column) {
+  auto *box = static_cast<Box *>(allocate(general, static_cast<size_t>(size), true, {line, column}));
+  box->count = 1;
+  return box;
+}
+
+void trust_release_box(Box *box, int32_t line, int32_t column) {
+  releaseBox(box, {line, column});
+}
+
+Closure *trust_create_closure(int64_t size, int64_t boxCount, int32_t line, int32_t column) {
+  Site site = {line, column};
+  requireLiveAllocator(current, site);
+  auto *closure = static_cast<Closure *>(allocate(*current, static_cast<size_t>(size), false, site));
+  *closure = {current, nullptr, nullptr, boxCount};
+  if (current->isArena && boxCount > 0) {
+    closure->next = current->closures;
+    if (closure->next != nullptr) {
+      closure->next->previous = closure;
+    }
+    current->closures = closure;
+  }
+  return closure;
+}
+
+void trust_free_closure(Closure *closure, int32_t line, int32_t column) {
+  if (closure == nullptr) {
+    return;
+  }
+  Site site = {line, column};
+  if (tracker != nullptr) {
+    requireOwned(closure, 0, site);
+    const Block *block = findBlock(reinterpret_cast<uintptr_t>(closure));
+    if (block->isCallback) {
+      fail("this function belongs to the call it was passed to, so it cannot be freed", site, "created", block->site);
+    }
+  }
+  releaseBoxes(*closure, site);
+  Allocator &allocator = *closure->allocator;
+  if (allocator.isArena && closure->boxCount > 0) {
+    if (closure->previous != nullptr) {
+      closure->previous->next = closure->next;
+    } else {
+      allocator.closures = closure->next;
+    }
+    if (closure->next != nullptr) {
+      closure->next->previous = closure->previous;
+    }
+  }
+  release(allocator, closure, site);
+}
+
+void *trust_create_callback(int64_t size, int32_t line, int32_t column) {
+  void *memory = allocate(general, static_cast<size_t>(size), true, {line, column});
+  tracker->blocks.at(reinterpret_cast<uintptr_t>(memory)).isCallback = true;
+  return memory;
+}
+
+void trust_end_callback(void *memory, int32_t line, int32_t column) {
+  release(general, memory, {line, column});
+}
+
+void trust_check_closure(const void *closure, int32_t line, int32_t column) {
+  if (closure == nullptr) {
+    return;
+  }
+  Site site = {line, column};
+  const Block *block = findBlock(reinterpret_cast<uintptr_t>(closure));
+  if (block != nullptr && block->isFreed && block->isCallback) {
+    fail("this function was only valid during the call it was passed to", site, "created", block->site);
+  }
+  checkLive(closure, site);
+}
+
+char *trust_create_buffer(int64_t size, int32_t line, int32_t column) {
+  return static_cast<char *>(requireMemory(std::malloc(static_cast<size_t>(size)), {line, column}));
+}
+
+void trust_free_buffer(char *buffer) {
+  std::free(buffer);
 }
 
 }

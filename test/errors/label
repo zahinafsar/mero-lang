@@ -1,7 +1,0 @@
-#write test.ts {
-outer: while (true) {
-}
-#}
-#check errors {
-test.ts:1:1: error: labels are not supported yet
-#}

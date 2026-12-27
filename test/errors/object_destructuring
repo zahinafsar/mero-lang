@@ -2,5 +2,5 @@
 let { a } = 1;
 #}
 #check errors {
-test.ts:1:5: error: destructuring is not supported yet
+test.ts:1:7: error: 'number' has no properties
 #}

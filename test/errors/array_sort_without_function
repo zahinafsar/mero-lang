@@ -1,0 +1,6 @@
+#write test.ts {
+[2, 1].sort();
+#}
+#check errors {
+test.ts:1:8: error: sorting 'number[]' needs a function that compares two values, such as (a, b) => a - b
+#}

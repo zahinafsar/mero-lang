@@ -1,0 +1,7 @@
+#write test.ts {
+abstract class A { abstract run(): void; }
+class B extends A { run(): void { super.run(); } }
+#}
+#check errors {
+test.ts:2:41: error: 'run' is not a method that can be called with 'super'
+#}

@@ -2,5 +2,5 @@
 let a: { b: number } = 1;
 #}
 #check errors {
-test.ts:1:8: error: this kind of type is not supported yet
+test.ts:1:24: error: type 'number' cannot be used as '{ b: number }'
 #}

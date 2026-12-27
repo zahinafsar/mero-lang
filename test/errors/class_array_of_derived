@@ -1,0 +1,9 @@
+#write test.ts {
+class A {}
+class B extends A {}
+const b: B[] = [new B()];
+const a: A[] = b;
+#}
+#check errors {
+test.ts:4:16: error: type 'B[]' cannot be used as 'A[]'
+#}

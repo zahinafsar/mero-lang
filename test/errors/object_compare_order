@@ -1,0 +1,7 @@
+#write test.ts {
+const p = { x: 1 };
+console.log(p < p);
+#}
+#check errors {
+test.ts:2:15: error: this operator needs numbers, not '{ x: number }'
+#}

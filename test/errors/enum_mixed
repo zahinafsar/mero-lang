@@ -1,0 +1,6 @@
+#write test.ts {
+enum A { X = "x", Y }
+#}
+#check errors {
+test.ts:1:19: error: every member of this enum needs a string value
+#}

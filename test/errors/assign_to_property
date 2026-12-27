@@ -2,5 +2,5 @@
 console.log = 1;
 #}
 #check errors {
-test.ts:1:9: error: assigning to a property is not supported yet
+test.ts:1:9: error: cannot find 'console'
 #}

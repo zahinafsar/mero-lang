@@ -1,0 +1,22 @@
+#modes debug
+#write test.ts {
+interface S { size: number }
+class Box {
+  size = 1;
+  dispose(): void { console.log("dispose"); }
+  grow(): void { this.size++; }
+  get twice(): number { return this.size * 2; }
+}
+const box = new Box();
+const s: S = box;
+free(box);
+console.log(s.size);
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:11:15
+  freed at test.ts:10:1
+#}
+#check debug stdout {
+dispose
+#}

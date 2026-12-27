@@ -1,0 +1,7 @@
+#write test.ts {
+abstract class A { abstract run(): void; }
+class B extends A {}
+#}
+#check errors {
+test.ts:2:7: error: 'B' must implement 'run' from 'A'
+#}

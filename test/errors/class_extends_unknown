@@ -1,0 +1,6 @@
+#write test.ts {
+class A extends B {}
+#}
+#check errors {
+test.ts:1:17: error: cannot find class 'B'
+#}

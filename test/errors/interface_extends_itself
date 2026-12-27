@@ -1,0 +1,7 @@
+#write test.ts {
+interface A extends B { x: number }
+interface B extends A { y: number }
+#}
+#check errors {
+test.ts:1:11: error: 'A' refers to itself
+#}

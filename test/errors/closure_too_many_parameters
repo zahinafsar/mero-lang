@@ -1,0 +1,6 @@
+#write test.ts {
+const f: () => void = (n: number) => {};
+#}
+#check errors {
+test.ts:1:23: error: type '(number) => void' cannot be used as '() => void'
+#}

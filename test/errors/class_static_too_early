@@ -1,0 +1,7 @@
+#write test.ts {
+console.log(A.x);
+class A { static x = 1; }
+#}
+#check errors {
+test.ts:1:15: error: 'A.x' is used before it is declared
+#}

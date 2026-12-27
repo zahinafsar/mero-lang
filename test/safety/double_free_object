@@ -1,0 +1,11 @@
+#modes debug
+#write test.ts {
+const p = { x: 1 };
+free(p);
+free(p);
+#}
+#check debug panic {
+panic: double free
+  at test.ts:3:1
+  first freed at test.ts:2:1
+#}

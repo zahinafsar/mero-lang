@@ -1,0 +1,6 @@
+#write test.ts {
+switch (1) { case 1: continue; }
+#}
+#check errors {
+test.ts:1:22: error: this is only allowed inside a loop
+#}

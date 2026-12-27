@@ -1,5 +1,6 @@
 #include "types.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
@@ -38,14 +39,151 @@ const Type *intern(Type type) {
   return known.back().get();
 }
 
+std::vector<std::unique_ptr<Shape>> &shapes() {
+  static std::vector<std::unique_ptr<Shape>> known;
+  return known;
+}
+
+bool isSameShape(const Shape *left, const Shape *right) {
+  if (left == right) {
+    return true;
+  }
+  if (left->declaration != nullptr || right->declaration != nullptr || !left->isComplete || !right->isComplete ||
+      left->members.size() != right->members.size()) {
+    return false;
+  }
+  static std::vector<std::pair<const Shape *, const Shape *>> assumed;
+  std::pair<const Shape *, const Shape *> pair = {left, right};
+  if (std::find(assumed.begin(), assumed.end(), pair) != assumed.end()) {
+    return true;
+  }
+  assumed.push_back(pair);
+  bool isSame = true;
+  for (size_t index = 0; index < left->members.size() && isSame; index++) {
+    const Member &first = left->members[index];
+    const Member &second = right->members[index];
+    isSame = first.name == second.name && first.kind == second.kind && first.type == second.type;
+  }
+  assumed.pop_back();
+  return isSame;
+}
+
+bool isSameSignature(const Signature *left, const Signature *right) {
+  return left == right || (left->result == right->result && left->parameters == right->parameters);
+}
+
+std::string signatureName(const Signature &signature) {
+  std::string text = "(";
+  for (size_t index = 0; index < signature.parameters.size(); index++) {
+    if (index > 0) {
+      text += ", ";
+    }
+    text += typeName(signature.parameters[index]);
+  }
+  return text + ") => " + typeName(signature.result);
+}
+
+std::string shapeName(const Shape &shape) {
+  if (!shape.name.empty()) {
+    return shape.name;
+  }
+  if (shape.members.empty()) {
+    return "{}";
+  }
+  std::string text = "{ ";
+  for (size_t index = 0; index < shape.members.size(); index++) {
+    if (index > 0) {
+      text += ", ";
+    }
+    text += shape.members[index].name + ": " + typeName(shape.members[index].type);
+  }
+  return text + " }";
+}
+
+}
+
+bool Type::operator==(const Type &other) const {
+  if (kind != other.kind || length != other.length) {
+    return false;
+  }
+  if (kind == TypeKind::Object) {
+    return isSameShape(shape, other.shape);
+  }
+  if (kind == TypeKind::Function) {
+    return isSameSignature(signature, other.signature);
+  }
+  if (kind == TypeKind::Enum) {
+    return enumeration == other.enumeration;
+  }
+  if (element == nullptr || element == other.element) {
+    return element == other.element;
+  }
+  return other.element != nullptr && *element == *other.element;
+}
+
+Type functionOf(std::vector<Type> parameters, Type result) {
+  static std::vector<std::unique_ptr<Signature>> known;
+  known.push_back(std::make_unique<Signature>(Signature{std::move(parameters), result}));
+  Type type;
+  type.kind = TypeKind::Function;
+  type.signature = known.back().get();
+  return type;
+}
+
+Type objectOf(Shape *shape) {
+  Type type;
+  type.kind = TypeKind::Object;
+  type.shape = shape;
+  return type;
+}
+
+Shape *createShape(const std::string &name) {
+  shapes().push_back(std::make_unique<Shape>());
+  shapes().back()->name = name;
+  return shapes().back().get();
+}
+
+const std::vector<std::unique_ptr<Shape>> &allShapes() {
+  return shapes();
+}
+
+void completeShape(Shape &shape) {
+  std::sort(shape.members.begin(), shape.members.end(),
+            [](const Member &left, const Member &right) { return left.name < right.name; });
+  shape.isComplete = true;
+}
+
+const Member *findMember(const Shape &shape, const std::string &name) {
+  for (const Member &member : shape.members) {
+    if (member.name == name) {
+      return &member;
+    }
+  }
+  return nullptr;
 }
 
 Type sequenceOf(TypeKind kind, Type element, uint64_t length) {
-  return {kind, intern(element), length};
+  Type type;
+  type.kind = kind;
+  type.element = intern(element);
+  type.length = length;
+  return type;
 }
 
 std::string typeName(Type type) {
+  if (type.kind == TypeKind::Object) {
+    return shapeName(*type.shape);
+  }
+  if (type.kind == TypeKind::Function) {
+    return signatureName(*type.signature);
+  }
+  if (type.kind == TypeKind::Enum) {
+    return type.enumeration->name;
+  }
   if (type.kind == TypeKind::Array) {
+    if (type.element->kind == TypeKind::Function) {
+      return "(" + typeName(*type.element) + ")[]";
+    }
     return typeName(*type.element) + "[]";
   }
   if (type.kind == TypeKind::Slice) {
@@ -92,7 +230,8 @@ uint64_t storageSize(Type type) {
   if (type.kind == TypeKind::FixedArray) {
     return storageSize(*type.element) * type.length;
   }
-  if (type.kind == TypeKind::String || type.kind == TypeKind::Slice) {
+  if (type.kind == TypeKind::String || type.kind == TypeKind::Slice || type.kind == TypeKind::Object ||
+      type.kind == TypeKind::Function || type.kind == TypeKind::Enum) {
     return 16;
   }
   if (type.kind == TypeKind::Array || type.kind == TypeKind::Allocator) {
@@ -109,6 +248,9 @@ int bitWidth(Type type) {
   case TypeKind::Slice:
   case TypeKind::FixedArray:
   case TypeKind::Allocator:
+  case TypeKind::Object:
+  case TypeKind::Function:
+  case TypeKind::Enum:
     return 0;
   case TypeKind::Boolean:
     return 1;

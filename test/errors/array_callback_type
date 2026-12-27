@@ -1,0 +1,6 @@
+#write test.ts {
+[1].map((n: string) => n);
+#}
+#check errors {
+test.ts:1:9: error: this function takes 'string' but 'map' gives it 'number'
+#}

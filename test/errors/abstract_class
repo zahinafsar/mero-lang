@@ -1,7 +1,0 @@
-#write test.ts {
-abstract class A {
-}
-#}
-#check errors {
-test.ts:1:1: error: 'abstract' is not supported yet
-#}

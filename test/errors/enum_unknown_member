@@ -1,0 +1,7 @@
+#write test.ts {
+enum A { X }
+console.log(A.Y);
+#}
+#check errors {
+test.ts:2:15: error: 'Y' does not exist in 'A'
+#}

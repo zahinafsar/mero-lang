@@ -4,5 +4,5 @@ while (true) {
 }
 #}
 #check errors {
-test.ts:2:9: error: labels are not supported yet
+test.ts:2:3: error: cannot find label 'outer'
 #}

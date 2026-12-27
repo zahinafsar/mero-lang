@@ -1,9 +1,0 @@
-#write test.ts {
-function outer(): void {
-  function inner(): void {
-  }
-}
-#}
-#check errors {
-test.ts:2:3: error: functions inside functions or blocks are not supported yet
-#}

@@ -1,0 +1,15 @@
+#modes debug release
+#write test.ts {
+class A { x = 0; }
+const list: A[] = [];
+const i = 3;
+console.log(list[i].x);
+#}
+#check debug panic {
+panic: index 3 is out of bounds for length 0
+  at test.ts:4:17
+#}
+#check release panic {
+panic: index 3 is out of bounds for length 0
+  at test.ts:4:17
+#}

@@ -1,0 +1,8 @@
+#write test.ts {
+let a: number;
+function f(): number { return a; }
+a = 1;
+#}
+#check errors {
+test.ts:2:31: error: 'a' needs an initial value, because a function uses it
+#}

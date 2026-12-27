@@ -30,7 +30,7 @@ Negating an unsigned integer is a compile error.
 
 ## Comparison
 
-`<`, `<=`, `>` and `>=` compare numbers or strings. `===` and `!==` also work on booleans and arrays. Two arrays are equal only if they are the same array, not if they hold the same values. `==` and `!=` mean the same as `===` and `!==`, because both sides always have the same type.
+`<`, `<=`, `>` and `>=` compare numbers or strings. `===` and `!==` also work on booleans, enums, arrays and objects. Two arrays or objects are equal only if they are the same one, not if they hold the same values. `==` and `!=` mean the same as `===` and `!==`, because both sides always have the same type.
 
 ## Bitwise
 
@@ -42,7 +42,7 @@ Shift amounts wrap at the width of the type, so shifting a `number32` by 33 shif
 
 ## Logical
 
-`&&`, `||` and `!` treat `0`, `NaN` and `""` as false. An array is always true, even an empty one. `&&` and `||` return one of their two values, so both sides need the same type:
+`&&`, `||` and `!` treat `0`, `NaN` and `""` as false. Arrays and objects are always true, even empty ones. `&&` and `||` return one of their two values, so both sides need the same type:
 
 ```ts
 let count: number32 = 0;
@@ -58,3 +58,7 @@ console.log(count || 10);
 ## Assignment
 
 Every arithmetic and bitwise operator has an assignment form, such as `+=` and `<<=`. `++` and `--` work before and after a variable.
+
+## Comma
+
+`a, b` runs both and gives the value of `b`. It is mostly useful in the update part of a `for` loop.

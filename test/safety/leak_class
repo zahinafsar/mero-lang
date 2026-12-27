@@ -1,0 +1,11 @@
+#modes debug
+#write test.ts {
+class A { x = 1; }
+for (let i = 0; i < 3; i++) {
+  const a = new A();
+}
+#}
+#check debug leak {
+leak: 3 allocations were never freed
+  at test.ts:3:13
+#}

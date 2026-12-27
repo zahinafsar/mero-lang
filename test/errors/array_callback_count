@@ -1,0 +1,6 @@
+#write test.ts {
+[1].map((a, b, c, d: number) => a);
+#}
+#check errors {
+test.ts:1:9: error: a function for 'map' takes at most 3 parameters
+#}

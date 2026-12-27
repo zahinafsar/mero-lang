@@ -3,5 +3,5 @@ function f({ a }: number) {
 }
 #}
 #check errors {
-test.ts:1:12: error: destructuring is not supported yet
+test.ts:1:14: error: 'number' has no properties
 #}

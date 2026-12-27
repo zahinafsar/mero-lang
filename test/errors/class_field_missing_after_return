@@ -1,0 +1,12 @@
+#write test.ts {
+class A {
+  x: number;
+  constructor(n: number) {
+    if (n > 1) { return; }
+    this.x = n;
+  }
+}
+#}
+#check errors {
+test.ts:2:3: error: field 'x' needs an initial value, or a value in the constructor
+#}

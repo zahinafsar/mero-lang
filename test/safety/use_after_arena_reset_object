@@ -1,0 +1,13 @@
+#modes debug
+#write test.ts {
+using memory = createArena();
+setAllocator(memory);
+const p = { x: 1 };
+resetArena(memory);
+console.log(p.x);
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:5:15
+  freed at test.ts:4:1
+#}

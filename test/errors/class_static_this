@@ -1,0 +1,6 @@
+#write test.ts {
+class A { x = 1; static f(): number { return this.x; } }
+#}
+#check errors {
+test.ts:1:46: error: 'this' is only allowed inside a class
+#}

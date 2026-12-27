@@ -1,0 +1,8 @@
+#write test.ts {
+class A { get x(): number { return 1; } }
+const a = new A();
+a.x = 2;
+#}
+#check errors {
+test.ts:3:3: error: 'x' has no setter and cannot be changed
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+[1].reduce((a, b) => a + b);
+#}
+#check errors {
+test.ts:1:5: error: 'reduce' needs a function and a starting value
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+const a = [..."abc"];
+#}
+#check errors {
+test.ts:1:15: error: a string cannot be spread, use split("") first
+#}

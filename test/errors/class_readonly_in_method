@@ -1,0 +1,9 @@
+#write test.ts {
+class A {
+  readonly x = 1;
+  set(): void { this.x++; }
+}
+#}
+#check errors {
+test.ts:3:22: error: 'x' is readonly and cannot be changed
+#}

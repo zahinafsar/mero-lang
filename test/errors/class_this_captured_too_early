@@ -1,0 +1,12 @@
+#write test.ts {
+class A {
+  x: number;
+  constructor() {
+    const f = (): number => this.x;
+    this.x = f();
+  }
+}
+#}
+#check errors {
+test.ts:4:15: error: 'this' can only be used on its own after every field has a value
+#}

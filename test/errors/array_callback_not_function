@@ -1,0 +1,6 @@
+#write test.ts {
+[1].map(5);
+#}
+#check errors {
+test.ts:1:9: error: 'map' needs a function, not 'number'
+#}

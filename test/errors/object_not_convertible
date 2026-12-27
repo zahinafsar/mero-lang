@@ -1,0 +1,8 @@
+#write test.ts {
+interface P { x: number; y: number }
+const q = { x: 1, z: 2 };
+const p: P = q;
+#}
+#check errors {
+test.ts:3:14: error: type '{ x: number, z: number }' cannot be used as 'P': 'y' is missing
+#}

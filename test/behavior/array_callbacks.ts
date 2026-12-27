@@ -1,0 +1,28 @@
+using numbers = [5, 3, 9, 1, 7];
+using doubled = numbers.map(n => n * 2);
+console.log(doubled.join());
+using indexed = numbers.map((n, i) => n * i);
+console.log(indexed.join());
+using texts = numbers.map(n => n > 4);
+console.log(texts.join());
+using big = numbers.filter(n => n > 4);
+console.log(big.join(), big.length);
+using even = numbers.filter((n, i) => i % 2 === 0);
+console.log(even.join());
+console.log(numbers.reduce((sum, n) => sum + n, 0), numbers.reduce((best, n) => best > n ? best : n, 0));
+console.log(numbers.reduce((text, n, i) => text + n * i, 100));
+console.log(numbers.some(n => n > 8), numbers.some(n => n > 9), numbers.every(n => n > 0), numbers.every(n => n > 1));
+console.log(numbers.findIndex(n => n === 9), numbers.findIndex(n => n === 10));
+numbers.forEach((n, i, all) => console.log(n, i, all.length));
+using none: number[] = [];
+console.log(none.some(n => true), none.every(n => false), none.reduce((a, n) => a + n, 5));
+console.log(numbers.map(n => n + 1).filter(n => n % 4 === 0).join("-"));
+function isSmall(n: number): boolean { return n < 5; }
+console.log(numbers.filter(isSmall).join());
+using grid = numbers.map(n => [n, n * n]);
+console.log(grid[2][1], grid.length);
+grid.forEach(row => free(row));
+using points = numbers.map(n => ({ x: n, y: -n }));
+console.log(points[1].x, points[1].y);
+points.forEach(point => free(point));
+console.log(numbers.map(n => { if (n > 4) { return "big"; } return "small"; }).join());

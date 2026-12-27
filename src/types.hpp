@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace trust {
 
@@ -24,14 +26,27 @@ enum class TypeKind {
   Slice,
   FixedArray,
   Allocator,
+  Object,
+  Function,
+  Enum,
 };
+
+struct Shape;
+struct Signature;
+struct Enumeration;
+struct ClassStatement;
+struct FunctionStatement;
 
 struct Type {
   TypeKind kind = TypeKind::Void;
   const Type *element = nullptr;
   uint64_t length = 0;
 
-  bool operator==(const Type &) const = default;
+  Shape *shape = nullptr;
+  const Signature *signature = nullptr;
+  const Enumeration *enumeration = nullptr;
+
+  bool operator==(const Type &other) const;
 
   static const Type Void;
   static const Type Boolean;
@@ -64,6 +79,51 @@ inline constexpr Type Type::Unumber32{TypeKind::Unumber32};
 inline constexpr Type Type::Unumber64{TypeKind::Unumber64};
 inline constexpr Type Type::Allocator{TypeKind::Allocator};
 
+struct Signature {
+  std::vector<Type> parameters;
+  Type result;
+};
+
+struct Enumeration {
+  std::string name;
+  bool isText = false;
+  int64_t lower = 0;
+  int64_t upper = 0;
+};
+
+enum class MemberKind {
+  Field,
+  Method,
+  Accessor,
+};
+
+enum class Access {
+  Public,
+  Protected,
+  Private,
+};
+
+struct Member {
+  std::string name;
+  Type type;
+  MemberKind kind = MemberKind::Field;
+  bool isReadonly = false;
+  Access access = Access::Public;
+  const ClassStatement *owner = nullptr;
+  FunctionStatement *method = nullptr;
+  FunctionStatement *setter = nullptr;
+};
+
+struct Shape {
+  std::string name;
+  std::vector<Member> members;
+  ClassStatement *declaration = nullptr;
+  bool isComplete = false;
+  bool isDynamic = false;
+  Shape *canonical = nullptr;
+  std::vector<Shape *> upcasts;
+};
+
 inline constexpr int64_t maximumLength = (int64_t(1) << 30) - 1;
 
 struct NumericConstant {
@@ -73,6 +133,12 @@ struct NumericConstant {
 };
 
 Type sequenceOf(TypeKind kind, Type element, uint64_t length = 0);
+Type functionOf(std::vector<Type> parameters, Type result);
+Type objectOf(Shape *shape);
+Shape *createShape(const std::string &name);
+const std::vector<std::unique_ptr<Shape>> &allShapes();
+void completeShape(Shape &shape);
+const Member *findMember(const Shape &shape, const std::string &name);
 std::string typeName(Type type);
 std::optional<Type> typeFromName(const std::string &name);
 bool isInteger(Type type);

@@ -1,0 +1,6 @@
+#write test.ts {
+a: { continue a; }
+#}
+#check errors {
+test.ts:1:6: error: 'a' is not a loop, so it cannot be continued
+#}

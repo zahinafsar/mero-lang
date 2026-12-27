@@ -1,0 +1,9 @@
+#write test.ts {
+function same(f: () => number): () => number { return f; }
+function use(n: number): void {
+  same(() => n);
+}
+#}
+#check errors {
+test.ts:3:8: error: 'same' keeps this function after the call, so store it in a variable first and free it when you are done
+#}

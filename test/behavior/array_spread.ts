@@ -1,0 +1,14 @@
+using a = [1, 2];
+using b = [3];
+using all = [0, ...a, ...b, 4, ...a];
+console.log(all.join(), all.length);
+using copy = [...a];
+copy[0] = 9;
+console.log(a.join(), copy.join(), copy === a);
+using empty: number[] = [];
+using none = [...empty];
+console.log(none.length);
+using words = [..."a b c".split(" "), "d"];
+console.log(words.join("+"));
+using mapped = [...a.map(n => n * 2), ...b.filter(n => n > 5)];
+console.log(mapped.join());

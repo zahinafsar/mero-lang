@@ -1,7 +1,0 @@
-#write test.ts {
-function f(a: number = 1) {
-}
-#}
-#check errors {
-test.ts:1:22: error: default parameters are not supported yet
-#}

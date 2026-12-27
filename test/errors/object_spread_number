@@ -1,0 +1,6 @@
+#write test.ts {
+const p = { ...5 };
+#}
+#check errors {
+test.ts:1:16: error: only objects can be spread here, not 'number'
+#}

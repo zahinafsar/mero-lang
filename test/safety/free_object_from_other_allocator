@@ -1,0 +1,11 @@
+#modes debug
+#write test.ts {
+const p = { x: 1 };
+using memory = createArena();
+setAllocator(memory);
+free(p);
+#}
+#check debug panic {
+panic: this object belongs to another allocator
+  at test.ts:4:1
+#}

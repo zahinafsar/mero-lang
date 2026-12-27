@@ -1,0 +1,7 @@
+#write test.ts {
+interface P { x: number; y: number }
+const p: P = { x: 1, y: 2, z: 3 };
+#}
+#check errors {
+test.ts:2:28: error: 'z' does not exist on 'P'
+#}

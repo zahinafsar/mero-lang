@@ -1,0 +1,9 @@
+#write test.ts {
+class A {}
+class B extends A {
+  constructor() { const x = 1; super(); }
+}
+#}
+#check errors {
+test.ts:3:3: error: the constructor of 'B' must start with super(...)
+#}

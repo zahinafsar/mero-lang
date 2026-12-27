@@ -1,0 +1,9 @@
+#write test.ts {
+class A {
+  get x(): number { return 1; }
+  set x(value: string) {}
+}
+#}
+#check errors {
+test.ts:3:7: error: the getter and setter of 'x' must have the same type
+#}

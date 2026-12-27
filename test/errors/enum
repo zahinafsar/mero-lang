@@ -3,5 +3,5 @@ enum A {
 }
 #}
 #check errors {
-test.ts:1:1: error: 'enum' is not supported yet
+test.ts:1:6: error: an enum needs at least one member
 #}

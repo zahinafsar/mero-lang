@@ -2,6 +2,7 @@
 /zig/
 
 /arena
+/callbacks
 /collatz
 /fib
 /hello
@@ -10,8 +11,11 @@
 /overflow
 /primes
 /push
+/shapes
 /sieve
+/sort
 /strings
+/trees
 
 /dist/
 /package/

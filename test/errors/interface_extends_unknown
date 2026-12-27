@@ -1,0 +1,6 @@
+#write test.ts {
+interface A extends B { x: number }
+#}
+#check errors {
+test.ts:1:21: error: cannot find interface 'B'
+#}

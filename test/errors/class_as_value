@@ -1,0 +1,13 @@
+#write test.ts {
+class C {
+  private secret = 1;
+  protected half = 2;
+  readonly fixed = 3;
+  open = 4;
+  run(n: number): number { return n; }
+}
+const c = C;
+#}
+#check errors {
+test.ts:8:11: error: 'C' cannot be used as a value
+#}

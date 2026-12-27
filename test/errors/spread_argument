@@ -2,5 +2,5 @@
 console.log(...a);
 #}
 #check errors {
-test.ts:1:13: error: spread arguments are not supported yet
+test.ts:1:13: error: '...' is only allowed in arrays, objects and rest arguments
 #}

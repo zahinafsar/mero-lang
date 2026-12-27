@@ -1,0 +1,6 @@
+#write test.ts {
+function f(...b: number[], a: number): void {}
+#}
+#check errors {
+test.ts:1:15: error: a rest parameter must come last
+#}

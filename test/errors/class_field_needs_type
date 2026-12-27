@@ -1,0 +1,8 @@
+#write test.ts {
+class A {
+  x;
+}
+#}
+#check errors {
+test.ts:2:3: error: field 'x' needs a type
+#}

@@ -1,7 +1,0 @@
-#write test.ts {
-for (var i = 0; i < 1; i++) {
-}
-#}
-#check errors {
-test.ts:1:6: error: 'var' is not supported yet
-#}

@@ -2,7 +2,7 @@
 
 A small programming language that compiles to machine code. `trust build main.ts` produces a native binary, with no virtual machine and no garbage collector.
 
-**Status:** early. Milestones 1 and 2 of 10 are done. Math, loops, functions, strings, arrays and manual memory work on macOS arm64. Objects, classes and modules do not exist yet.
+**Status:** early. Milestones 1 to 3 of 10 are done. Math, functions, strings, arrays, objects, classes, closures and manual memory work on macOS arm64. Generics, unions, error handling and modules do not exist yet.
 
 ## Try it
 
@@ -61,9 +61,9 @@ npm run dev
 
 In order:
 
-1. [ ] Objects, `interface` and `type`
-2. [ ] Classes
-3. [ ] Functions as values and closures
+1. [ ] Unions, `null` and `undefined`, with narrowing
+2. [ ] Generics
+3. [ ] `import` and `export`
 
 ### Open decisions
 
@@ -105,7 +105,7 @@ Groundwork:
 Memory:
 
 - [x] General allocator and arena allocator
-- [ ] Allocators written in trust (needs classes from milestone 3)
+- [ ] Allocators written in trust (classes now exist, not started)
 - [x] Explicit allocate and free
 - [x] `defer` and `using`
 - [ ] `errdefer` (needs error handling from milestone 4)
@@ -128,19 +128,20 @@ Arrays:
 - [x] `for...of`
 - [x] Array and string benchmarks
 
-### 3. Objects, classes and closures
+### 3. Objects, classes and closures (done)
 
-- [ ] Object literals, property access and assignment
-- [ ] `interface` and `type`
-- [ ] Classes: fields, methods, constructors, `static`, access modifiers, getters and setters
-- [ ] Inheritance, `super`, `abstract`, `implements`
-- [ ] Arrow functions, nested functions, functions as values
-- [ ] Closures with clear rules for who frees captured memory
-- [ ] Callback array methods: `map`, `filter`, `reduce`, `forEach`, `sort`
-- [ ] `enum`
-- [ ] Destructuring and spread
-- [ ] Optional, default and rest parameters
-- [ ] `switch`, labels, `var`, comma operator, variables without an initial value
+- [x] Object literals, property access and assignment
+- [x] `interface` and `type`
+- [x] Classes: fields, methods, constructors, `static`, access modifiers, getters and setters
+- [x] Inheritance, `super`, `abstract`, `implements`
+- [x] Arrow functions, nested functions, functions as values
+- [x] Closures with clear rules for who frees captured memory
+- [x] Callback array methods: `map`, `filter`, `reduce`, `forEach`, `sort`
+- [x] `enum`
+- [x] Destructuring and spread
+- [x] Default and rest parameters
+- [ ] Optional parameters and properties (need `undefined` from milestone 4)
+- [x] `switch`, labels, `var`, comma operator, variables without an initial value
 
 ### 4. Full type system and modules
 
@@ -261,7 +262,8 @@ All of these must be true before 1.0:
 
 - Release builds do not detect use after free, double free or leaks. Test with debug builds
 - `text[0]` and `.length` count UTF-8 bytes, so indexing can split a character outside ASCII
-- `free` releases an array but not the strings or arrays stored in it
+- `free` releases an array or object but not the values stored in it. Classes can do that in `dispose`
+- A base constructor that calls an overridden method sees the derived fields before they are set
 - Editors do not know `defer`, and report errors on it
 - Only one input file per build
 - Editors treat sized types as plain `number`, so only the compiler reports missing conversions

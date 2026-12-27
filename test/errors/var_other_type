@@ -1,0 +1,7 @@
+#write test.ts {
+var a = 1;
+var a = "x";
+#}
+#check errors {
+test.ts:2:9: error: type 'string' cannot be used as 'number'
+#}

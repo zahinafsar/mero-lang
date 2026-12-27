@@ -1,0 +1,7 @@
+#write test.ts {
+abstract class A {}
+const a = new A();
+#}
+#check errors {
+test.ts:2:11: error: 'A' is abstract, so it cannot be created directly
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+[2, 1].sort((a, b) => a > b);
+#}
+#check errors {
+test.ts:1:13: error: the function for 'sort' must return a number
+#}

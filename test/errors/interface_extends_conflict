@@ -1,0 +1,7 @@
+#write test.ts {
+interface A { x: number }
+interface B extends A { x: string }
+#}
+#check errors {
+test.ts:2:25: error: 'x' already has type 'number'
+#}

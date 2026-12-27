@@ -5,5 +5,5 @@ function f(): number {
 f()();
 #}
 #check errors {
-test.ts:4:1: error: this cannot be called yet
+test.ts:4:1: error: this is not a function
 #}

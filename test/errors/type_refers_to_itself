@@ -1,0 +1,6 @@
+#write test.ts {
+type A = A[];
+#}
+#check errors {
+test.ts:1:6: error: 'A' refers to itself
+#}

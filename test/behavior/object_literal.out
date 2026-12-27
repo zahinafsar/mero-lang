@@ -1,0 +1,6 @@
+1 2.5 p true
+10 3 p! true false
+5 short 7
+false
+an object is truthy
+false true

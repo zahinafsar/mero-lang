@@ -1,0 +1,7 @@
+#write test.ts {
+class A { run(n: number): void {} }
+class B extends A { run(n: string): void {} }
+#}
+#check errors {
+test.ts:2:21: error: 'run' must take the same parameters as in 'A'
+#}

@@ -1,0 +1,11 @@
+#write test.ts {
+let saved: () => number = () => 0;
+function keep(f: () => number): void { saved = f; }
+function use(): void {
+  let n = 1;
+  keep(() => n);
+}
+#}
+#check errors {
+test.ts:5:8: error: 'keep' keeps this function after the call, so store it in a variable first and free it when you are done
+#}

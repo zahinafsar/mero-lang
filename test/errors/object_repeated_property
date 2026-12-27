@@ -1,0 +1,6 @@
+#write test.ts {
+const p = { x: 1, x: 2 };
+#}
+#check errors {
+test.ts:1:19: error: 'x' appears twice in this object
+#}

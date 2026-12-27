@@ -3,5 +3,5 @@ let a = class {
 };
 #}
 #check errors {
-test.ts:1:9: error: 'class' is not supported yet
+test.ts:1:9: error: class expressions are not supported yet
 #}

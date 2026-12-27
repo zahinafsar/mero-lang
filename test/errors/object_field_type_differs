@@ -1,0 +1,8 @@
+#write test.ts {
+interface A { x: number32 }
+interface B { x: number }
+function f(a: A): B { return a; }
+#}
+#check errors {
+test.ts:3:30: error: type 'A' cannot be used as 'B': 'x' has type 'number32' instead of 'number'
+#}

@@ -59,6 +59,38 @@ for (let i: number32 = 0; i < list.length; i++) {
 }
 ```
 
+## Methods that take a function
+
+```ts
+using prices = [5, 20, 12];
+using doubled = prices.map(price => price * 2);
+using large = prices.filter(price => price > 10);
+const total = prices.reduce((sum, price) => sum + price, 0);
+prices.sort((a, b) => a - b);
+console.log(doubled.join(), large.join(), total, prices.join());
+```
+
+```text
+10,40,24 20,12 37 5,12,20
+```
+
+| Method | What it does |
+|---|---|
+| `map`, `filter` | Make a new array, which you have to free |
+| `forEach` | Runs a function for every value |
+| `reduce` | Combines all values. It needs a starting value |
+| `some`, `every` | Check whether any or all values match |
+| `findIndex` | The position of the first match, or `-1` |
+| `sort` | Sorts the array itself. Equal values keep their order |
+
+The function lives on the stack, so it costs no memory. In a chain such as `list.map(f).filter(g)`, the arrays in the middle are freed for you.
+
+`sort()` without a function works only on strings.
+
+## Spread
+
+`[...a, ...b, 5]` makes a new array from the values of others.
+
 ## Fixed-size arrays
 
 A `FixedArray` has its length in its type and needs no allocation. Nothing has to be freed:

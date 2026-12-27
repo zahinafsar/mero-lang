@@ -1,0 +1,6 @@
+#write test.ts {
+const a: number;
+#}
+#check errors {
+test.ts:1:7: error: a const needs an initial value
+#}

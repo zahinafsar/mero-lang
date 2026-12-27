@@ -1,0 +1,6 @@
+#write test.ts {
+type string = number;
+#}
+#check errors {
+test.ts:1:6: error: 'string' is a built-in type
+#}

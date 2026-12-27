@@ -1,0 +1,15 @@
+#write test.ts {
+class C {
+  private secret = 1;
+  protected half = 2;
+  readonly fixed = 3;
+  open = 4;
+  run(n: number): number { return n; }
+}
+class D extends C {
+  read(): number { return this.secret; }
+}
+#}
+#check errors {
+test.ts:9:32: error: 'secret' is private to 'C'
+#}

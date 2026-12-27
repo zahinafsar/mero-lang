@@ -26,7 +26,18 @@ Measured on 17 December 2026: 7 runs each for trust and Rust, 3 for Node.
 | `strings` | Building and searching text | 858 | 930 |
 | `arena` | `strings` with an arena | 701 | |
 
-Measured on 27 December 2026: 5 runs each, on battery in Low Power Mode. The two tables cannot be compared with each other.
+Measured on 27 December 2026: 5 runs each, on battery in Low Power Mode. The math table cannot be compared with the others.
+
+## Objects and functions
+
+| Program | Tests | trust | Rust |
+|---|---|---|---|
+| `shapes` | Method calls on mixed classes | 555 | 547 |
+| `trees` | Creating and freeing objects | 608 | 599 |
+| `callbacks` | `map`, `filter` and `reduce` | 613 | 563 |
+| `sort` | Sorting a million numbers | 571 | 275 |
+
+Measured in the same way as the arrays and strings. Rust's sort is about twice as fast.
 
 ## How they were measured
 

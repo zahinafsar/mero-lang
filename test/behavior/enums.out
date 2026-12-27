@@ -1,0 +1,11 @@
+1 2 true true
+2 3 true
+1 5 6 12 -3
+on true
+off mode is off and 2
+3 1 0
+2 2 true
+b
+1 off
+on off
+zero is falsy

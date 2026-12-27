@@ -1,0 +1,14 @@
+#write test.ts {
+class C {
+  private secret = 1;
+  protected half = 2;
+  readonly fixed = 3;
+  open = 4;
+  run(n: number): number { return n; }
+}
+const c = new C();
+console.log(c.secret);
+#}
+#check errors {
+test.ts:9:15: error: 'secret' is private to 'C'
+#}

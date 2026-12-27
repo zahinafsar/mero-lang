@@ -8,7 +8,9 @@ trust has no garbage collector. Code that needs memory gets it from the current 
 ## What needs freeing
 
 - Strings made by `+`, a template, `String(...)`, `replace` or `join`
-- Arrays made by `[...]`, `new Array` or `split`
+- Arrays made by `[...]`, `new Array`, `split`, `map` or `filter`
+- Objects made by `{ ... }` or `new`
+- [Closures](../functions/#closures) that are stored or returned and use outside variables
 - Arenas
 
 String literals, `slice`, `trim`, views and `FixedArray` do not need it. Text that you only print, join or compare is freed for you, so `console.log(a + b)` is fine.
@@ -48,7 +50,9 @@ console.log(text);
 free(text);
 ```
 
-Freeing an array does not free the strings or arrays stored inside it.
+Freeing an array or object does not free the values stored inside it. A class can do that in its [`dispose`](../classes/#cleanup-with-dispose) method.
+
+Free an object while the allocator that made it is the current one. Debug builds report it if you do not.
 
 `text += "x"` makes a new string and leaves the old one behind. To build long text, push the pieces to an array and `join` them.
 

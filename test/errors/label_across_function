@@ -1,0 +1,8 @@
+#write test.ts {
+a: for (;;) {
+  const f = () => { break a; };
+}
+#}
+#check errors {
+test.ts:2:21: error: cannot find label 'a'
+#}

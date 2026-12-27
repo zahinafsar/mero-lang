@@ -1,0 +1,13 @@
+#modes debug
+#write test.ts {
+function make(n: number): () => number { return () => { n++; return n; }; }
+const f = make(1);
+console.log(f());
+#}
+#check debug leak {
+leak: 1 allocation was never freed
+  at test.ts:1:49
+#}
+#check debug stdout {
+2
+#}

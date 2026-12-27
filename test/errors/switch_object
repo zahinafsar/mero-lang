@@ -1,0 +1,6 @@
+#write test.ts {
+switch ([1]) { default: }
+#}
+#check errors {
+test.ts:1:9: error: 'switch' does not work on 'number[]' yet
+#}

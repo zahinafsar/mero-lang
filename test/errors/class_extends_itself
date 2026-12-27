@@ -1,0 +1,7 @@
+#write test.ts {
+class A extends B {}
+class B extends A {}
+#}
+#check errors {
+test.ts:1:7: error: 'A' cannot extend itself
+#}

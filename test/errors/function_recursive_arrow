@@ -1,0 +1,6 @@
+#write test.ts {
+const f = (n: number) => n < 1 ? 0 : f(n - 1);
+#}
+#check errors {
+test.ts:1:38: error: 'f' calls itself, so it needs a return type
+#}

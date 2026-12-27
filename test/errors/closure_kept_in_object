@@ -1,0 +1,10 @@
+#write test.ts {
+interface H { f: () => number }
+function make(f: () => number): H { return { f }; }
+function use(n: number): void {
+  make(() => n);
+}
+#}
+#check errors {
+test.ts:4:8: error: 'make' keeps this function after the call, so store it in a variable first and free it when you are done
+#}

@@ -1,0 +1,12 @@
+#modes debug
+#write test.ts {
+function make(n: number): () => number { return () => n; }
+const f = make(1);
+free(f);
+free(f);
+#}
+#check debug panic {
+panic: double free
+  at test.ts:4:1
+  first freed at test.ts:3:1
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+const { z } = { x: 1 };
+#}
+#check errors {
+test.ts:1:9: error: 'z' does not exist on '{ x: number }'
+#}

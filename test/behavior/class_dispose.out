@@ -1,0 +1,16 @@
+open a
+open b
+close b
+log closed
+close a
+1
+open c
+close c
+log closed
+1
+bag closed
+open loop
+close loop
+open loop
+second time
+close loop

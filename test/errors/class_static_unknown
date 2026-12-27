@@ -1,0 +1,7 @@
+#write test.ts {
+class A {}
+console.log(A.x);
+#}
+#check errors {
+test.ts:2:15: error: 'x' does not exist on 'A'
+#}

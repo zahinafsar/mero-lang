@@ -1,0 +1,6 @@
+#write test.ts {
+class A { run(): void { super.run(); } }
+#}
+#check errors {
+test.ts:1:25: error: 'super' needs a class that extends another class
+#}

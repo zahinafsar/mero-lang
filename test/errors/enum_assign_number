@@ -1,0 +1,8 @@
+#write test.ts {
+enum A { X }
+let a = A.X;
+a = 1;
+#}
+#check errors {
+test.ts:3:5: error: type 'number' cannot be used as 'A'
+#}

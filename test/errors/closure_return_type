@@ -1,0 +1,6 @@
+#write test.ts {
+const f: () => number = () => "a";
+#}
+#check errors {
+test.ts:1:31: error: type 'string' cannot be used as 'number'
+#}

@@ -11,7 +11,19 @@ let count = 0;
 count += 1;
 ```
 
-Every variable needs an initial value. `var` is not supported yet.
+A `let` can get its value later. It needs a type, and the compiler checks that it has a value before you use it:
+
+```ts
+let size: string;
+if (3 > 2) {
+  size = "large";
+} else {
+  size = "small";
+}
+console.log(size);
+```
+
+`var` works too. It belongs to the whole function instead of the block.
 
 ## Types
 
@@ -23,11 +35,11 @@ let total: number64 = 0;
 let isReady: boolean = false;
 ```
 
-The types available today are the [number types](../number-types/), `boolean`, [`string`](../strings/) and [arrays](../arrays/) such as `number[]`.
+The types available today are the [number types](../number-types/), `boolean`, [`string`](../strings/), [arrays](../arrays/) such as `number[]`, [objects](../objects/), [classes](../classes/) and [functions](../functions/#functions-as-values).
 
 ## using
 
-`using` declares a constant that is freed when its block ends. It is for strings and arrays that need memory:
+`using` declares a constant that is freed when its block ends. It is for strings, arrays, objects and closures that need memory:
 
 ```ts
 using label = "count: " + 3;
