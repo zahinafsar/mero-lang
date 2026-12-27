@@ -19,7 +19,21 @@ struct Variable {
   Type type = Type::Void;
   bool isConst = false;
   bool isGlobal = false;
+  bool isUsing = false;
   size_t globalIndex = 0;
+  std::optional<NumericConstant> constant;
+};
+
+struct TypeNode {
+  Span span;
+  std::string name;
+  std::vector<TypeNode> arguments;
+  std::optional<uint64_t> length;
+};
+
+struct IntegerRange {
+  __int128 lower = 0;
+  __int128 upper = 0;
 };
 
 enum class UnaryOperator {
@@ -64,6 +78,10 @@ enum class ExpressionKind {
   Update,
   Call,
   Cast,
+  Index,
+  Array,
+  New,
+  Template,
 };
 
 struct Expression {
@@ -74,6 +92,7 @@ struct Expression {
   Span span;
   Type type = Type::Void;
   std::optional<NumericConstant> constant;
+  std::optional<IntegerRange> naturalRange;
 };
 
 using ExpressionPointer = std::unique_ptr<Expression>;
@@ -172,10 +191,64 @@ struct UpdateExpression : Expression {
   ExpressionPointer target;
 };
 
+struct IndexExpression : Expression {
+  IndexExpression(Span span, ExpressionPointer object, ExpressionPointer index)
+      : Expression(ExpressionKind::Index, span), object(std::move(object)), index(std::move(index)) {}
+
+  ExpressionPointer object;
+  ExpressionPointer index;
+};
+
+struct ArrayExpression : Expression {
+  ArrayExpression(Span span, std::vector<ExpressionPointer> elements)
+      : Expression(ExpressionKind::Array, span), elements(std::move(elements)) {}
+
+  std::vector<ExpressionPointer> elements;
+};
+
+struct NewExpression : Expression {
+  NewExpression(Span span, TypeNode typeNode, std::vector<ExpressionPointer> arguments)
+      : Expression(ExpressionKind::New, span), typeNode(std::move(typeNode)), arguments(std::move(arguments)) {}
+
+  TypeNode typeNode;
+  std::vector<ExpressionPointer> arguments;
+};
+
+struct TemplateExpression : Expression {
+  explicit TemplateExpression(Span span) : Expression(ExpressionKind::Template, span) {}
+
+  std::vector<ExpressionPointer> parts;
+};
+
 enum class CallKind {
   Unresolved,
   Function,
   ConsoleLog,
+  Builtin,
+};
+
+enum class Builtin {
+  None,
+  Free,
+  CreateArena,
+  ResetArena,
+  GetAllocator,
+  SetAllocator,
+  ToString,
+  ToNumber,
+  Slice,
+  IndexOf,
+  Includes,
+  StartsWith,
+  EndsWith,
+  Trim,
+  Split,
+  Replace,
+  CharCodeAt,
+  Push,
+  Pop,
+  View,
+  Join,
 };
 
 struct CallExpression : Expression {
@@ -185,6 +258,7 @@ struct CallExpression : Expression {
   ExpressionPointer callee;
   std::vector<ExpressionPointer> arguments;
   CallKind callKind = CallKind::Unresolved;
+  Builtin builtin = Builtin::None;
   FunctionStatement *function = nullptr;
 };
 
@@ -207,6 +281,8 @@ enum class StatementKind {
   While,
   DoWhile,
   For,
+  ForOf,
+  Defer,
   Return,
   Break,
   Continue,
@@ -232,7 +308,7 @@ struct ExpressionStatement : Statement {
 struct Declarator {
   Span span;
   std::string name;
-  std::optional<Type> annotation;
+  std::optional<TypeNode> annotation;
   ExpressionPointer initializer;
   Variable *variable = nullptr;
 };
@@ -241,6 +317,7 @@ struct VariableStatement : Statement {
   VariableStatement(Span span, bool isConst) : Statement(StatementKind::Variable, span), isConst(isConst) {}
 
   bool isConst;
+  bool isUsing = false;
   std::vector<Declarator> declarators;
 };
 
@@ -253,6 +330,7 @@ struct BlockStatement : Statement {
 struct Parameter {
   Span span;
   std::string name;
+  TypeNode typeNode;
   Type type = Type::Void;
   Variable *variable = nullptr;
 };
@@ -268,6 +346,7 @@ struct FunctionStatement : Statement {
 
   std::string name;
   std::vector<Parameter> parameters;
+  std::optional<TypeNode> returnTypeNode;
   std::optional<Type> returnType;
   std::unique_ptr<BlockStatement> body;
   CheckState state = CheckState::Pending;
@@ -296,6 +375,23 @@ struct ForStatement : Statement {
   StatementPointer initializer;
   ExpressionPointer condition;
   ExpressionPointer update;
+  StatementPointer body;
+};
+
+struct ForOfStatement : Statement {
+  explicit ForOfStatement(Span span) : Statement(StatementKind::ForOf, span) {}
+
+  bool isConst = false;
+  Span nameSpan;
+  std::string name;
+  ExpressionPointer iterable;
+  StatementPointer body;
+  Variable *variable = nullptr;
+};
+
+struct DeferStatement : Statement {
+  explicit DeferStatement(Span span) : Statement(StatementKind::Defer, span) {}
+
   StatementPointer body;
 };
 

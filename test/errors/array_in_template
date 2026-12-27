@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+const b = `${a}`;
+#}
+#check errors {
+test.ts:2:14: error: 'number[]' cannot be turned into a string yet, use join(...)
+#}

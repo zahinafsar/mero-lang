@@ -1,0 +1,7 @@
+#write test.ts {
+using a = "a" + 1;
+a = "b";
+#}
+#check errors {
+test.ts:2:1: error: 'a' is a const and cannot be changed
+#}

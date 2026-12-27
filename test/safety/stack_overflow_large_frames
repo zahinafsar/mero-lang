@@ -1,0 +1,17 @@
+#write test.ts {
+function f(n: number32): number32 {
+  const a = new FixedArray<number32, 50000>();
+  a[n] = f(n + 1);
+  return a[n] + a[0];
+}
+console.log(f(1));
+#}
+#check debug panic {
+panic: stack overflow
+#}
+#check release panic {
+panic: stack overflow
+#}
+#check release-fast panic {
+panic: stack overflow
+#}

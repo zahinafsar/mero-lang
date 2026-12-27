@@ -1,7 +1,0 @@
-#write test.ts {
-for (const a of b) {
-}
-#}
-#check errors {
-test.ts:1:14: error: for...of and for...in are not supported yet
-#}

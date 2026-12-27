@@ -19,11 +19,11 @@ const std::unordered_set<std::string> keywords = {
     "with",     "yield",  "await",
 };
 
-const std::array<std::string_view, 60> punctuators = {
+const std::array<std::string_view, 59> punctuators = {
     ">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=", "=>", "==", "!=", "<=",
     ">=",   "&&",  "||",  "??",  "?.",  "++",  "--",  "+=",  "-=",  "*=",  "/=",  "%=", "&=", "|=", "^=",
     "<<",   ">>",  "**",  "{",   "}",   "(",   ")",   "[",   "]",   ";",   ",",   "<",  ">",  "+",  "-",
-    "*",    "/",   "%",   "&",   "|",   "^",   "!",   "~",   "?",   ":",   "=",   ".",  "@",  "#",  "`",
+    "*",    "/",   "%",   "&",   "|",   "^",   "!",   "~",   "?",   ":",   "=",   ".",  "@",  "#",
 };
 
 int digitValue(char character) {
@@ -96,6 +96,7 @@ public:
 private:
   const std::string &text;
   Span position;
+  std::vector<int> templateDepths;
 
   bool atEnd() const {
     return position.offset >= text.size();
@@ -180,6 +181,14 @@ private:
       readNumber(token);
     } else if (character == '"' || character == '\'') {
       readString(token);
+    } else if (character == '`') {
+      advance();
+      token.startsTemplate = true;
+      readTemplate(token);
+    } else if (character == '}' && !templateDepths.empty() && templateDepths.back() == 0) {
+      advance();
+      templateDepths.pop_back();
+      readTemplate(token);
     } else {
       readPunctuator(token);
     }
@@ -187,7 +196,7 @@ private:
   }
 
   void readIdentifier(Token &token) {
-    while (!atEnd() && isIdentifierPart(peek())) {
+    while (!atEnd() && isIdentifierPart(peek()) && !startsWith("\xC2\xA0")) {
       token.text += advance();
     }
     token.kind = TokenKind::Identifier;
@@ -438,17 +447,56 @@ private:
     }
   }
 
+  void readTemplate(Token &token) {
+    token.kind = TokenKind::Template;
+    while (true) {
+      if (atEnd()) {
+        throw CompileError(token.span, "this template string is never closed");
+      }
+      if (peek() == '`') {
+        advance();
+        token.endsTemplate = true;
+        return;
+      }
+      if (startsWith("${")) {
+        advance();
+        advance();
+        templateDepths.push_back(0);
+        return;
+      }
+      if (peek() == '\\') {
+        readEscape(token.text);
+      } else if (startsWith("\r\n")) {
+        advance();
+      } else {
+        token.text += advance();
+      }
+    }
+  }
+
+  void trackBraces(const std::string &punctuator) {
+    if (templateDepths.empty()) {
+      return;
+    }
+    if (punctuator == "{") {
+      templateDepths.back()++;
+    } else if (punctuator == "}") {
+      templateDepths.back()--;
+    }
+  }
+
   void readPunctuator(Token &token) {
     token.kind = TokenKind::Punctuator;
     for (std::string_view punctuator : punctuators) {
+      if (punctuator == "?." && std::isdigit(static_cast<unsigned char>(peek(2)))) {
+        continue;
+      }
       if (startsWith(punctuator)) {
         token.text = punctuator;
         for (size_t index = 0; index < punctuator.size(); index++) {
           advance();
         }
-        if (token.text == "`") {
-          throw CompileError(token.span, "template strings are not supported yet");
-        }
+        trackBraces(token.text);
         return;
       }
     }

@@ -26,5 +26,13 @@ A panic stops a running program. It prints the reason and position to stderr, an
 | `integer overflow` | A result does not fit in its integer type | Debug builds |
 | `value does not fit in number8` | A conversion was given a value outside the range of the type | Debug builds |
 | `division by zero` | An integer was divided by zero with `/` or `%` | Every build |
+| `index 3 is out of bounds for length 3` | An array or string was read or changed outside its length | Debug and `--release` |
+| `pop from an empty array` | `pop()` was called with nothing left | Every build |
+| `use after free` | Memory was used after it was freed | Debug builds |
+| `double free` | The same memory was freed twice | Debug builds |
+| `out of memory` | The system had no memory left to give | Every build |
+| `stack overflow` | Functions called each other too deeply | Every build |
+
+`use after free` and `double free` also show where the memory was freed.
 
 There is no way to catch a panic. Error handling is still being designed.

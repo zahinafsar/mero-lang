@@ -1,0 +1,6 @@
+#write test.ts {
+using a;
+#}
+#check errors {
+test.ts:1:7: error: 'using' needs an initial value
+#}

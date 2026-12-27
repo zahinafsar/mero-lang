@@ -30,3 +30,5 @@ Then add a `tsconfig.json` next to it:
 ## What the editor cannot see
 
 The declaration file tells the editor that every sized type is a plain `number`. It will not warn about a missing conversion or a literal that is too large. The trust compiler reports both when you build.
+
+Editors also do not know `defer` and `using` with strings and arrays, so they mark them as errors. The compiler accepts them.

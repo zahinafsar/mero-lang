@@ -16,7 +16,7 @@ if (score >= 90) {
 }
 ```
 
-A condition can be a boolean, a number or a string. `0`, `NaN` and `""` count as false.
+A condition can be a boolean, a number, a string or an array. `0`, `NaN` and `""` count as false. An empty array counts as true.
 
 ## Loops
 
@@ -37,6 +37,41 @@ console.log(total);
 25
 ```
 
+## for...of
+
+`for...of` goes through the values of an array or the characters of a string:
+
+```ts
+using scores = [90, 72, 85];
+let sum = 0;
+for (const score of scores) {
+  sum += score;
+}
+console.log(sum);
+```
+
+```text
+247
+```
+
+## defer
+
+`defer` runs a statement when the block ends, even if it ends early with `return`, `break` or `continue`:
+
+```ts
+{
+  defer console.log("last");
+  console.log("first");
+}
+```
+
+```text
+first
+last
+```
+
+It is mostly used to [free memory](../memory/#defer).
+
 ## Not supported yet
 
-`switch`, labels, `for...of` and `for...in`.
+`switch`, labels and `for...in`.

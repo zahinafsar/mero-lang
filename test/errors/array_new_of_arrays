@@ -1,0 +1,6 @@
+#write test.ts {
+let a = new Array<number[]>(2);
+#}
+#check errors {
+test.ts:1:9: error: 'number[]' has no starting value, begin with [] and use push instead
+#}

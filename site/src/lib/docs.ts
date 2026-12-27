@@ -3,7 +3,7 @@ import { link } from "./site";
 
 const outline = [
   { title: "Get started", pages: ["introduction", "installation", "first-program", "editor-setup"] },
-  { title: "Language", pages: ["variables", "number-types", "operators", "control-flow", "functions", "strings"] },
+  { title: "Language", pages: ["variables", "number-types", "operators", "control-flow", "functions", "strings", "arrays", "memory"] },
   { title: "Compiler", pages: ["command-line", "build-modes", "errors"] },
   { title: "Project", pages: ["status", "benchmarks", "contributing"] },
 ];

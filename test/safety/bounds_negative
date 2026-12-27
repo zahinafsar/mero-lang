@@ -1,0 +1,17 @@
+#write test.ts {
+const a = [1, 2, 3];
+const part = a.view(1);
+let i: number32 = -1;
+console.log(part[i]);
+#}
+#check debug panic {
+panic: index -1 is out of bounds for length 2
+  at test.ts:4:17
+#}
+#check release panic {
+panic: index -1 is out of bounds for length 2
+  at test.ts:4:17
+#}
+#check release-fast stdout {
+1
+#}

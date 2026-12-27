@@ -1,7 +1,0 @@
-#write test.ts {
-let a = "a";
-a += "b";
-#}
-#check errors {
-test.ts:2:3: error: joining strings is not supported yet
-#}

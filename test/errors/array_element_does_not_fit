@@ -1,0 +1,6 @@
+#write test.ts {
+const a: number8[] = [1, 300];
+#}
+#check errors {
+test.ts:1:26: error: this value does not fit in number8
+#}

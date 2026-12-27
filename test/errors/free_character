@@ -1,0 +1,7 @@
+#write test.ts {
+const a = "abc";
+free(a[0]);
+#}
+#check errors {
+test.ts:2:7: error: this does not own any memory, so it cannot be freed
+#}

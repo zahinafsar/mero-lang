@@ -1,0 +1,10 @@
+#write test.ts {
+while (true) {
+  defer {
+    break;
+  }
+}
+#}
+#check errors {
+test.ts:3:5: error: this is only allowed inside a loop
+#}

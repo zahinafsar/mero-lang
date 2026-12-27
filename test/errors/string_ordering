@@ -1,6 +1,0 @@
-#write test.ts {
-let a = "a" < "b";
-#}
-#check errors {
-test.ts:1:13: error: this operator needs numbers, not 'string'
-#}

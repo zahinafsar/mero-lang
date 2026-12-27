@@ -2,7 +2,7 @@
 
 A small programming language that compiles to machine code. `trust build main.ts` produces a native binary, with no virtual machine and no garbage collector.
 
-**Status:** early. Milestone 1 of 10 is done. Math, loops, functions and printing work on macOS arm64. Arrays, objects, string joining and modules do not exist yet.
+**Status:** early. Milestones 1 and 2 of 10 are done. Math, loops, functions, strings, arrays and manual memory work on macOS arm64. Objects, classes and modules do not exist yet.
 
 ## Try it
 
@@ -27,10 +27,10 @@ The layout follows Zig's `test` directory:
 |---|---|
 | `test/behavior` | Programs with expected output, in debug, release and release-fast |
 | `test/errors` | The exact position and message of each compile error |
-| `test/safety` | Panics in debug, and what release does instead |
+| `test/safety` | Panics, leak reports, and what each build mode does |
 | `test/cli` | Options, output files, exit codes and error formatting |
 
-A behavior case is a `.ts` file with a matching `.out` file. Every other case is one file made of `#write`, `#check`, `#trust` and `#run` directives.
+A behavior case is a `.ts` file with a matching `.out` file. Every other case is one file made of `#write`, `#check`, `#trust` and `#run` directives. A safety case checks all three build modes unless `#modes` lists fewer, for programs whose release behavior is undefined.
 
 When a feature lands, its "not supported yet" case in `test/errors` becomes a behavior case.
 
@@ -59,20 +59,14 @@ npm run dev
 
 ## Up next
 
-In order. The first group unblocks everything after it.
+In order:
 
-1. [ ] Confirm the open decisions below
-2. [ ] Automated test suite
-3. [ ] Structured types in the compiler, so `T[]` and objects can be represented
-4. [ ] Allocators and `defer`
-5. [ ] Strings, then arrays
-6. [ ] Array and string benchmarks against Rust
+1. [ ] Objects, `interface` and `type`
+2. [ ] Classes
+3. [ ] Functions as values and closures
 
 ### Open decisions
 
-- [ ] Plain code that allocates (`a + b`, `[1, 2]`) uses a current default allocator that can be swapped for an arena
-- [ ] Add `defer` and `errdefer`, and also support TypeScript's `using`
-- [ ] Strings are UTF-16, so `.length` and indexing match TypeScript (they are UTF-8 internally today)
 - [ ] Add a typed IR between the checker and LLVM, or keep generating directly from the syntax tree
 - [ ] How errors work: TypeScript `throw` and `catch`, Zig-style error values, or both
 - [ ] How async works without a garbage collector
@@ -100,37 +94,39 @@ In order. The first group unblocks everything after it.
 - [x] Math benchmarks against Rust and Node
 - [x] Basic editor types in `lib/trust.d.ts`
 
-### 2. Memory, strings and arrays
+### 2. Memory, strings and arrays (done)
 
 Groundwork:
 
-- [ ] Test suite: programs with expected output, programs with expected compile errors, debug and release
-- [ ] Replace the flat list of built-in types with structured types
-- [ ] Resolve type names in the checker instead of the parser, so programs can define types
+- [x] Test suite: programs with expected output, programs with expected compile errors, debug and release
+- [x] Replace the flat list of built-in types with structured types
+- [x] Resolve type names in the checker instead of the parser, so programs can define types
 
 Memory:
 
-- [ ] Allocator interface, general allocator, arena allocator
-- [ ] Explicit allocate and free
-- [ ] `defer`, `errdefer` and `using`
-- [ ] Debug reports for leaks, double frees and use-after-free
-- [ ] Clear panic when memory runs out
-- [ ] Stack overflow detection
+- [x] General allocator and arena allocator
+- [ ] Allocators written in trust (needs classes from milestone 3)
+- [x] Explicit allocate and free
+- [x] `defer` and `using`
+- [ ] `errdefer` (needs error handling from milestone 4)
+- [x] Debug reports for leaks, double frees and use-after-free
+- [x] Clear panic when memory runs out
+- [x] Stack overflow detection
 
 Strings:
 
-- [ ] Joining, `.length`, indexing, template strings
-- [ ] Common methods: `slice`, `indexOf`, `split`, `trim`, `replace`, `includes`
-- [ ] Conversions between strings and numbers
-- [ ] `string` ordering with `<` and `>`
+- [x] Joining, `.length`, indexing, template strings
+- [x] Common methods: `slice`, `indexOf`, `split`, `trim`, `replace`, `includes`
+- [x] Conversions between strings and numbers
+- [x] `string` ordering with `<` and `>`
 
 Arrays:
 
-- [ ] `T[]`, literals, indexing, `.length`, `push`, `pop`
-- [ ] Fixed-size arrays and slices
-- [ ] Bounds checks, removed only by `--release-fast`
-- [ ] `for...of`
-- [ ] Array and string benchmarks
+- [x] `T[]`, literals, indexing, `.length`, `push`, `pop`
+- [x] Fixed-size arrays and slices
+- [x] Bounds checks, removed only by `--release-fast`
+- [x] `for...of`
+- [x] Array and string benchmarks
 
 ### 3. Objects, classes and closures
 
@@ -263,8 +259,10 @@ All of these must be true before 1.0:
 
 ## Known gaps today
 
-- The test suite has been written but not run yet, so expect some cases to need a compiler fix or a corrected expectation
-- `--release` and `--release-fast` behave the same until arrays exist
+- Release builds do not detect use after free, double free or leaks. Test with debug builds
+- `text[0]` and `.length` count UTF-8 bytes, so indexing can split a character outside ASCII
+- `free` releases an array but not the strings or arrays stored in it
+- Editors do not know `defer`, and report errors on it
 - Only one input file per build
 - Editors treat sized types as plain `number`, so only the compiler reports missing conversions
 - Plain `number` is always a 64-bit float. Use `number32` in hot loops

@@ -1,0 +1,11 @@
+#modes debug
+#write test.ts {
+const a = "abc" + 1;
+const arena = createArena();
+setAllocator(arena);
+free(a);
+#}
+#check debug panic {
+panic: this string belongs to another allocator
+  at test.ts:4:1
+#}

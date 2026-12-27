@@ -1,0 +1,6 @@
+#write test.ts {
+"1" === 1;
+#}
+#check errors {
+test.ts:1:5: error: types 'string' and 'number' cannot be mixed
+#}

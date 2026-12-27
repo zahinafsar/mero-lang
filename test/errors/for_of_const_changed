@@ -1,0 +1,9 @@
+#write test.ts {
+const a = [1];
+for (const x of a) {
+  x = 2;
+}
+#}
+#check errors {
+test.ts:3:3: error: 'x' is a const and cannot be changed
+#}

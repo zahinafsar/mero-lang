@@ -1,0 +1,6 @@
+#write test.ts {
+"a".size;
+#}
+#check errors {
+test.ts:1:5: error: 'size' on 'string' is not supported yet
+#}

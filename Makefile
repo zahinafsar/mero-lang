@@ -12,6 +12,8 @@ endif
 
 SOURCES := $(wildcard src/*.cpp)
 OBJECTS := $(SOURCES:src/%.cpp=build/%.o)
+RUNTIME_SOURCES := $(wildcard runtime/*.cpp)
+RUNTIME_OBJECTS := $(RUNTIME_SOURCES:runtime/%.cpp=build/runtime/%.o)
 
 .PHONY: all clean test
 
@@ -23,8 +25,12 @@ build/trust: $(OBJECTS)
 build/%.o: src/%.cpp | build
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-build/runtime.o: runtime/runtime.cpp | build
-	$(CXX) $(RUNTIME_FLAGS) -c $< -o $@
+build/runtime.o: $(RUNTIME_OBJECTS)
+	/usr/bin/ld -r $^ -o $@
+
+build/runtime/%.o: runtime/%.cpp | build
+	mkdir -p build/runtime
+	$(CXX) $(RUNTIME_FLAGS) -MMD -MP -c $< -o $@
 
 build:
 	mkdir -p build
@@ -35,4 +41,4 @@ clean:
 test: all
 	/usr/bin/python3 test/run.py $(FILTER)
 
--include $(OBJECTS:.o=.d)
+-include $(OBJECTS:.o=.d) $(RUNTIME_OBJECTS:.o=.d)

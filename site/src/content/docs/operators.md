@@ -26,9 +26,11 @@ Dividing an integer by zero stops the program in every build mode. Dividing a fl
 
 Negating an unsigned integer is a compile error.
 
+`+` also [joins strings](../strings/#joining). If one side is a string, a number or boolean on the other side becomes text.
+
 ## Comparison
 
-`<`, `<=`, `>` and `>=` compare numbers. `===` and `!==` also work on strings and booleans. `==` and `!=` mean the same as `===` and `!==`, because both sides always have the same type.
+`<`, `<=`, `>` and `>=` compare numbers or strings. `===` and `!==` also work on booleans and arrays. Two arrays are equal only if they are the same array, not if they hold the same values. `==` and `!=` mean the same as `===` and `!==`, because both sides always have the same type.
 
 ## Bitwise
 
@@ -40,7 +42,7 @@ Shift amounts wrap at the width of the type, so shifting a `number32` by 33 shif
 
 ## Logical
 
-`&&`, `||` and `!` treat `0`, `NaN` and `""` as false. `&&` and `||` return one of their two values, so both sides need the same type:
+`&&`, `||` and `!` treat `0`, `NaN` and `""` as false. An array is always true, even an empty one. `&&` and `||` return one of their two values, so both sides need the same type:
 
 ```ts
 let count: number32 = 0;

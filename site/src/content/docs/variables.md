@@ -23,7 +23,18 @@ let total: number64 = 0;
 let isReady: boolean = false;
 ```
 
-The types available today are the [number types](../number-types/), `boolean` and `string`.
+The types available today are the [number types](../number-types/), `boolean`, [`string`](../strings/) and [arrays](../arrays/) such as `number[]`.
+
+## using
+
+`using` declares a constant that is freed when its block ends. It is for strings and arrays that need memory:
+
+```ts
+using label = "count: " + 3;
+console.log(label);
+```
+
+[Memory](../memory/) explains when you need it.
 
 ## Scope
 

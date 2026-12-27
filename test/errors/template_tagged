@@ -1,0 +1,6 @@
+#write test.ts {
+let a = tag`x`;
+#}
+#check errors {
+test.ts:1:12: error: tagged templates are not supported yet
+#}

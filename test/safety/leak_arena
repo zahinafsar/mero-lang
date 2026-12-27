@@ -1,0 +1,20 @@
+#write test.ts {
+const arena = createArena();
+const before = setAllocator(arena);
+const a = "a" + 1;
+console.log(a);
+setAllocator(before);
+#}
+#check debug leak {
+leak: 1 allocation was never freed
+  at test.ts:1:15
+#}
+#check debug stdout {
+a1
+#}
+#check release stdout {
+a1
+#}
+#check release-fast stdout {
+a1
+#}

@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+a[0.5];
+#}
+#check errors {
+test.ts:2:3: error: an index must be a whole number
+#}

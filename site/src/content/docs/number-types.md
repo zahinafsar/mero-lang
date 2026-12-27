@@ -64,9 +64,20 @@ let id: number64 = 42;
 let float = Number(id);
 ```
 
-Converting a float to an integer drops the fraction. Booleans convert to 0 and 1. Strings cannot be converted yet.
+Converting a float to an integer drops the fraction. Booleans convert to 0 and 1. For a string, use `Number` first: `number32(Number("42"))`.
 
 If the value does not fit, a debug build stops with a panic. A release build does not check:
 
 - a float becomes the closest value the type can hold, and `NaN` becomes 0
 - an integer keeps its lowest bits, so 300 becomes 44 as a `number8`
+
+## Lengths and positions
+
+`.length`, `indexOf`, `push` and `charCodeAt` give a `number`, but the compiler knows the range of the result. It converts by itself to any integer type that can hold that range:
+
+```ts
+using list = [1, 2, 3];
+const count: number32 = list.length;
+```
+
+An array or string holds at most 1,073,741,823 values or bytes, so `number32` always fits a length.

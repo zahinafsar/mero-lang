@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+console.log(a);
+#}
+#check errors {
+test.ts:2:13: error: printing 'number[]' is not supported yet, use join(...)
+#}

@@ -1,0 +1,7 @@
+#write test.ts {
+let a = "abc";
+a[0] = "x";
+#}
+#check errors {
+test.ts:2:2: error: the characters of a string cannot be changed
+#}

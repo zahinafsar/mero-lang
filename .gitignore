@@ -1,12 +1,17 @@
 /build/
 /zig/
 
+/arena
 /collatz
 /fib
 /hello
 /mandelbrot
+/matrix
 /overflow
 /primes
+/push
+/sieve
+/strings
 
 /dist/
 /package/

@@ -1,0 +1,8 @@
+#write test.ts {
+const a = [1];
+for (const x of a) {}
+x;
+#}
+#check errors {
+test.ts:3:1: error: cannot find 'x'
+#}

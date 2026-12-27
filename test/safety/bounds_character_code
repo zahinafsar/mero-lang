@@ -1,0 +1,15 @@
+#write test.ts {
+const a = "abcdef".slice(0, 3);
+console.log(a.charCodeAt(3));
+#}
+#check debug panic {
+panic: index 3 is out of bounds for length 3
+  at test.ts:2:15
+#}
+#check release panic {
+panic: index 3 is out of bounds for length 3
+  at test.ts:2:15
+#}
+#check release-fast stdout {
+100
+#}

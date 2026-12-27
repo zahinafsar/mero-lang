@@ -1,6 +1,0 @@
-#write test.ts {
-let a: Array<number> = 1;
-#}
-#check errors {
-test.ts:1:8: error: type 'Array' is not supported yet
-#}

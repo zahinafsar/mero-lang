@@ -1,0 +1,27 @@
+#write test.ts {
+const a = [1];
+a.pop();
+console.log(a.length);
+a.pop();
+#}
+#check debug panic {
+panic: pop from an empty array
+  at test.ts:4:3
+#}
+#check debug stdout {
+0
+#}
+#check release panic {
+panic: pop from an empty array
+  at test.ts:4:3
+#}
+#check release stdout {
+0
+#}
+#check release-fast panic {
+panic: pop from an empty array
+  at test.ts:4:3
+#}
+#check release-fast stdout {
+0
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let a: Array = [];
+#}
+#check errors {
+test.ts:1:8: error: 'Array' needs one element type, such as Array<number>
+#}

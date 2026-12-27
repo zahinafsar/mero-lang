@@ -2,13 +2,15 @@
 
 #include <array>
 #include <cmath>
+#include <memory>
 #include <utility>
+#include <vector>
 
 namespace trust {
 
 namespace {
 
-const std::array<std::pair<Type, const char *>, 13> typeNames = {{
+const std::array<std::pair<Type, const char *>, 14> typeNames = {{
     {Type::Void, "void"},
     {Type::Boolean, "boolean"},
     {Type::String, "string"},
@@ -22,11 +24,36 @@ const std::array<std::pair<Type, const char *>, 13> typeNames = {{
     {Type::Unumber16, "unumber16"},
     {Type::Unumber32, "unumber32"},
     {Type::Unumber64, "unumber64"},
+    {Type::Allocator, "Allocator"},
 }};
+
+const Type *intern(Type type) {
+  static std::vector<std::unique_ptr<Type>> known;
+  for (const std::unique_ptr<Type> &candidate : known) {
+    if (*candidate == type) {
+      return candidate.get();
+    }
+  }
+  known.push_back(std::make_unique<Type>(type));
+  return known.back().get();
+}
 
 }
 
+Type sequenceOf(TypeKind kind, Type element, uint64_t length) {
+  return {kind, intern(element), length};
+}
+
 std::string typeName(Type type) {
+  if (type.kind == TypeKind::Array) {
+    return typeName(*type.element) + "[]";
+  }
+  if (type.kind == TypeKind::Slice) {
+    return "Slice<" + typeName(*type.element) + ">";
+  }
+  if (type.kind == TypeKind::FixedArray) {
+    return "FixedArray<" + typeName(*type.element) + ", " + std::to_string(type.length) + ">";
+  }
   for (const auto &[candidate, name] : typeNames) {
     if (candidate == type) {
       return name;
@@ -57,26 +84,47 @@ bool isNumeric(Type type) {
   return isInteger(type) || type == Type::Number || type == Type::Float32;
 }
 
-int bitWidth(Type type) {
-  switch (type) {
-  case Type::Void:
-  case Type::String:
-    return 0;
-  case Type::Boolean:
-    return 1;
-  case Type::Number8:
-  case Type::Unumber8:
-    return 8;
-  case Type::Number16:
-  case Type::Unumber16:
+bool isSequence(Type type) {
+  return type.kind == TypeKind::Array || type.kind == TypeKind::Slice || type.kind == TypeKind::FixedArray;
+}
+
+uint64_t storageSize(Type type) {
+  if (type.kind == TypeKind::FixedArray) {
+    return storageSize(*type.element) * type.length;
+  }
+  if (type.kind == TypeKind::String || type.kind == TypeKind::Slice) {
     return 16;
-  case Type::Float32:
-  case Type::Number32:
-  case Type::Unumber32:
+  }
+  if (type.kind == TypeKind::Array || type.kind == TypeKind::Allocator) {
+    return 8;
+  }
+  return static_cast<uint64_t>(bitWidth(type) + 7) / 8;
+}
+
+int bitWidth(Type type) {
+  switch (type.kind) {
+  case TypeKind::Void:
+  case TypeKind::String:
+  case TypeKind::Array:
+  case TypeKind::Slice:
+  case TypeKind::FixedArray:
+  case TypeKind::Allocator:
+    return 0;
+  case TypeKind::Boolean:
+    return 1;
+  case TypeKind::Number8:
+  case TypeKind::Unumber8:
+    return 8;
+  case TypeKind::Number16:
+  case TypeKind::Unumber16:
+    return 16;
+  case TypeKind::Float32:
+  case TypeKind::Number32:
+  case TypeKind::Unumber32:
     return 32;
-  case Type::Number:
-  case Type::Number64:
-  case Type::Unumber64:
+  case TypeKind::Number:
+  case TypeKind::Number64:
+  case TypeKind::Unumber64:
     return 64;
   }
   return 0;

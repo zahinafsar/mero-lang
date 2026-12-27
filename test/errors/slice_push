@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+a.view().push(2);
+#}
+#check errors {
+test.ts:2:10: error: a 'Slice<number>' cannot change its length
+#}

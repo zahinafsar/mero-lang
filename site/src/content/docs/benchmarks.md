@@ -1,9 +1,11 @@
 ---
 title: Benchmarks
-description: How trust compares with Rust and Node on four small programs.
+description: How trust compares with Rust and Node on small programs.
 ---
 
 Median run time in milliseconds. Lower is better.
+
+## Math
 
 | Program | Tests | trust | Rust | Node |
 |---|---|---|---|---|
@@ -12,15 +14,29 @@ Median run time in milliseconds. Lower is better.
 | `collatz` | 64-bit integers | 1194 | 1194 | 18763 |
 | `mandelbrot` | Floating point | 1282 | 1277 | 1315 |
 
+Measured on 17 December 2026: 7 runs each for trust and Rust, 3 for Node.
+
+## Arrays and strings
+
+| Program | Tests | trust | Rust |
+|---|---|---|---|
+| `sieve` | Array of booleans | 1551 | 1322 |
+| `matrix` | Array of floats | 683 | 689 |
+| `push` | Growing an array | 463 | 455 |
+| `strings` | Building and searching text | 858 | 930 |
+| `arena` | `strings` with an arena | 701 | |
+
+Measured on 27 December 2026: 5 runs each, on battery in Low Power Mode. The two tables cannot be compared with each other.
+
 ## How they were measured
 
-- Apple M3 Pro, 17 December 2026
+- Apple M3 Pro
 - trust with `--release` on LLVM 22, Rust with `opt-level=3` on LLVM 23
-- 7 runs each for trust and Rust, 3 for Node
+- Bounds checks were on in both languages
 
 ## What they do not show
 
-These programs cover math, loops and function calls. None of them allocate memory, because trust has no arrays or objects yet. The results say nothing about larger programs.
+These are small programs that each test one thing. The results say nothing about larger programs.
 
 ## Run them yourself
 

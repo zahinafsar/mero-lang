@@ -1,0 +1,6 @@
+#write test.ts {
+let a = new Array<number>();
+#}
+#check errors {
+test.ts:1:9: error: 'new Array' takes exactly one length
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+if (true) defer console.log(1);
+#}
+#check errors {
+test.ts:1:11: error: a declaration here must be inside a block
+#}

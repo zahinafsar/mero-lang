@@ -1,0 +1,10 @@
+#write test.ts {
+function f() {
+  defer {
+    return;
+  }
+}
+#}
+#check errors {
+test.ts:3:5: error: 'return' is not allowed inside 'defer'
+#}

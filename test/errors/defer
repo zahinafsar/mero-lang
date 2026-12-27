@@ -1,6 +1,0 @@
-#write test.ts {
-defer f();
-#}
-#check errors {
-test.ts:1:1: error: 'defer' is not supported yet
-#}

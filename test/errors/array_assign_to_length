@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+a.length = 0;
+#}
+#check errors {
+test.ts:2:3: error: assigning to a property is not supported yet
+#}

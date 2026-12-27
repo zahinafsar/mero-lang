@@ -1,0 +1,17 @@
+#write test.ts {
+const arena = createArena();
+setAllocator(arena);
+free(arena);
+#}
+#check debug panic {
+panic: this arena is still the current allocator
+  at test.ts:3:1
+#}
+#check release panic {
+panic: this arena is still the current allocator
+  at test.ts:3:1
+#}
+#check release-fast panic {
+panic: this arena is still the current allocator
+  at test.ts:3:1
+#}

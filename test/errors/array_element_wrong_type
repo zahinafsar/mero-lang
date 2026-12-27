@@ -1,0 +1,6 @@
+#write test.ts {
+const a: number[] = [1, "b"];
+#}
+#check errors {
+test.ts:1:25: error: type 'string' cannot be used as 'number'
+#}

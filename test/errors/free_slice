@@ -1,0 +1,8 @@
+#write test.ts {
+const a = [1];
+const b = a.view();
+free(b);
+#}
+#check errors {
+test.ts:3:6: error: only strings, arrays and arenas can be freed, not 'Slice<number>'
+#}

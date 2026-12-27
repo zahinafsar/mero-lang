@@ -17,3 +17,31 @@ declare function unumber16(value: number | boolean): unumber16;
 declare function unumber32(value: number | boolean): unumber32;
 declare function unumber64(value: number | boolean): unumber64;
 declare function float32(value: number | boolean): float32;
+
+interface Slice<T> {
+  readonly length: number;
+  [index: number]: T;
+  view(start?: number, end?: number): Slice<T>;
+  join(separator?: string): string;
+  [Symbol.iterator](): IterableIterator<T>;
+}
+
+interface FixedArray<T, Length extends number> extends Slice<T> {
+  readonly length: Length;
+}
+
+declare const FixedArray: new <T, Length extends number>() => FixedArray<T, Length>;
+
+interface Array<T> {
+  view(start?: number, end?: number): Slice<T>;
+}
+
+interface Allocator {
+  readonly allocator: unique symbol;
+}
+
+declare function free(value: string | Allocator | readonly unknown[]): void;
+declare function createArena(): Allocator;
+declare function resetArena(arena: Allocator): void;
+declare function getAllocator(): Allocator;
+declare function setAllocator(allocator: Allocator): Allocator;

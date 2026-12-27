@@ -1,6 +1,0 @@
-#write test.ts {
-let a = "abc"[0];
-#}
-#check errors {
-test.ts:1:14: error: indexing is not supported yet
-#}

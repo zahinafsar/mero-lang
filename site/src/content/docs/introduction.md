@@ -21,7 +21,7 @@ It is also strict about numbers. Integers have an exact size, debug builds check
 
 ## What to expect today
 
-trust is early. Math, loops, functions and printing work on Macs with Apple silicon. Arrays, objects, classes and modules do not exist yet.
+trust is early. Math, loops, functions, strings and arrays work on Macs with Apple silicon. Objects, classes and modules do not exist yet.
 
 The [status page](../status/) lists what works and what comes next.
 
@@ -30,3 +30,4 @@ The [status page](../status/) lists what works and what comes next.
 - [Install trust](../installation/)
 - [Write your first program](../first-program/)
 - [Learn the number types](../number-types/)
+- [See how memory works](../memory/)

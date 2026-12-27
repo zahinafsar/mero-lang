@@ -1,6 +1,8 @@
 #include "codegen.hpp"
 
 #include <cmath>
+#include <functional>
+#include <limits>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -11,6 +13,7 @@
 #include <llvm/IR/IntrinsicsAArch64.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/LegacyPassManager.h>
+#include <llvm/IR/MDBuilder.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/MC/TargetRegistry.h>
@@ -29,10 +32,55 @@ namespace {
 
 const char *targetTriple = "arm64-apple-macosx13.3.0";
 const char *baselineCpu = "apple-m1";
+const uint64_t arrayHeaderSize = 32;
 
 struct LoopTargets {
   llvm::BasicBlock *breakBlock;
   llvm::BasicBlock *continueBlock;
+  size_t scopeDepth;
+};
+
+struct Cleanup {
+  const Statement *deferred = nullptr;
+  const Variable *variable = nullptr;
+  Span span;
+};
+
+struct Elements {
+  llvm::Value *data;
+  llvm::Value *length;
+};
+
+struct Place {
+  llvm::Value *address = nullptr;
+  llvm::Value *object = nullptr;
+  std::unique_ptr<Place> base;
+  llvm::Value *index = nullptr;
+  Type objectType;
+  Type type;
+  Span span;
+};
+
+struct Part {
+  llvm::Value *value;
+  Type type;
+  bool isTemporary = false;
+  Span span;
+};
+
+enum class PartKind {
+  String,
+  Number,
+  Float32,
+  Signed,
+  Unsigned,
+  Boolean,
+};
+
+enum ArrayField : unsigned {
+  DataField,
+  LengthField,
+  CapacityField,
 };
 
 class Generator {
@@ -40,6 +88,16 @@ public:
   Generator(const Program &program, const CodegenOptions &options)
       : program(program), options(options), module("trust", context), builder(context) {
     stringType = llvm::StructType::get(context, {builder.getPtrTy(), builder.getInt64Ty()});
+    arrayType = llvm::StructType::get(
+        context, {builder.getPtrTy(), builder.getInt64Ty(), builder.getInt64Ty(), builder.getPtrTy()});
+    partType = llvm::StructType::get(context, {builder.getInt64Ty(), builder.getInt64Ty(), builder.getInt64Ty()});
+    llvm::MDBuilder metadata(context);
+    llvm::MDNode *root = metadata.createTBAARoot("trust");
+    llvm::MDNode *headerNode = metadata.createTBAAScalarTypeNode("array header", root);
+    llvm::MDNode *elementNode = metadata.createTBAAScalarTypeNode("array element", root);
+    headerTag = metadata.createTBAAStructTagNode(headerNode, headerNode, 0);
+    elementTag = metadata.createTBAAStructTagNode(elementNode, elementNode, 0);
+    lengthRange = metadata.createRange(llvm::APInt(64, 0), llvm::APInt(64, static_cast<uint64_t>(maximumLength) + 1));
   }
 
   void run() {
@@ -53,7 +111,7 @@ public:
         llvm::Type *type = lowerType(variable->type);
         storage[variable.get()] =
             new llvm::GlobalVariable(module, type, false, llvm::GlobalValue::InternalLinkage,
-                                     llvm::Constant::getNullValue(type), variable->name);
+                                     llvm::Constant::getNullValue(type), "trust.global." + variable->name);
       }
     }
     for (const FunctionStatement *function : program.functions) {
@@ -80,11 +138,18 @@ private:
   llvm::Module module;
   llvm::IRBuilder<> builder;
   llvm::StructType *stringType = nullptr;
+  llvm::StructType *arrayType = nullptr;
+  llvm::StructType *partType = nullptr;
+  llvm::MDNode *headerTag = nullptr;
+  llvm::MDNode *elementTag = nullptr;
+  llvm::MDNode *lengthRange = nullptr;
   llvm::Value *sourceName = nullptr;
   llvm::Function *currentFunction = nullptr;
   std::unordered_map<const Variable *, llvm::Value *> storage;
   std::unordered_map<const FunctionStatement *, llvm::Function *> functions;
   std::vector<LoopTargets> loops;
+  std::vector<std::vector<Cleanup>> scopes;
+  llvm::Value *resultAddress = nullptr;
 
   bool isDebug() const {
     return options.mode == BuildMode::Debug;
@@ -149,34 +214,138 @@ private:
   }
 
   llvm::Type *lowerType(Type type) {
-    switch (type) {
-    case Type::Void:
+    switch (type.kind) {
+    case TypeKind::Void:
       return builder.getVoidTy();
-    case Type::String:
+    case TypeKind::String:
+    case TypeKind::Slice:
       return stringType;
-    case Type::Number:
+    case TypeKind::Array:
+    case TypeKind::Allocator:
+      return builder.getPtrTy();
+    case TypeKind::FixedArray:
+      return llvm::ArrayType::get(lowerType(*type.element), type.length);
+    case TypeKind::Number:
       return builder.getDoubleTy();
-    case Type::Float32:
+    case TypeKind::Float32:
       return builder.getFloatTy();
     default:
       return builder.getIntNTy(static_cast<unsigned>(bitWidth(type)));
     }
   }
 
+  llvm::Type *valueType(Type type) {
+    if (type.kind == TypeKind::FixedArray) {
+      return builder.getPtrTy();
+    }
+    return lowerType(type);
+  }
+
+  uint64_t sizeOf(Type type) {
+    if (type == Type::Void) {
+      return 0;
+    }
+    return module.getDataLayout().getTypeAllocSize(lowerType(type)).getFixedValue();
+  }
+
   llvm::FunctionCallee runtimeFunction(const std::string &name, llvm::Type *result,
                                        const std::vector<llvm::Type *> &parameters) {
-    return module.getOrInsertFunction(name, llvm::FunctionType::get(result, parameters, false));
+    llvm::FunctionCallee callee =
+        module.getOrInsertFunction(name, llvm::FunctionType::get(result, parameters, false));
+    llvm::cast<llvm::Function>(callee.getCallee())->addFnAttr(llvm::Attribute::NoUnwind);
+    return callee;
+  }
+
+  llvm::Value *callRuntime(const std::string &name, llvm::Type *result, const std::vector<llvm::Value *> &arguments) {
+    std::vector<llvm::Type *> types;
+    for (llvm::Value *argument : arguments) {
+      types.push_back(argument->getType());
+    }
+    return builder.CreateCall(runtimeFunction(name, result, types), arguments);
+  }
+
+  llvm::Value *callRuntimeAt(const std::string &name, llvm::Type *result, std::vector<llvm::Value *> arguments,
+                             Span span) {
+    arguments.push_back(builder.getInt32(static_cast<uint32_t>(span.line)));
+    arguments.push_back(builder.getInt32(static_cast<uint32_t>(span.column)));
+    return callRuntime(name, result, arguments);
+  }
+
+  llvm::AllocaInst *createTemporary(llvm::Type *type, const std::string &name) {
+    llvm::BasicBlock &entry = currentFunction->getEntryBlock();
+    llvm::IRBuilder<> entryBuilder(&entry, entry.begin());
+    return entryBuilder.CreateAlloca(type, nullptr, name);
+  }
+
+  llvm::Value *emitLoad(llvm::Value *address, Type type, llvm::MDNode *tag = nullptr) {
+    if (type.kind == TypeKind::FixedArray) {
+      return address;
+    }
+    llvm::LoadInst *load = builder.CreateLoad(lowerType(type), address);
+    load->setMetadata(llvm::LLVMContext::MD_tbaa, tag);
+    if (type.kind == TypeKind::Array) {
+      llvm::Metadata *size = llvm::ConstantAsMetadata::get(builder.getInt64(arrayHeaderSize));
+      llvm::Metadata *alignment = llvm::ConstantAsMetadata::get(builder.getInt64(8));
+      llvm::MDNode *nothing = llvm::MDNode::get(context, {});
+      load->setMetadata(llvm::LLVMContext::MD_dereferenceable, llvm::MDNode::get(context, size));
+      load->setMetadata(llvm::LLVMContext::MD_align, llvm::MDNode::get(context, alignment));
+      load->setMetadata(llvm::LLVMContext::MD_nonnull, nothing);
+      load->setMetadata(llvm::LLVMContext::MD_noundef, nothing);
+    }
+    return load;
+  }
+
+  void emitStore(llvm::Value *value, llvm::Value *address, Type type, llvm::MDNode *tag = nullptr) {
+    if (type.kind == TypeKind::FixedArray) {
+      llvm::MaybeAlign alignment = module.getDataLayout().getABITypeAlign(lowerType(type));
+      builder.CreateMemMove(address, alignment, value, alignment, sizeOf(type));
+      return;
+    }
+    builder.CreateStore(value, address)->setMetadata(llvm::LLVMContext::MD_tbaa, tag);
+  }
+
+  llvm::Value *emitCopy(llvm::Value *value, Type type) {
+    if (type.kind != TypeKind::FixedArray) {
+      return value;
+    }
+    llvm::Value *copy = createTemporary(lowerType(type), "copy");
+    emitStore(value, copy, type);
+    return copy;
+  }
+
+  llvm::AttrBuilder arrayAttributes() {
+    llvm::AttrBuilder attributes(context);
+    attributes.addDereferenceableAttr(arrayHeaderSize);
+    attributes.addAlignmentAttr(llvm::Align(8));
+    attributes.addAttribute(llvm::Attribute::NonNull);
+    attributes.addAttribute(llvm::Attribute::NoUndef);
+    return attributes;
   }
 
   void declareFunction(const FunctionStatement &function) {
     std::vector<llvm::Type *> parameters;
-    for (const Parameter &parameter : function.parameters) {
-      parameters.push_back(lowerType(parameter.type));
+    llvm::Type *result = lowerType(*function.returnType);
+    if (function.returnType->kind == TypeKind::FixedArray) {
+      parameters.push_back(builder.getPtrTy());
+      result = builder.getVoidTy();
     }
-    auto *type = llvm::FunctionType::get(lowerType(*function.returnType), parameters, false);
+    for (const Parameter &parameter : function.parameters) {
+      parameters.push_back(valueType(parameter.type));
+    }
+    auto *type = llvm::FunctionType::get(result, parameters, false);
     auto *lowered =
         llvm::Function::Create(type, llvm::GlobalValue::InternalLinkage, "trust." + function.name, module);
     lowered->addFnAttr(llvm::Attribute::NoUnwind);
+    lowered->addFnAttr("probe-stack", "inline-asm");
+    unsigned offset = lowered->arg_size() - static_cast<unsigned>(function.parameters.size());
+    for (size_t index = 0; index < function.parameters.size(); index++) {
+      if (function.parameters[index].type.kind == TypeKind::Array) {
+        lowered->addParamAttrs(static_cast<unsigned>(index) + offset, arrayAttributes());
+      }
+    }
+    if (function.returnType->kind == TypeKind::Array) {
+      lowered->addRetAttrs(arrayAttributes());
+    }
     functions[&function] = lowered;
   }
 
@@ -185,25 +354,35 @@ private:
   }
 
   llvm::AllocaInst *createLocal(const Variable &variable) {
-    llvm::BasicBlock &entry = currentFunction->getEntryBlock();
-    llvm::IRBuilder<> entryBuilder(&entry, entry.begin());
-    return entryBuilder.CreateAlloca(lowerType(variable.type), nullptr, variable.name);
+    return createTemporary(lowerType(variable.type), variable.name);
   }
 
   void startFunction(llvm::Function *function) {
     currentFunction = function;
     loops.clear();
+    scopes.clear();
+    resultAddress = nullptr;
     builder.SetInsertPoint(createBlock("entry"));
   }
 
   void emitFunction(const FunctionStatement &function) {
     llvm::Function *lowered = functions.at(&function);
     startFunction(lowered);
+    unsigned offset = 0;
+    if (function.returnType->kind == TypeKind::FixedArray) {
+      resultAddress = lowered->getArg(0);
+      offset = 1;
+    }
     for (size_t index = 0; index < function.parameters.size(); index++) {
       const Variable &variable = *function.parameters[index].variable;
+      llvm::Value *argument = lowered->getArg(static_cast<unsigned>(index) + offset);
+      if (variable.type.kind == TypeKind::FixedArray) {
+        storage[&variable] = argument;
+        continue;
+      }
       llvm::AllocaInst *local = createLocal(variable);
       storage[&variable] = local;
-      builder.CreateStore(lowered->getArg(static_cast<unsigned>(index)), local);
+      builder.CreateStore(argument, local);
     }
     emitStatement(*function.body);
     if (*function.returnType == Type::Void) {
@@ -217,12 +396,18 @@ private:
     auto *type = llvm::FunctionType::get(builder.getInt32Ty(), false);
     auto *main = llvm::Function::Create(type, llvm::GlobalValue::ExternalLinkage, "main", module);
     main->addFnAttr(llvm::Attribute::NoUnwind);
+    main->addFnAttr("probe-stack", "inline-asm");
     startFunction(main);
+    callRuntime("trust_start", builder.getVoidTy(), {builder.getInt32(isDebug()), sourceName});
+    scopes.emplace_back();
     for (const StatementPointer &statement : program.statements) {
       if (statement->kind != StatementKind::Function) {
         emitStatement(*statement);
       }
     }
+    emitCleanups(0);
+    scopes.pop_back();
+    callRuntime("trust_finish", builder.getVoidTy(), {});
     builder.CreateRet(builder.getInt32(0));
   }
 
@@ -247,9 +432,18 @@ private:
       emitVariables(static_cast<const VariableStatement &>(statement));
       return;
     case StatementKind::Block:
+      scopes.emplace_back();
       for (const StatementPointer &child : static_cast<const BlockStatement &>(statement).statements) {
         emitStatement(*child);
       }
+      emitCleanups(scopes.size() - 1);
+      scopes.pop_back();
+      return;
+    case StatementKind::Defer:
+      scopes.back().push_back({static_cast<const DeferStatement &>(statement).body.get(), nullptr, statement.span});
+      return;
+    case StatementKind::ForOf:
+      emitForOf(static_cast<const ForOfStatement &>(statement));
       return;
     case StatementKind::If:
       emitIf(static_cast<const IfStatement &>(statement));
@@ -265,13 +459,515 @@ private:
       emitReturn(static_cast<const ReturnStatement &>(statement));
       return;
     case StatementKind::Break:
+      emitCleanups(loops.back().scopeDepth);
       builder.CreateBr(loops.back().breakBlock);
       startUnreachableBlock();
       return;
     case StatementKind::Continue:
+      emitCleanups(loops.back().scopeDepth);
       builder.CreateBr(loops.back().continueBlock);
       startUnreachableBlock();
       return;
+    }
+  }
+
+  void emitCleanups(size_t depth) {
+    for (size_t scope = scopes.size(); scope > depth; scope--) {
+      for (size_t index = scopes[scope - 1].size(); index > 0; index--) {
+        Cleanup cleanup = scopes[scope - 1][index - 1];
+        if (cleanup.deferred != nullptr) {
+          std::vector<LoopTargets> outerLoops = std::exchange(loops, {});
+          emitStatement(*cleanup.deferred);
+          loops = std::move(outerLoops);
+        } else {
+          Type type = cleanup.variable->type;
+          emitFree(emitLoad(storage.at(cleanup.variable), type), type, cleanup.span);
+        }
+      }
+    }
+  }
+
+  void emitForOf(const ForOfStatement &statement) {
+    Type type = statement.iterable->type;
+    bool isText = type == Type::String;
+    Span span = statement.iterable->span;
+    llvm::Value *object = emitExpression(*statement.iterable);
+    llvm::Value *position = createTemporary(builder.getInt64Ty(), "position");
+    llvm::Value *step = createTemporary(builder.getInt64Ty(), "step");
+    builder.CreateStore(builder.getInt64(0), position);
+    builder.CreateStore(builder.getInt64(1), step);
+    llvm::Value *local = createLocal(*statement.variable);
+    storage[statement.variable] = local;
+
+    llvm::BasicBlock *conditionBlock = createBlock("condition");
+    llvm::BasicBlock *bodyBlock = createBlock("body");
+    llvm::BasicBlock *updateBlock = createBlock("update");
+    llvm::BasicBlock *endBlock = createBlock("endloop");
+    jumpTo(conditionBlock);
+    Elements elements = emitElements(object, type, span);
+    llvm::Value *index = builder.CreateLoad(builder.getInt64Ty(), position);
+    builder.CreateCondBr(builder.CreateICmpULT(index, elements.length), bodyBlock, endBlock);
+    builder.SetInsertPoint(bodyBlock);
+    if (isText) {
+      llvm::Value *start = builder.CreateInBoundsGEP(builder.getInt8Ty(), elements.data, index);
+      llvm::Value *width = callRuntime("trust_character_length", builder.getInt64Ty(),
+                                       {start, builder.CreateSub(elements.length, index)});
+      builder.CreateStore(width, step);
+      builder.CreateStore(createPair(start, width), local);
+    } else {
+      llvm::Value *address = builder.CreateInBoundsGEP(lowerType(*type.element), elements.data, index);
+      emitStore(emitLoad(address, *type.element, elementTag), local, *type.element);
+    }
+    loops.push_back({endBlock, updateBlock, scopes.size()});
+    emitStatement(*statement.body);
+    loops.pop_back();
+    jumpTo(updateBlock);
+    llvm::Value *current = builder.CreateLoad(builder.getInt64Ty(), position);
+    llvm::Value *amount = builder.getInt64(1);
+    if (isText) {
+      amount = builder.CreateLoad(builder.getInt64Ty(), step);
+    }
+    builder.CreateStore(builder.CreateNUWAdd(current, amount), position);
+    builder.CreateBr(conditionBlock);
+    builder.SetInsertPoint(endBlock);
+  }
+
+  llvm::Value *createPair(llvm::Value *data, llvm::Value *length) {
+    llvm::Value *pair = builder.CreateInsertValue(llvm::PoisonValue::get(stringType), data, 0);
+    return builder.CreateInsertValue(pair, length, 1);
+  }
+
+  llvm::Value *callArrayRuntime(const std::string &name, const std::vector<llvm::Value *> &arguments, Span span) {
+    llvm::Value *array = callRuntimeAt(name, builder.getPtrTy(), arguments, span);
+    llvm::cast<llvm::CallInst>(array)->getCalledFunction()->addRetAttrs(arrayAttributes());
+    return array;
+  }
+
+  llvm::Value *headerField(llvm::Value *array, unsigned field) {
+    return builder.CreateStructGEP(arrayType, array, field);
+  }
+
+  llvm::Value *loadHeader(llvm::Value *array, unsigned field) {
+    llvm::LoadInst *load = builder.CreateLoad(arrayType->getElementType(field), headerField(array, field));
+    load->setMetadata(llvm::LLVMContext::MD_tbaa, headerTag);
+    if (field == LengthField) {
+      load->setMetadata(llvm::LLVMContext::MD_range, lengthRange);
+    }
+    return load;
+  }
+
+  void storeHeader(llvm::Value *value, llvm::Value *array, unsigned field) {
+    builder.CreateStore(value, headerField(array, field))->setMetadata(llvm::LLVMContext::MD_tbaa, headerTag);
+  }
+
+  void emitLiveCheck(llvm::Value *memory, Span span) {
+    if (isDebug() && !llvm::isa<llvm::Constant>(memory)) {
+      callRuntimeAt("trust_check_memory", builder.getVoidTy(), {memory}, span);
+    }
+  }
+
+  Elements emitElements(llvm::Value *object, Type type, Span span) {
+    if (type.kind == TypeKind::FixedArray) {
+      return {object, builder.getInt64(type.length)};
+    }
+    if (type.kind == TypeKind::Array) {
+      emitLiveCheck(object, span);
+      return {loadHeader(object, DataField), loadHeader(object, LengthField)};
+    }
+    llvm::Value *data = builder.CreateExtractValue(object, 0);
+    emitLiveCheck(data, span);
+    return {data, builder.CreateExtractValue(object, 1)};
+  }
+
+  llvm::Value *emitPosition(const Expression &position, const std::string &purpose) {
+    llvm::Value *value = emitExpression(position);
+    if (isInteger(position.type)) {
+      return builder.CreateIntCast(value, builder.getInt64Ty(), isSigned(position.type));
+    }
+    llvm::Value *whole =
+        builder.CreateIntrinsic(llvm::Intrinsic::fptosi_sat, {builder.getInt64Ty(), value->getType()}, {value});
+    if (!purpose.empty() && options.mode != BuildMode::ReleaseFast) {
+      emitCheck(builder.CreateFCmpOEQ(builder.CreateSIToFP(whole, value->getType()), value),
+                purpose + " must be a whole number", position.span);
+    }
+    return whole;
+  }
+
+  void emitBounds(llvm::Value *index, llvm::Value *length, Span span) {
+    if (options.mode == BuildMode::ReleaseFast) {
+      return;
+    }
+    emitGuard(builder.CreateICmpULT(index, length),
+              [&]() { callRuntimeAt("trust_panic_bounds", builder.getVoidTy(), {index, length}, span); });
+  }
+
+  Place emitPlace(const Expression &target) {
+    Place place;
+    place.type = target.type;
+    place.span = target.span;
+    if (target.kind == ExpressionKind::Identifier) {
+      place.address = storage.at(static_cast<const IdentifierExpression &>(target).variable);
+      return place;
+    }
+    const auto &index = static_cast<const IndexExpression &>(target);
+    ExpressionKind kind = index.object->kind;
+    place.objectType = index.object->type;
+    if (place.objectType.kind == TypeKind::FixedArray &&
+        (kind == ExpressionKind::Identifier || kind == ExpressionKind::Index)) {
+      place.base = std::make_unique<Place>(emitPlace(*index.object));
+    } else {
+      place.object = emitExpression(*index.object);
+    }
+    place.index = emitPosition(*index.index, "an index");
+    return place;
+  }
+
+  llvm::Value *emitAddress(const Place &place) {
+    if (place.address != nullptr) {
+      return place.address;
+    }
+    llvm::Value *object = place.object;
+    if (place.base) {
+      object = emitAddress(*place.base);
+    }
+    Elements elements = emitElements(object, place.objectType, place.span);
+    emitBounds(place.index, elements.length, place.span);
+    llvm::Type *element = builder.getInt8Ty();
+    if (place.objectType != Type::String) {
+      element = lowerType(*place.objectType.element);
+    }
+    return builder.CreateInBoundsGEP(element, elements.data, place.index);
+  }
+
+  llvm::MDNode *tagOf(const Place &place) const {
+    if (place.address != nullptr) {
+      return nullptr;
+    }
+    return elementTag;
+  }
+
+  llvm::Value *emitIndex(const IndexExpression &index) {
+    Place place = emitPlace(index);
+    llvm::Value *address = emitAddress(place);
+    if (place.objectType == Type::String) {
+      return createPair(address, builder.getInt64(1));
+    }
+    return emitLoad(address, index.type, elementTag);
+  }
+
+  llvm::Value *emitArray(const ArrayExpression &array) {
+    Type element = *array.type.element;
+    std::vector<llvm::Value *> values;
+    for (const ExpressionPointer &value : array.elements) {
+      values.push_back(emitExpression(*value));
+    }
+    llvm::Value *result = nullptr;
+    llvm::Value *data = nullptr;
+    if (array.type.kind == TypeKind::FixedArray) {
+      result = createTemporary(lowerType(array.type), "literal");
+      data = result;
+    } else {
+      result = callArrayRuntime("trust_create_array",
+                                {builder.getInt64(values.size()), builder.getInt64(sizeOf(element))}, array.span);
+      if (values.empty()) {
+        return result;
+      }
+      data = loadHeader(result, DataField);
+    }
+    for (size_t index = 0; index < values.size(); index++) {
+      llvm::Value *address = builder.CreateConstInBoundsGEP1_64(lowerType(element), data, index);
+      emitStore(values[index], address, element, elementTag);
+    }
+    return result;
+  }
+
+  llvm::Value *emitNew(const NewExpression &expression) {
+    if (expression.type.kind == TypeKind::FixedArray) {
+      llvm::Value *result = createTemporary(lowerType(expression.type), "zeroed");
+      builder.CreateMemSet(result, builder.getInt8(0), sizeOf(expression.type),
+                           module.getDataLayout().getABITypeAlign(lowerType(expression.type)));
+      return result;
+    }
+    llvm::Value *length = emitPosition(*expression.arguments[0], "a length");
+    return callArrayRuntime("trust_new_array", {length, builder.getInt64(sizeOf(*expression.type.element))},
+                            expression.span);
+  }
+
+  void collectParts(const Expression &expression, std::vector<Part> &parts) {
+    if (expression.type == Type::String && expression.kind == ExpressionKind::Template) {
+      for (const ExpressionPointer &part : static_cast<const TemplateExpression &>(expression).parts) {
+        collectParts(*part, parts);
+      }
+      return;
+    }
+    if (expression.type == Type::String && expression.kind == ExpressionKind::Binary) {
+      const auto &binary = static_cast<const BinaryExpression &>(expression);
+      collectParts(*binary.left, parts);
+      collectParts(*binary.right, parts);
+      return;
+    }
+    if (expression.kind == ExpressionKind::Call) {
+      const auto &call = static_cast<const CallExpression &>(expression);
+      if (call.builtin == Builtin::ToString) {
+        collectParts(*call.arguments[0], parts);
+        return;
+      }
+    }
+    llvm::Value *value = emitExpression(expression);
+    if (expression.type == Type::String) {
+      emitLiveCheck(builder.CreateExtractValue(value, 0), expression.span);
+    }
+    parts.push_back({value, expression.type, ownsTemporary(expression), expression.span});
+  }
+
+  static bool isJoined(const Expression &expression) {
+    if (expression.type != Type::String) {
+      return false;
+    }
+    if (expression.kind == ExpressionKind::Template || expression.kind == ExpressionKind::Binary) {
+      return true;
+    }
+    return expression.kind == ExpressionKind::Call &&
+           static_cast<const CallExpression &>(expression).builtin == Builtin::ToString;
+  }
+
+  static bool ownsTemporary(const Expression &expression) {
+    if (isJoined(expression)) {
+      return true;
+    }
+    if (expression.kind != ExpressionKind::Call) {
+      return false;
+    }
+    Builtin builtin = static_cast<const CallExpression &>(expression).builtin;
+    return builtin == Builtin::Join || builtin == Builtin::Replace;
+  }
+
+  void releaseTemporaries(const std::vector<Part> &parts) {
+    for (const Part &part : parts) {
+      if (part.isTemporary) {
+        emitFree(part.value, part.type, part.span);
+      }
+    }
+  }
+
+  static PartKind partKind(Type type) {
+    if (type == Type::String) {
+      return PartKind::String;
+    }
+    if (type == Type::Number) {
+      return PartKind::Number;
+    }
+    if (type == Type::Float32) {
+      return PartKind::Float32;
+    }
+    if (type == Type::Boolean) {
+      return PartKind::Boolean;
+    }
+    if (isSigned(type)) {
+      return PartKind::Signed;
+    }
+    return PartKind::Unsigned;
+  }
+
+  void storePart(const Part &part, llvm::Value *address) {
+    llvm::Value *value = part.value;
+    if (part.type == Type::Boolean || isInteger(part.type)) {
+      value = builder.CreateIntCast(value, builder.getInt64Ty(), isSigned(part.type));
+    }
+    builder.CreateStore(builder.getInt64(static_cast<uint64_t>(partKind(part.type))), address);
+    builder.CreateStore(value, builder.CreateStructGEP(partType, address, 1));
+  }
+
+  llvm::Value *emitJoin(const std::vector<Part> &parts, Span span) {
+    llvm::Value *storageAddress = createTemporary(llvm::ArrayType::get(partType, parts.size()), "parts");
+    for (size_t index = 0; index < parts.size(); index++) {
+      storePart(parts[index], builder.CreateConstInBoundsGEP1_64(partType, storageAddress, index));
+    }
+    llvm::Value *result =
+        callRuntimeAt("trust_join", stringType, {storageAddress, builder.getInt64(parts.size())}, span);
+    releaseTemporaries(parts);
+    return result;
+  }
+
+  llvm::Value *emitJoined(const Expression &expression) {
+    std::vector<Part> parts;
+    collectParts(expression, parts);
+    return emitJoin(parts, expression.span);
+  }
+
+  void emitFree(llvm::Value *value, Type type, Span span) {
+    if (type == Type::String) {
+      callRuntimeAt("trust_free_string", builder.getVoidTy(),
+                    {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)}, span);
+    } else if (type == Type::Allocator) {
+      callRuntimeAt("trust_free_arena", builder.getVoidTy(), {value}, span);
+    } else {
+      callRuntimeAt("trust_free_array", builder.getVoidTy(), {value}, span);
+    }
+  }
+
+  llvm::Value *emitNatural(llvm::Value *value, Type type) {
+    if (isInteger(type)) {
+      return builder.CreateIntCast(value, lowerType(type), true);
+    }
+    return builder.CreateSIToFP(value, lowerType(type));
+  }
+
+  llvm::Value *emitPush(const CallExpression &call) {
+    Type type = call.arguments[0]->type;
+    Type element = *type.element;
+    llvm::Value *array = emitExpression(*call.arguments[0]);
+    std::vector<llvm::Value *> values;
+    for (size_t index = 1; index < call.arguments.size(); index++) {
+      values.push_back(emitExpression(*call.arguments[index]));
+    }
+    emitLiveCheck(array, call.span);
+    llvm::Value *length = nullptr;
+    for (llvm::Value *value : values) {
+      length = loadHeader(array, LengthField);
+      llvm::BasicBlock *growBlock = createBlock("grow");
+      llvm::BasicBlock *readyBlock = createBlock("ready");
+      llvm::Value *isFull = builder.CreateICmpEQ(length, loadHeader(array, CapacityField));
+      builder.CreateCondBr(isFull, growBlock, readyBlock, llvm::MDBuilder(context).createUnlikelyBranchWeights());
+      builder.SetInsertPoint(growBlock);
+      callRuntimeAt("trust_grow_array", builder.getVoidTy(), {array, builder.getInt64(sizeOf(element))}, call.span);
+      jumpTo(readyBlock);
+      llvm::Value *address = builder.CreateInBoundsGEP(lowerType(element), loadHeader(array, DataField), length);
+      emitStore(value, address, element, elementTag);
+      length = builder.CreateNUWAdd(length, builder.getInt64(1));
+      storeHeader(length, array, LengthField);
+    }
+    return emitNatural(length, call.type);
+  }
+
+  llvm::Value *emitPop(const CallExpression &call) {
+    llvm::Value *array = emitExpression(*call.arguments[0]);
+    Elements elements = emitElements(array, call.arguments[0]->type, call.span);
+    emitCheck(builder.CreateICmpNE(elements.length, builder.getInt64(0)), "pop from an empty array", call.span);
+    llvm::Value *length = builder.CreateSub(elements.length, builder.getInt64(1));
+    llvm::Value *address = builder.CreateInBoundsGEP(lowerType(call.type), elements.data, length);
+    llvm::Value *value = emitCopy(emitLoad(address, call.type, elementTag), call.type);
+    storeHeader(length, array, LengthField);
+    return value;
+  }
+
+  llvm::Value *emitBuiltin(const CallExpression &call) {
+    if (call.builtin == Builtin::ToString) {
+      return emitJoined(call);
+    }
+    if (call.builtin == Builtin::Push) {
+      return emitPush(call);
+    }
+    if (call.builtin == Builtin::Pop) {
+      return emitPop(call);
+    }
+    const std::vector<ExpressionPointer> &arguments = call.arguments;
+    llvm::Type *nothing = builder.getVoidTy();
+    llvm::Type *pointer = builder.getPtrTy();
+    llvm::Type *wide = builder.getInt64Ty();
+    if (call.builtin == Builtin::CreateArena) {
+      return callRuntimeAt("trust_create_arena", pointer, {}, call.span);
+    }
+    if (call.builtin == Builtin::GetAllocator) {
+      return callRuntime("trust_get_allocator", pointer, {});
+    }
+    llvm::Value *first = emitExpression(*arguments[0]);
+    Type type = arguments[0]->type;
+    if (call.builtin == Builtin::Free) {
+      emitFree(first, type, call.span);
+      return nullptr;
+    }
+    if (call.builtin == Builtin::ResetArena) {
+      return callRuntimeAt("trust_reset_arena", nothing, {first}, call.span);
+    }
+    if (call.builtin == Builtin::SetAllocator) {
+      return callRuntimeAt("trust_set_allocator", pointer, {first}, call.span);
+    }
+
+    std::vector<llvm::Value *> values;
+    bool takesPositions = call.builtin == Builtin::Slice || call.builtin == Builtin::View;
+    for (size_t index = 1; index < arguments.size(); index++) {
+      if (call.builtin == Builtin::CharCodeAt) {
+        values.push_back(emitPosition(*arguments[index], "an index"));
+      } else if (takesPositions || (call.builtin == Builtin::IndexOf && index == 2)) {
+        values.push_back(emitPosition(*arguments[index], ""));
+      } else {
+        llvm::Value *text = emitExpression(*arguments[index]);
+        llvm::Value *data = builder.CreateExtractValue(text, 0);
+        emitLiveCheck(data, arguments[index]->span);
+        values.push_back(data);
+        values.push_back(builder.CreateExtractValue(text, 1));
+      }
+    }
+    Elements elements = emitElements(first, type, call.span);
+    if (call.builtin == Builtin::CharCodeAt) {
+      emitBounds(values[0], elements.length, call.span);
+      llvm::Value *address = builder.CreateInBoundsGEP(builder.getInt8Ty(), elements.data, values[0]);
+      llvm::LoadInst *load = builder.CreateLoad(builder.getInt8Ty(), address);
+      load->setMetadata(llvm::LLVMContext::MD_tbaa, elementTag);
+      return emitNatural(builder.CreateZExt(load, wide), call.type);
+    }
+    std::vector<llvm::Value *> operands = {elements.data, elements.length};
+    switch (call.builtin) {
+    case Builtin::Slice:
+    case Builtin::View: {
+      uint64_t elementSize = 1;
+      if (call.builtin == Builtin::View) {
+        elementSize = sizeOf(*type.element);
+      }
+      operands.push_back(builder.getInt64(elementSize));
+      if (values.empty()) {
+        values.push_back(builder.getInt64(0));
+      }
+      if (values.size() == 1) {
+        values.push_back(builder.getInt64(static_cast<uint64_t>(std::numeric_limits<int64_t>::max())));
+      }
+      operands.insert(operands.end(), values.begin(), values.end());
+      return callRuntime("trust_view", stringType, operands);
+    }
+    case Builtin::Trim:
+      return callRuntime("trust_trim", stringType, operands);
+    case Builtin::ToNumber:
+      return callRuntime("trust_parse_number", builder.getDoubleTy(), operands);
+    case Builtin::Split:
+      operands.insert(operands.end(), values.begin(), values.end());
+      return callArrayRuntime("trust_split", operands, call.span);
+    case Builtin::Replace:
+      operands.insert(operands.end(), values.begin(), values.end());
+      return callRuntimeAt("trust_replace", stringType, operands, call.span);
+    case Builtin::IndexOf:
+    case Builtin::Includes: {
+      if (values.size() == 2) {
+        values.push_back(builder.getInt64(0));
+      }
+      operands.insert(operands.end(), values.begin(), values.end());
+      llvm::Value *position = callRuntime("trust_index_of", wide, operands);
+      if (call.builtin == Builtin::Includes) {
+        return builder.CreateICmpSGE(position, builder.getInt64(0));
+      }
+      return emitNatural(position, call.type);
+    }
+    case Builtin::StartsWith:
+    case Builtin::EndsWith: {
+      std::string name = "trust_starts_with";
+      if (call.builtin == Builtin::EndsWith) {
+        name = "trust_ends_with";
+      }
+      operands.insert(operands.end(), values.begin(), values.end());
+      return builder.CreateICmpNE(callRuntime(name, builder.getInt32Ty(), operands), builder.getInt32(0));
+    }
+    case Builtin::Join: {
+      if (values.empty()) {
+        values.push_back(builder.CreateGlobalString(","));
+        values.push_back(builder.getInt64(1));
+      }
+      operands.push_back(builder.getInt32(static_cast<uint32_t>(partKind(*type.element))));
+      operands.push_back(builder.getInt32(static_cast<uint32_t>(sizeOf(*type.element))));
+      operands.insert(operands.end(), values.begin(), values.end());
+      return callRuntimeAt("trust_join_array", stringType, operands, call.span);
+    }
+    default:
+      throw std::runtime_error("internal compiler error: unexpected built-in function");
     }
   }
 
@@ -282,7 +978,10 @@ private:
       if (!variable->isGlobal) {
         storage[variable] = createLocal(*variable);
       }
-      builder.CreateStore(value, storage.at(variable));
+      emitStore(value, storage.at(variable), variable->type);
+      if (variable->isUsing) {
+        scopes.back().push_back({nullptr, variable, declarator.span});
+      }
     }
   }
 
@@ -317,7 +1016,7 @@ private:
     builder.SetInsertPoint(conditionBlock);
     builder.CreateCondBr(emitCondition(*statement.condition), bodyBlock, endBlock);
     builder.SetInsertPoint(bodyBlock);
-    loops.push_back({endBlock, conditionBlock});
+    loops.push_back({endBlock, conditionBlock, scopes.size()});
     emitStatement(*statement.body);
     loops.pop_back();
     builder.CreateBr(conditionBlock);
@@ -339,7 +1038,7 @@ private:
       builder.CreateBr(bodyBlock);
     }
     builder.SetInsertPoint(bodyBlock);
-    loops.push_back({endBlock, updateBlock});
+    loops.push_back({endBlock, updateBlock, scopes.size()});
     emitStatement(*statement.body);
     loops.pop_back();
     jumpTo(updateBlock);
@@ -355,6 +1054,11 @@ private:
     if (statement.value) {
       value = emitExpression(*statement.value);
     }
+    if (resultAddress != nullptr) {
+      emitStore(value, resultAddress, statement.value->type);
+      value = nullptr;
+    }
+    emitCleanups(0);
     if (value == nullptr || value->getType()->isVoidTy()) {
       builder.CreateRetVoid();
     } else {
@@ -363,22 +1067,23 @@ private:
     startUnreachableBlock();
   }
 
-  void emitCheck(llvm::Value *isValid, const std::string &message, Span span) {
+  void emitGuard(llvm::Value *isValid, const std::function<void()> &emitPanic) {
     llvm::BasicBlock *panicBlock = createBlock("panic");
     llvm::BasicBlock *validBlock = createBlock("valid");
     builder.CreateCondBr(isValid, validBlock, panicBlock);
     builder.SetInsertPoint(panicBlock);
-    llvm::FunctionCallee panic =
-        runtimeFunction("trust_panic", builder.getVoidTy(),
-                        {builder.getPtrTy(), builder.getPtrTy(), builder.getInt32Ty(), builder.getInt32Ty()});
-    auto *function = llvm::cast<llvm::Function>(panic.getCallee());
-    function->addFnAttr(llvm::Attribute::NoReturn);
-    function->addFnAttr(llvm::Attribute::Cold);
-    builder.CreateCall(panic, {builder.CreateGlobalString(message), sourceName,
-                               builder.getInt32(static_cast<uint32_t>(span.line)),
-                               builder.getInt32(static_cast<uint32_t>(span.column))});
+    emitPanic();
+    auto *call = llvm::cast<llvm::CallInst>(&panicBlock->back());
+    call->getCalledFunction()->addFnAttr(llvm::Attribute::NoReturn);
+    call->getCalledFunction()->addFnAttr(llvm::Attribute::Cold);
     builder.CreateUnreachable();
     builder.SetInsertPoint(validBlock);
+  }
+
+  void emitCheck(llvm::Value *isValid, const std::string &message, Span span) {
+    emitGuard(isValid, [&]() {
+      callRuntimeAt("trust_panic", builder.getVoidTy(), {builder.CreateGlobalString(message)}, span);
+    });
   }
 
   llvm::Value *emitTruthiness(llvm::Value *value, Type type) {
@@ -387,6 +1092,9 @@ private:
     }
     if (type == Type::String) {
       return builder.CreateICmpNE(builder.CreateExtractValue(value, 1), builder.getInt64(0));
+    }
+    if (isSequence(type) || type == Type::Allocator) {
+      return builder.getTrue();
     }
     llvm::Value *zero = llvm::Constant::getNullValue(value->getType());
     if (isInteger(type)) {
@@ -417,15 +1125,27 @@ private:
       return emitString(static_cast<const StringExpression &>(expression).value);
     case ExpressionKind::Identifier: {
       const Variable *variable = static_cast<const IdentifierExpression &>(expression).variable;
-      return builder.CreateLoad(lowerType(variable->type), storage.at(variable), variable->name);
+      if (variable->constant) {
+        return emitConstant(*variable->constant, variable->type);
+      }
+      return emitLoad(storage.at(variable), variable->type);
     }
     case ExpressionKind::Unary:
       return emitUnary(static_cast<const UnaryExpression &>(expression));
     case ExpressionKind::Binary: {
       const auto &binary = static_cast<const BinaryExpression &>(expression);
+      if (binary.type == Type::String) {
+        return emitJoined(binary);
+      }
       llvm::Value *left = emitExpression(*binary.left);
       llvm::Value *right = emitExpression(*binary.right);
-      return emitBinary(binary.operation, binary.left->type, left, right, binary.span);
+      llvm::Value *result = emitBinary(binary.operation, binary.left->type, left, right, binary.span);
+      for (const auto &[operand, value] : {std::pair(binary.left.get(), left), std::pair(binary.right.get(), right)}) {
+        if (ownsTemporary(*operand)) {
+          emitFree(value, Type::String, operand->span);
+        }
+      }
+      return result;
     }
     case ExpressionKind::Logical:
       return emitLogical(static_cast<const LogicalExpression &>(expression));
@@ -441,8 +1161,20 @@ private:
       const auto &cast = static_cast<const CastExpression &>(expression);
       return emitConversion(emitExpression(*cast.operand), cast.operand->type, cast.type, cast.span);
     }
+    case ExpressionKind::Member: {
+      const auto &member = static_cast<const MemberExpression &>(expression);
+      llvm::Value *object = emitExpression(*member.object);
+      return emitNatural(emitElements(object, member.object->type, member.span).length, member.type);
+    }
+    case ExpressionKind::Index:
+      return emitIndex(static_cast<const IndexExpression &>(expression));
+    case ExpressionKind::Array:
+      return emitArray(static_cast<const ArrayExpression &>(expression));
+    case ExpressionKind::New:
+      return emitNew(static_cast<const NewExpression &>(expression));
+    case ExpressionKind::Template:
+      return emitJoined(expression);
     case ExpressionKind::Number:
-    case ExpressionKind::Member:
       break;
     }
     throw std::runtime_error("internal compiler error: unexpected expression");
@@ -480,7 +1212,7 @@ private:
 
   llvm::Value *emitBinary(BinaryOperator operation, Type type, llvm::Value *left, llvm::Value *right, Span span) {
     if (operation >= BinaryOperator::Equal) {
-      return emitComparison(operation, type, left, right);
+      return emitComparison(operation, type, left, right, span);
     }
     if (isInteger(type)) {
       return emitIntegerBinary(operation, type, left, right, span);
@@ -488,18 +1220,48 @@ private:
     return emitFloatBinary(operation, left, right);
   }
 
-  llvm::Value *emitComparison(BinaryOperator operation, Type type, llvm::Value *left, llvm::Value *right) {
+  llvm::Value *emitTextEqual(llvm::Value *left, llvm::Value *right) {
+    llvm::Value *length = builder.CreateExtractValue(right, 1);
+    llvm::Value *otherLength = builder.CreateExtractValue(left, 1);
+    llvm::Value *sameLength = builder.CreateICmpEQ(otherLength, length);
+    if (!llvm::isa<llvm::ConstantInt>(length)) {
+      length = otherLength;
+    }
+    llvm::BasicBlock *startBlock = builder.GetInsertBlock();
+    llvm::BasicBlock *compareBlock = createBlock("compare");
+    llvm::BasicBlock *endBlock = createBlock("endcompare");
+    builder.CreateCondBr(sameLength, compareBlock, endBlock);
+    builder.SetInsertPoint(compareBlock);
+    llvm::Value *difference =
+        callRuntime("memcmp", builder.getInt32Ty(),
+                    {builder.CreateExtractValue(left, 0), builder.CreateExtractValue(right, 0), length});
+    llvm::Value *isSame = builder.CreateICmpEQ(difference, builder.getInt32(0));
+    jumpTo(endBlock);
+    llvm::PHINode *result = builder.CreatePHI(builder.getInt1Ty(), 2);
+    result->addIncoming(builder.getFalse(), startBlock);
+    result->addIncoming(isSame, compareBlock);
+    return result;
+  }
+
+  llvm::Value *emitTextComparison(BinaryOperator operation, llvm::Value *left, llvm::Value *right, Span span) {
+    emitLiveCheck(builder.CreateExtractValue(left, 0), span);
+    emitLiveCheck(builder.CreateExtractValue(right, 0), span);
+    if (operation == BinaryOperator::Equal) {
+      return emitTextEqual(left, right);
+    }
+    if (operation == BinaryOperator::NotEqual) {
+      return builder.CreateNot(emitTextEqual(left, right));
+    }
+    llvm::Value *order = callRuntime("trust_string_compare", builder.getInt32Ty(),
+                                     {builder.CreateExtractValue(left, 0), builder.CreateExtractValue(left, 1),
+                                      builder.CreateExtractValue(right, 0), builder.CreateExtractValue(right, 1)});
+    return emitComparison(operation, Type::Number32, order, builder.getInt32(0), span);
+  }
+
+  llvm::Value *emitComparison(BinaryOperator operation, Type type, llvm::Value *left, llvm::Value *right,
+                              Span span) {
     if (type == Type::String) {
-      llvm::FunctionCallee equal = runtimeFunction(
-          "trust_string_equal", builder.getInt32Ty(),
-          {builder.getPtrTy(), builder.getInt64Ty(), builder.getPtrTy(), builder.getInt64Ty()});
-      llvm::Value *result = builder.CreateCall(
-          equal, {builder.CreateExtractValue(left, 0), builder.CreateExtractValue(left, 1),
-                  builder.CreateExtractValue(right, 0), builder.CreateExtractValue(right, 1)});
-      if (operation == BinaryOperator::Equal) {
-        return builder.CreateICmpNE(result, builder.getInt32(0));
-      }
-      return builder.CreateICmpEQ(result, builder.getInt32(0));
+      return emitTextComparison(operation, left, right, span);
     }
 
     bool isFloat = type == Type::Number || type == Type::Float32;
@@ -687,7 +1449,7 @@ private:
     llvm::Value *right = emitExpression(*logical.right);
     rightBlock = builder.GetInsertBlock();
     jumpTo(endBlock);
-    llvm::PHINode *result = builder.CreatePHI(lowerType(logical.type), 2);
+    llvm::PHINode *result = builder.CreatePHI(valueType(logical.type), 2);
     result->addIncoming(left, leftBlock);
     result->addIncoming(right, rightBlock);
     return result;
@@ -709,59 +1471,97 @@ private:
     if (conditional.type == Type::Void) {
       return nullptr;
     }
-    llvm::PHINode *result = builder.CreatePHI(lowerType(conditional.type), 2);
+    llvm::PHINode *result = builder.CreatePHI(valueType(conditional.type), 2);
     result->addIncoming(whenTrue, trueBlock);
     result->addIncoming(whenFalse, falseBlock);
     return result;
   }
 
   llvm::Value *emitAssign(const AssignExpression &assign) {
-    const Variable *variable = static_cast<const IdentifierExpression &>(*assign.target).variable;
-    llvm::Value *address = storage.at(variable);
+    Place place = emitPlace(*assign.target);
+    llvm::Value *result = nullptr;
     if (!assign.operation) {
-      llvm::Value *value = emitExpression(*assign.value);
-      builder.CreateStore(value, address);
-      return value;
+      result = emitExpression(*assign.value);
+    } else {
+      llvm::Value *current = emitLoad(emitAddress(place), place.type, tagOf(place));
+      if (place.type == Type::String) {
+        std::vector<Part> parts = {{current, Type::String, false, assign.target->span}};
+        emitLiveCheck(builder.CreateExtractValue(current, 0), assign.target->span);
+        collectParts(*assign.value, parts);
+        result = emitJoin(parts, assign.span);
+      } else {
+        llvm::Value *operand = emitExpression(*assign.value);
+        result = emitBinary(*assign.operation, place.type, current, operand, assign.span);
+      }
     }
-    llvm::Value *current = builder.CreateLoad(lowerType(variable->type), address, variable->name);
-    llvm::Value *operand = emitExpression(*assign.value);
-    llvm::Value *result = emitBinary(*assign.operation, variable->type, current, operand, assign.span);
-    builder.CreateStore(result, address);
+    emitStore(result, emitAddress(place), place.type, tagOf(place));
     return result;
   }
 
   llvm::Value *emitUpdate(const UpdateExpression &update) {
-    const Variable *variable = static_cast<const IdentifierExpression &>(*update.target).variable;
-    llvm::Value *address = storage.at(variable);
-    llvm::Value *current = builder.CreateLoad(lowerType(variable->type), address, variable->name);
-    llvm::Value *one = emitConstant(constantFromDouble(1), variable->type);
+    Place place = emitPlace(*update.target);
+    llvm::Value *address = emitAddress(place);
+    llvm::Value *current = emitLoad(address, place.type, tagOf(place));
+    llvm::Value *one = emitConstant(constantFromDouble(1), place.type);
     BinaryOperator operation = BinaryOperator::Subtract;
     if (update.isIncrement) {
       operation = BinaryOperator::Add;
     }
-    llvm::Value *result = emitBinary(operation, variable->type, current, one, update.span);
-    builder.CreateStore(result, address);
+    llvm::Value *result = emitBinary(operation, place.type, current, one, update.span);
+    emitStore(result, address, place.type, tagOf(place));
     if (update.isPrefix) {
       return result;
     }
     return current;
   }
 
-  llvm::Value *emitCall(const CallExpression &call) {
+  llvm::Value *emitFunctionCall(const CallExpression &call) {
     std::vector<llvm::Value *> arguments;
-    for (const ExpressionPointer &argument : call.arguments) {
-      arguments.push_back(emitExpression(*argument));
+    llvm::Value *result = nullptr;
+    if (call.type.kind == TypeKind::FixedArray) {
+      result = createTemporary(lowerType(call.type), "result");
+      arguments.push_back(result);
     }
+    for (const ExpressionPointer &argument : call.arguments) {
+      arguments.push_back(emitCopy(emitExpression(*argument), argument->type));
+    }
+    llvm::Value *value = builder.CreateCall(functions.at(call.function), arguments);
+    if (result != nullptr) {
+      return result;
+    }
+    return value;
+  }
+
+  llvm::Value *emitCall(const CallExpression &call) {
     if (call.callKind == CallKind::Function) {
-      return builder.CreateCall(functions.at(call.function), arguments);
+      return emitFunctionCall(call);
+    }
+    if (call.callKind == CallKind::Builtin) {
+      return emitBuiltin(call);
+    }
+    std::vector<std::vector<Part>> arguments;
+    for (const ExpressionPointer &argument : call.arguments) {
+      std::vector<Part> parts;
+      collectParts(*argument, parts);
+      arguments.push_back(std::move(parts));
     }
     for (size_t index = 0; index < arguments.size(); index++) {
       if (index > 0) {
-        builder.CreateCall(runtimeFunction("trust_print_space", builder.getVoidTy(), {}));
+        callRuntime("trust_print_space", builder.getVoidTy(), {});
       }
-      emitPrint(arguments[index], call.arguments[index]->type);
+      bool joined = isJoined(*call.arguments[index]);
+      for (const Part &part : arguments[index]) {
+        if (joined && (part.type == Type::Number || part.type == Type::Float32)) {
+          llvm::Value *address = createTemporary(partType, "part");
+          storePart(part, address);
+          callRuntime("trust_print_part", builder.getVoidTy(), {address});
+        } else {
+          emitPrint(part.value, part.type);
+        }
+      }
+      releaseTemporaries(arguments[index]);
     }
-    return builder.CreateCall(runtimeFunction("trust_print_newline", builder.getVoidTy(), {}));
+    return callRuntime("trust_print_newline", builder.getVoidTy(), {});
   }
 
   void emitPrint(llvm::Value *value, Type type) {
@@ -792,6 +1592,10 @@ private:
   llvm::Value *emitConversion(llvm::Value *value, Type source, Type target, Span span) {
     if (source == target) {
       return value;
+    }
+    if (target.kind == TypeKind::Slice) {
+      Elements elements = emitElements(value, source, span);
+      return createPair(elements.data, elements.length);
     }
     bool isSourceFloat = source == Type::Number || source == Type::Float32;
     llvm::Type *lowered = lowerType(target);

@@ -1,0 +1,6 @@
+#write test.ts {
+free();
+#}
+#check errors {
+test.ts:1:1: error: 'free' takes 1 arguments but got 0
+#}

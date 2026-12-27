@@ -1,0 +1,6 @@
+#write test.ts {
+let a = new FixedArray<number, 1000000>();
+#}
+#check errors {
+test.ts:1:13: error: a FixedArray can take up at most 1 MB, use new Array<...>(length) instead
+#}

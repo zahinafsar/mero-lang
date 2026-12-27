@@ -1,0 +1,15 @@
+#modes debug
+#write test.ts {
+const a = "a" + 1;
+free(a);
+console.log("between");
+free(a);
+#}
+#check debug panic {
+panic: double free
+  at test.ts:4:1
+  first freed at test.ts:2:1
+#}
+#check debug stdout {
+between
+#}

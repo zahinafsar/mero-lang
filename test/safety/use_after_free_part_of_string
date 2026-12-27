@@ -1,0 +1,12 @@
+#modes debug
+#write test.ts {
+const a = "abc" + 1;
+const b = a.slice(1);
+free(a);
+console.log(b === "x");
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:4:15
+  freed at test.ts:3:1
+#}

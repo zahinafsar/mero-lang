@@ -1,0 +1,7 @@
+#write test.ts {
+function f() {}
+let a = [f()];
+#}
+#check errors {
+test.ts:2:10: error: an array cannot hold 'void'
+#}

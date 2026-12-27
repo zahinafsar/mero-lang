@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+a.push("b");
+#}
+#check errors {
+test.ts:2:8: error: type 'string' cannot be used as 'number'
+#}

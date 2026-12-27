@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+a * a;
+#}
+#check errors {
+test.ts:2:3: error: this operator needs numbers, not 'number[]'
+#}

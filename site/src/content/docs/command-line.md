@@ -26,4 +26,4 @@ Programs run on macOS 13.3 or later, on any Mac with Apple silicon. With `--nati
 
 ## Exit codes
 
-`trust build` exits with 0 when it succeeds and 1 when it fails. A finished program exits with 0, and one that stops with a panic exits with 1.
+`trust build` exits with 0 when it succeeds and 1 when it fails. A finished program exits with 0, and one that stops with a panic exits with 1. A [leak report](../memory/#finding-mistakes) does not change the exit code.

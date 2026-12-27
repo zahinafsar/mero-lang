@@ -1,6 +1,0 @@
-#write test.ts {
-let a = `hello`;
-#}
-#check errors {
-test.ts:1:9: error: template strings are not supported yet
-#}

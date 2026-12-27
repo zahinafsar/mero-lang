@@ -1,0 +1,9 @@
+#modes debug
+#write test.ts {
+const a = "abc";
+free(a);
+#}
+#check debug panic {
+panic: this does not own any memory, so it cannot be freed
+  at test.ts:2:1
+#}

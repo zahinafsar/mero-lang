@@ -1,0 +1,6 @@
+#write test.ts {
+let a: number<string> = 1;
+#}
+#check errors {
+test.ts:1:8: error: 'number' does not take type arguments
+#}

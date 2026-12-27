@@ -1,0 +1,8 @@
+#write test.ts {
+function f() {
+  return [];
+}
+#}
+#check errors {
+test.ts:2:10: error: this empty array needs a type, such as number[]
+#}

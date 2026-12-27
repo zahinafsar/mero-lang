@@ -1,0 +1,7 @@
+#write test.ts {
+let a: FixedArray<number, 1> = [1];
+a === a;
+#}
+#check errors {
+test.ts:2:3: error: 'FixedArray<number, 1>' values cannot be compared yet
+#}

@@ -1,6 +1,6 @@
 #write test.ts {
-let a = number32("5");
+number32("1");
 #}
 #check errors {
-test.ts:1:18: error: converting 'string' to a number is not supported yet
+test.ts:1:1: error: convert the string with Number(...) first, then use number32(...)
 #}

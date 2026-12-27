@@ -1,11 +1,12 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
 namespace trust {
 
-enum class Type {
+enum class TypeKind {
   Void,
   Boolean,
   String,
@@ -19,7 +20,51 @@ enum class Type {
   Unumber16,
   Unumber32,
   Unumber64,
+  Array,
+  Slice,
+  FixedArray,
+  Allocator,
 };
+
+struct Type {
+  TypeKind kind = TypeKind::Void;
+  const Type *element = nullptr;
+  uint64_t length = 0;
+
+  bool operator==(const Type &) const = default;
+
+  static const Type Void;
+  static const Type Boolean;
+  static const Type String;
+  static const Type Number;
+  static const Type Float32;
+  static const Type Number8;
+  static const Type Number16;
+  static const Type Number32;
+  static const Type Number64;
+  static const Type Unumber8;
+  static const Type Unumber16;
+  static const Type Unumber32;
+  static const Type Unumber64;
+  static const Type Allocator;
+};
+
+inline constexpr Type Type::Void{TypeKind::Void};
+inline constexpr Type Type::Boolean{TypeKind::Boolean};
+inline constexpr Type Type::String{TypeKind::String};
+inline constexpr Type Type::Number{TypeKind::Number};
+inline constexpr Type Type::Float32{TypeKind::Float32};
+inline constexpr Type Type::Number8{TypeKind::Number8};
+inline constexpr Type Type::Number16{TypeKind::Number16};
+inline constexpr Type Type::Number32{TypeKind::Number32};
+inline constexpr Type Type::Number64{TypeKind::Number64};
+inline constexpr Type Type::Unumber8{TypeKind::Unumber8};
+inline constexpr Type Type::Unumber16{TypeKind::Unumber16};
+inline constexpr Type Type::Unumber32{TypeKind::Unumber32};
+inline constexpr Type Type::Unumber64{TypeKind::Unumber64};
+inline constexpr Type Type::Allocator{TypeKind::Allocator};
+
+inline constexpr int64_t maximumLength = (int64_t(1) << 30) - 1;
 
 struct NumericConstant {
   double value = 0;
@@ -27,11 +72,14 @@ struct NumericConstant {
   __int128 integer = 0;
 };
 
+Type sequenceOf(TypeKind kind, Type element, uint64_t length = 0);
 std::string typeName(Type type);
 std::optional<Type> typeFromName(const std::string &name);
 bool isInteger(Type type);
 bool isSigned(Type type);
 bool isNumeric(Type type);
+bool isSequence(Type type);
+uint64_t storageSize(Type type);
 int bitWidth(Type type);
 bool widensTo(Type from, Type to);
 bool constantFits(const NumericConstant &constant, Type type);

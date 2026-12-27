@@ -1,0 +1,9 @@
+#write test.ts {
+function f(): FixedArray<number, 1> {
+  return [1];
+}
+f().view();
+#}
+#check errors {
+test.ts:4:5: error: store this FixedArray in a variable before taking a view of it
+#}

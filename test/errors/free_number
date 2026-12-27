@@ -1,0 +1,6 @@
+#write test.ts {
+free(1);
+#}
+#check errors {
+test.ts:1:6: error: only strings, arrays and arenas can be freed, not 'number'
+#}

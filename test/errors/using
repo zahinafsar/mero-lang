@@ -2,5 +2,5 @@
 using a = 1;
 #}
 #check errors {
-test.ts:1:1: error: 'using' is not supported yet
+test.ts:1:11: error: only strings, arrays and arenas can be freed, not 'number'
 #}

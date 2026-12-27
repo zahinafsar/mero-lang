@@ -147,21 +147,25 @@ def run_errors(path, directory):
 
 def run_safety(path, directory):
     expected = {}
+    modes = set(MODES)
     for directive in parse_case(path):
         if directive.name == "write":
             write_file(directive, directory)
             continue
+        if directive.name == "modes" and directive.words and set(directive.words) <= set(MODES):
+            modes = set(directive.words)
+            continue
         is_check = directive.name == "check" and len(directive.words) == 2 and directive.content is not None
-        if not is_check or directive.words[0] not in MODES or directive.words[1] not in ("stdout", "panic"):
+        if not is_check or directive.words[0] not in MODES or directive.words[1] not in ("stdout", "panic", "leak"):
             raise Failure(f"line {directive.line}: unknown directive")
         mode, stream = directive.words
-        expected.setdefault(mode, {"stdout": "", "panic": ""})[stream] = directive.content
-    if set(expected) != set(MODES):
-        raise Failure("a safety case must check every build mode")
+        expected.setdefault(mode, {"stdout": "", "panic": "", "leak": ""})[stream] = directive.content
+    if set(expected) != modes:
+        raise Failure("a safety case must check every build mode it lists")
     for mode, streams in expected.items():
         build("test.ts", mode, directory)
         code, stdout, stderr = execute([directory / "program"], directory)
-        expect_text(f"{mode} stderr", streams["panic"], stderr)
+        expect_text(f"{mode} stderr", streams["panic"] + streams["leak"], stderr)
         expect_text(f"{mode} stdout", streams["stdout"], stdout)
         expected_code = 0
         if streams["panic"]:

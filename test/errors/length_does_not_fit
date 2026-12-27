@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+const b: number8 = a.length;
+#}
+#check errors {
+test.ts:2:22: error: type 'number' cannot be used as 'number8' without a conversion, write number8(...)
+#}

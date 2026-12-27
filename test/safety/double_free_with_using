@@ -1,0 +1,12 @@
+#modes debug
+#write test.ts {
+{
+  using a = [1];
+  free(a);
+}
+#}
+#check debug panic {
+panic: double free
+  at test.ts:2:9
+  first freed at test.ts:3:3
+#}

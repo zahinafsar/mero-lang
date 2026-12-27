@@ -1,0 +1,21 @@
+#write test.ts {
+const a = [1];
+a.push(2, 3, 4, 5, 6);
+const b = a.join();
+console.log(b);
+#}
+#check debug leak {
+leak: 1 allocation was never freed
+  at test.ts:1:11
+leak: 1 allocation was never freed
+  at test.ts:3:13
+#}
+#check debug stdout {
+1,2,3,4,5,6
+#}
+#check release stdout {
+1,2,3,4,5,6
+#}
+#check release-fast stdout {
+1,2,3,4,5,6
+#}

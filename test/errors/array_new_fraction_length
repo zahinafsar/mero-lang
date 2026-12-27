@@ -1,0 +1,6 @@
+#write test.ts {
+let a = new Array<number>(1.5);
+#}
+#check errors {
+test.ts:1:27: error: a length must be a whole number
+#}

@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+const b: number32[] = a;
+#}
+#check errors {
+test.ts:2:23: error: type 'number[]' cannot be used as 'number32[]'
+#}

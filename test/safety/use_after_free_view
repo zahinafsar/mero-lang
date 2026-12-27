@@ -1,0 +1,12 @@
+#modes debug
+#write test.ts {
+const a = [1, 2, 3];
+const b = a.view(1);
+free(a);
+console.log(b[0]);
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:4:14
+  freed at test.ts:3:1
+#}

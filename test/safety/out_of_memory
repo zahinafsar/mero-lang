@@ -1,0 +1,16 @@
+#write test.ts {
+const a = new Array<FixedArray<number, 131072>>(1073741823);
+console.log(a.length);
+#}
+#check debug panic {
+panic: out of memory
+  at test.ts:1:11
+#}
+#check release panic {
+panic: out of memory
+  at test.ts:1:11
+#}
+#check release-fast panic {
+panic: out of memory
+  at test.ts:1:11
+#}

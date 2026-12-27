@@ -1,0 +1,8 @@
+#write test.ts {
+const a = [1];
+let x = 0;
+for (x of a) {}
+#}
+#check errors {
+test.ts:3:8: error: 'for...of' needs 'let' or 'const' before the variable name
+#}

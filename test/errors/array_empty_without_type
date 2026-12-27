@@ -1,0 +1,6 @@
+#write test.ts {
+const a = [];
+#}
+#check errors {
+test.ts:1:11: error: this empty array needs a type, such as number[]
+#}

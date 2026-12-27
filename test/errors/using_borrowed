@@ -1,0 +1,6 @@
+#write test.ts {
+using a = "abc".slice(1);
+#}
+#check errors {
+test.ts:1:17: error: this does not own any memory, so it cannot be freed
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let a = `${1}abc;
+#}
+#check errors {
+test.ts:1:13: error: this template string is never closed
+#}

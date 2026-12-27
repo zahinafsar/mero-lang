@@ -1,0 +1,14 @@
+#modes debug
+#write test.ts {
+const arena = createArena();
+const before = setAllocator(arena);
+const a = "a" + 1;
+setAllocator(before);
+free(arena);
+console.log(a);
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:6:13
+  freed at test.ts:5:1
+#}

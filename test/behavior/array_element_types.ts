@@ -1,0 +1,18 @@
+using a: number8[] = [-128, 127];
+using b: unumber8[] = [0, 255];
+using c: number16[] = [-32768, 32767];
+using d: unumber16[] = [65535];
+using e: unumber32[] = [4294967295];
+using f: number64[] = [-9223372036854775808, 9223372036854775807];
+using g: unumber64[] = [18446744073709551615];
+using h: float32[] = [0.1, 2.5];
+using k: Array<string> = ["x", "", "yz"];
+console.log(a.join(), b.join(), c.join(), d.join(), e.join());
+console.log(f.join(), g.join(), h.join(), k.join("|"));
+const small: number16 = 5;
+using mixed = [1, small, 3];
+using wide: number64[] = [small, 1];
+using decimals = [1, 2.5];
+console.log(mixed.join(), wide.join(), decimals.join());
+using infinite = [NaN, Infinity, -0];
+console.log(infinite.join());

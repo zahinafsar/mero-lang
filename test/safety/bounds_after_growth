@@ -1,0 +1,21 @@
+#modes debug release
+#write test.ts {
+const a = [1];
+for (let i = 0; i <= a.length; i++) {
+  console.log(a[i]);
+}
+#}
+#check debug stdout {
+1
+#}
+#check debug panic {
+panic: index 1 is out of bounds for length 1
+  at test.ts:3:16
+#}
+#check release stdout {
+1
+#}
+#check release panic {
+panic: index 1 is out of bounds for length 1
+  at test.ts:3:16
+#}

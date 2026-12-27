@@ -1,0 +1,6 @@
+#write test.ts {
+let a: FixedArray<number, 3> = [1, 2];
+#}
+#check errors {
+test.ts:1:32: error: 'FixedArray<number, 3>' needs exactly 3 values but got 2
+#}

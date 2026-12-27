@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+const b: number[] = a.view();
+#}
+#check errors {
+test.ts:2:23: error: type 'Slice<number>' cannot be used as 'number[]'
+#}

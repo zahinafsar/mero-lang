@@ -1,0 +1,9 @@
+#write test.ts {
+function f(): Slice<number> {
+  const a: FixedArray<number, 1> = [1];
+  return a.view();
+}
+#}
+#check errors {
+test.ts:3:12: error: 'a' does not exist after this function returns
+#}

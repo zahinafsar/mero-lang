@@ -1,0 +1,14 @@
+using a = String(1.5);
+using b = String(true);
+using c = String("copy");
+using d = (255).toString();
+using e = false.toString();
+console.log(a, b, c, d, e, a.length);
+console.log(Number("42"), Number(" -1.5e3 "), Number(""), Number("  "), Number("abc"), Number("12px"));
+console.log(Number("0x1F"), Number("0b101"), Number("0o17"), Number("0x"), Number("-0x1"), Number("0b2"));
+console.log(Number("Infinity"), Number("-Infinity"), Number("infinity"), Number("."), Number("5."), Number(".5"));
+console.log(Number("1e"), Number("+7"), Number("--7"), Number("1 2"), Number("1e1000"), Number("-0"));
+console.log(Number("9007199254740993"), Number("0.1") + Number("0.2"), Number("0x20000000000001"));
+console.log(Number("0x1000000000000000000000000000000000000001"));
+const whole: number32 = number32(Number("12"));
+console.log(whole + 1);

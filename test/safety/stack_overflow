@@ -1,0 +1,25 @@
+#write test.ts {
+function f(n: number): number {
+  return f(n + 1) * 0.5 + f(n + 2);
+}
+console.log("start");
+console.log(f(1));
+#}
+#check debug panic {
+panic: stack overflow
+#}
+#check debug stdout {
+start
+#}
+#check release panic {
+panic: stack overflow
+#}
+#check release stdout {
+start
+#}
+#check release-fast panic {
+panic: stack overflow
+#}
+#check release-fast stdout {
+start
+#}

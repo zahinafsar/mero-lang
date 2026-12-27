@@ -1,0 +1,9 @@
+#write test.ts {
+function f() {
+  using a = "a" + 1;
+  return a;
+}
+#}
+#check errors {
+test.ts:3:10: error: 'a' is freed when this block ends, so it cannot be returned
+#}

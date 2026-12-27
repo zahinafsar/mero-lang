@@ -1,0 +1,16 @@
+#write test.ts {
+const a = [1, 2, 3];
+a.pop();
+console.log(a[2]);
+#}
+#check debug panic {
+panic: index 2 is out of bounds for length 2
+  at test.ts:3:14
+#}
+#check release panic {
+panic: index 2 is out of bounds for length 2
+  at test.ts:3:14
+#}
+#check release-fast stdout {
+3
+#}

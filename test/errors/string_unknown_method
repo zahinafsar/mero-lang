@@ -1,0 +1,6 @@
+#write test.ts {
+"a".padStart(3);
+#}
+#check errors {
+test.ts:1:5: error: 'padStart' on 'string' is not supported yet
+#}

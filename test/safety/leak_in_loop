@@ -1,0 +1,21 @@
+#write test.ts {
+let text = "";
+for (let i = 0; i < 3; i++) {
+  text += i;
+}
+console.log(text);
+free(text);
+#}
+#check debug leak {
+leak: 2 allocations were never freed
+  at test.ts:3:8
+#}
+#check debug stdout {
+012
+#}
+#check release stdout {
+012
+#}
+#check release-fast stdout {
+012
+#}

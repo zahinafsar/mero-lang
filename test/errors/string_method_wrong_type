@@ -1,0 +1,6 @@
+#write test.ts {
+"a".includes(1);
+#}
+#check errors {
+test.ts:1:14: error: type 'number' cannot be used as 'string'
+#}

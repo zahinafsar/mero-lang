@@ -1,0 +1,7 @@
+#write test.ts {
+const a = [1];
+a.pop(1);
+#}
+#check errors {
+test.ts:2:3: error: 'pop' takes 0 arguments but got 1
+#}

@@ -1,0 +1,10 @@
+#modes debug
+#write test.ts {
+const a = "abc" + 1;
+const b = a.slice(0, 2);
+free(b);
+#}
+#check debug panic {
+panic: this does not own any memory, so it cannot be freed
+  at test.ts:3:1
+#}

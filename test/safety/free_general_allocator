@@ -1,0 +1,15 @@
+#write test.ts {
+free(getAllocator());
+#}
+#check debug panic {
+panic: only an arena can be freed or reset
+  at test.ts:1:1
+#}
+#check release panic {
+panic: only an arena can be freed or reset
+  at test.ts:1:1
+#}
+#check release-fast panic {
+panic: only an arena can be freed or reset
+  at test.ts:1:1
+#}

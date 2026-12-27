@@ -1,0 +1,13 @@
+const text = "one two one";
+console.log(text.indexOf("one"), text.indexOf("one", 1), text.indexOf("x"), text.indexOf(""), text.indexOf("", 50), text.indexOf("one", -5));
+console.log(text.includes("two"), text.includes("three"), text.includes(""));
+console.log(text.startsWith("one"), text.startsWith("two"), text.endsWith("one"), text.endsWith("two"), "a".endsWith("aa"));
+console.log("[" + "  \t\n padded \r\n".trim() + "]", "[" + "   ".trim() + "]", "[" + "none".trim() + "]", "[" + "\u00A0\uFEFFx\u2003\u3000".trim() + "]");
+using replaced = text.replace("one", "1");
+using missing = text.replace("zzz", "1");
+using start = text.replace("", "_");
+using removed = "a".replace("a", "");
+console.log(replaced, missing, start, removed.length);
+using special = "abc".replace("b", "[$&$$$`$'$x$]");
+using trailing = "abc".replace("b", "$");
+console.log(special, trailing);

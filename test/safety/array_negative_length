@@ -1,0 +1,16 @@
+#write test.ts {
+let n = -1;
+const a = new Array<number>(n);
+#}
+#check debug panic {
+panic: an array length must be between 0 and 1073741823
+  at test.ts:2:11
+#}
+#check release panic {
+panic: an array length must be between 0 and 1073741823
+  at test.ts:2:11
+#}
+#check release-fast panic {
+panic: an array length must be between 0 and 1073741823
+  at test.ts:2:11
+#}

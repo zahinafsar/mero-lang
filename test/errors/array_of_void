@@ -1,0 +1,6 @@
+#write test.ts {
+let a: void[] = [];
+#}
+#check errors {
+test.ts:1:8: error: an array cannot hold 'void'
+#}

@@ -1,0 +1,94 @@
+---
+title: Arrays
+description: Growable arrays, fixed-size arrays and views.
+---
+
+An array holds values of one type and grows as needed:
+
+```ts
+using scores: number32[] = [90, 72];
+scores.push(85);
+scores[1] += 5;
+console.log(scores.length, scores.join());
+```
+
+```text
+3 90,77,85
+```
+
+Two variables can share one array. A change through one is visible through the other.
+
+| Operation | What it does |
+|---|---|
+| `list[index]` | Reads or changes one value |
+| `list.length` | The number of values |
+| `list.push(value)` | Adds to the end and gives the new length |
+| `list.pop()` | Removes the last value and gives it back |
+| `list.join(separator)` | Joins the values into a string |
+| `list.view(start, end)` | Looks at part of the array without copying |
+| `new Array<number>(100)` | An array of 100 zeros |
+
+An empty array needs a type: `const names: string[] = [];`.
+
+## Bounds
+
+Reading or changing a position outside the array stops the program:
+
+```text
+panic: index 3 is out of bounds for length 3
+  at main.ts:2:19
+```
+
+Only `--release-fast` skips this check.
+
+## Loops
+
+```ts
+using list = [1, 2, 3];
+let total = 0;
+for (const value of list) {
+  total += value;
+}
+```
+
+If you need the position, use a `number32` counter. `.length` adapts to it, so no conversion is needed:
+
+```ts
+for (let i: number32 = 0; i < list.length; i++) {
+  console.log(i, list[i]);
+}
+```
+
+## Fixed-size arrays
+
+A `FixedArray` has its length in its type and needs no allocation. Nothing has to be freed:
+
+```ts
+const corner: FixedArray<number, 3> = [1, 2, 3];
+const buffer = new FixedArray<number32, 256>();
+```
+
+Assigning one, or passing it to a function, copies it. It can take up at most 1 MB.
+
+## Views
+
+A `Slice` is a view of an array that belongs to someone else. Use it for functions that only look at values:
+
+```ts
+function sum(values: Slice<number>): number {
+  let total = 0;
+  for (const value of values) {
+    total += value;
+  }
+  return total;
+}
+
+using list = [1, 2, 3, 4];
+console.log(sum(list), sum(list.view(1, 3)));
+```
+
+```text
+10 5
+```
+
+A view stops being valid when its array grows or is freed. Debug builds panic if you use it after that.

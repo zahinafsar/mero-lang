@@ -19,7 +19,7 @@ std::string formatError(const SourceFile &source, const CompileError &error) {
   for (size_t index = start; index < offset; index++) {
     if (source.text[index] == '\t') {
       marker += '\t';
-    } else {
+    } else if ((static_cast<unsigned char>(source.text[index]) & 0xC0) != 0x80) {
       marker += ' ';
     }
   }

@@ -21,7 +21,7 @@ make test FILTER=errors/const
 |---|---|
 | `test/behavior` | Programs with expected output, in every build mode |
 | `test/errors` | The position and message of each compile error |
-| `test/safety` | Panics in debug, and what release does instead |
+| `test/safety` | Panics, leak reports, and what each build mode does |
 | `test/cli` | Options, output files and exit codes |
 
 GitHub runs the suite for every pull request and every push to `main`.

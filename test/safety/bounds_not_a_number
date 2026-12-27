@@ -1,0 +1,14 @@
+#modes debug release
+#write test.ts {
+const a = [1];
+let i = NaN;
+console.log(a[i]);
+#}
+#check debug panic {
+panic: an index must be a whole number
+  at test.ts:3:15
+#}
+#check release panic {
+panic: an index must be a whole number
+  at test.ts:3:15
+#}

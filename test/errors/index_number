@@ -1,0 +1,7 @@
+#write test.ts {
+let a = 5;
+a[0];
+#}
+#check errors {
+test.ts:2:2: error: 'number' cannot be indexed
+#}

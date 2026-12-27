@@ -1,0 +1,6 @@
+#write test.ts {
+"a".slice(1, 2, 3);
+#}
+#check errors {
+test.ts:1:5: error: 'slice' takes 0 to 2 arguments but got 3
+#}
