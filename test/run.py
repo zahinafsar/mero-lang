@@ -244,9 +244,11 @@ def run_case(case):
 
 
 def main():
+    global COMPILER
     parser = argparse.ArgumentParser(description="Run the trust test suite.")
     parser.add_argument("filters", nargs="*", help="run only the cases whose name contains one of these")
     parser.add_argument("--list", action="store_true", help="print the case names without running them")
+    parser.add_argument("--compiler", type=pathlib.Path, help="test this compiler instead of build/trust")
     arguments = parser.parse_args()
 
     cases = find_cases(arguments.filters)
@@ -257,7 +259,11 @@ def main():
         for name, _, _ in cases:
             print(name)
         return 0
-    for required in (COMPILER, RUNTIME):
+    required_files = [COMPILER, RUNTIME]
+    if arguments.compiler is not None:
+        COMPILER = arguments.compiler.resolve()
+        required_files = [COMPILER]
+    for required in required_files:
         if not required.exists():
             print(f"{required} is missing, run make first", file=sys.stderr)
             return 1

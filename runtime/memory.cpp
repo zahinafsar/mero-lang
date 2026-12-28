@@ -5,11 +5,14 @@
 #include <cstring>
 #include <deque>
 #include <map>
+#include <utility>
+#include <vector>
+
+#ifndef __wasm__
 #include <pthread.h>
 #include <signal.h>
 #include <unistd.h>
-#include <utility>
-#include <vector>
+#endif
 
 namespace trust {
 
@@ -95,8 +98,14 @@ void printSite(const char *detail, Site site) {
 Tracker *tracker = nullptr;
 Allocator general;
 Allocator *current = &general;
-uintptr_t stackLow = 0;
-uintptr_t stackHigh = 0;
+
+size_t bytesFor(int64_t count, int64_t elementSize, Site site) {
+  size_t size = 0;
+  if (__builtin_mul_overflow(count, elementSize, &size)) {
+    fail("out of memory", site);
+  }
+  return size;
+}
 
 void *requireMemory(void *memory, Site site) {
   if (memory == nullptr) {
@@ -302,6 +311,15 @@ void emptyArena(Allocator &arena, bool keepsChunk, Site site) {
   }
 }
 
+#ifdef __wasm__
+
+void watchFaults() {}
+
+#else
+
+uintptr_t stackLow = 0;
+uintptr_t stackHigh = 0;
+
 void onFault(int, siginfo_t *information, void *) {
   uintptr_t address = reinterpret_cast<uintptr_t>(information->si_addr);
   std::fflush(stdout);
@@ -334,6 +352,8 @@ void watchFaults() {
   sigaction(SIGBUS, &action, nullptr);
 }
 
+#endif
+
 }
 
 void fail(const char *message, Site site) {
@@ -359,7 +379,7 @@ char *allocateText(int64_t length, Site site) {
 Array *createArray(int64_t length, int64_t elementSize, bool isZeroed, Site site) {
   requireLiveAllocator(current, site);
   auto *array = static_cast<Array *>(allocate(*current, sizeof(Array), false, site));
-  size_t size = static_cast<size_t>(length) * static_cast<size_t>(elementSize);
+  size_t size = bytesFor(length, elementSize, site);
   *array = {nullptr, length, length, current};
   if (size == 0) {
     return array;
@@ -524,8 +544,8 @@ void trust_grow_array(Array *array, int64_t elementSize, int32_t line, int32_t c
     capacity = maximumLength;
   }
   array->data = static_cast<char *>(grow(*array->allocator, array->data,
-                                         static_cast<size_t>(array->length * elementSize),
-                                         static_cast<size_t>(capacity * elementSize), site));
+                                         bytesFor(array->length, elementSize, site),
+                                         bytesFor(capacity, elementSize, site), site));
   array->capacity = capacity;
 }
 

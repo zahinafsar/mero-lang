@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - site/**
+      - src/**
+      - runtime/**
+      - wasm/**
       - .github/workflows/site.yml
   workflow_dispatch:
 
@@ -18,12 +21,21 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: site
+    timeout-minutes: 30
+    env:
+      EMSDK_VERSION: "7.0.5"
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+          echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+
+      - name: Build the playground compiler
+        run: ./wasm/build.sh
 
       - uses: actions/configure-pages@v6
 
@@ -34,8 +46,10 @@ jobs:
           cache-dependency-path: site/package-lock.json
 
       - run: npm ci
+        working-directory: site
 
       - run: npm run build
+        working-directory: site
 
       - uses: actions/upload-pages-artifact@v5
         with:

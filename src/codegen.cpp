@@ -8,6 +8,12 @@
 #include <stdexcept>
 #include <unordered_map>
 
+#ifdef __EMSCRIPTEN__
+#include "../wasm/backend.hpp"
+
+#include <fstream>
+#include <iterator>
+#else
 #include <llvm/Analysis/CGSCCPassManager.h>
 #include <llvm/Analysis/LoopAnalysisManager.h>
 #include <llvm/IR/IRBuilder.h>
@@ -27,13 +33,20 @@
 #include <llvm/Target/TargetOptions.h>
 #include <llvm/TargetParser/Host.h>
 #include <llvm/TargetParser/Triple.h>
+#endif
 
 namespace trust {
 
 namespace {
 
+#ifdef __EMSCRIPTEN__
+const char *entryName = "trust_main";
+#else
 const char *targetTriple = "arm64-apple-macosx13.3.0";
 const char *baselineCpu = "apple-m1";
+const char *entryName = "main";
+#endif
+
 const uint64_t arrayHeaderSize = 32;
 const unsigned closureHeaderFields = 4;
 
@@ -150,9 +163,11 @@ public:
   }
 
   void run() {
+#ifndef __EMSCRIPTEN__
     std::unique_ptr<llvm::TargetMachine> machine = createMachine();
     module.setTargetTriple(llvm::Triple(targetTriple));
     module.setDataLayout(machine->createDataLayout());
+#endif
     int32_t line = 1;
     for (const SourceFile &source : options.sources) {
       firstLines.push_back(line);
@@ -177,6 +192,13 @@ public:
     }
     emitMain();
 
+#ifdef __EMSCRIPTEN__
+    std::ifstream input("/lib/trust/runtime.wasm", std::ios::binary);
+    std::vector<uint8_t> runtime((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    std::vector<uint8_t> bytes = llvm::writeProgram(module, runtime);
+    std::ofstream output(options.objectPath, std::ios::binary);
+    output.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+#else
     std::string message;
     llvm::raw_string_ostream stream(message);
     if (llvm::verifyModule(module, &stream)) {
@@ -184,6 +206,7 @@ public:
     }
     optimize(*machine);
     writeObject(*machine);
+#endif
   }
 
 private:
@@ -227,6 +250,7 @@ private:
     return options.mode == BuildMode::Debug;
   }
 
+#ifndef __EMSCRIPTEN__
   std::unique_ptr<llvm::TargetMachine> createMachine() const {
     llvm::InitializeNativeTarget();
     llvm::InitializeNativeTargetAsmPrinter();
@@ -284,6 +308,7 @@ private:
     passes.run(module);
     output.flush();
   }
+#endif
 
   llvm::Type *lowerType(Type type) {
     switch (type.kind) {
@@ -1467,7 +1492,7 @@ private:
 
   void emitMain() {
     auto *type = llvm::FunctionType::get(builder.getInt32Ty(), false);
-    auto *main = llvm::Function::Create(type, llvm::GlobalValue::ExternalLinkage, "main", module);
+    auto *main = llvm::Function::Create(type, llvm::GlobalValue::ExternalLinkage, entryName, module);
     main->addFnAttr(llvm::Attribute::NoUnwind);
     main->addFnAttr("probe-stack", "inline-asm");
     startFunction(main);
@@ -2827,7 +2852,27 @@ private:
   }
 
   llvm::Value *emitToInt32(llvm::Value *value) {
+#ifndef __EMSCRIPTEN__
     return builder.CreateIntrinsic(llvm::Intrinsic::aarch64_fjcvtzs, {value});
+#else
+    llvm::Value *size = builder.CreateUnaryIntrinsic(llvm::Intrinsic::fabs, value);
+    llvm::Value *isSmall = builder.CreateFCmpOLT(size, llvm::ConstantFP::get(builder.getDoubleTy(), 0x1p63));
+    llvm::BasicBlock *smallBlock = createBlock("small");
+    llvm::BasicBlock *largeBlock = createBlock("large");
+    llvm::BasicBlock *doneBlock = createBlock("converted");
+    builder.CreateCondBr(isSmall, smallBlock, largeBlock, llvm::MDBuilder(context).createLikelyBranchWeights());
+    builder.SetInsertPoint(smallBlock);
+    llvm::Value *small = builder.CreateTrunc(builder.CreateFPToSI(value, builder.getInt64Ty()), builder.getInt32Ty());
+    builder.CreateBr(doneBlock);
+    builder.SetInsertPoint(largeBlock);
+    llvm::Value *large = callRuntime("trust_to_int32", builder.getInt32Ty(), {value});
+    builder.CreateBr(doneBlock);
+    builder.SetInsertPoint(doneBlock);
+    llvm::PHINode *result = builder.CreatePHI(builder.getInt32Ty(), 2);
+    result->addIncoming(small, smallBlock);
+    result->addIncoming(large, largeBlock);
+    return result;
+#endif
   }
 
   llvm::Value *emitBinary(BinaryOperator operation, Type type, llvm::Value *left, llvm::Value *right, Span span) {
@@ -2852,9 +2897,10 @@ private:
     llvm::BasicBlock *endBlock = createBlock("endcompare");
     builder.CreateCondBr(sameLength, compareBlock, endBlock);
     builder.SetInsertPoint(compareBlock);
+    llvm::Value *size = builder.CreateIntCast(length, builder.getIntPtrTy(module.getDataLayout()), false);
     llvm::Value *difference =
         callRuntime("memcmp", builder.getInt32Ty(),
-                    {builder.CreateExtractValue(left, 0), builder.CreateExtractValue(right, 0), length});
+                    {builder.CreateExtractValue(left, 0), builder.CreateExtractValue(right, 0), size});
     llvm::Value *isSame = builder.CreateICmpEQ(difference, builder.getInt32(0));
     jumpTo(endBlock);
     llvm::PHINode *result = builder.CreatePHI(builder.getInt1Ty(), 2);
@@ -3334,8 +3380,38 @@ private:
     return load;
   }
 
+  bool hasNarrowPointers() const {
+    return module.getDataLayout().getPointerSize() < 8;
+  }
+
+  llvm::StructType *tableType(const std::vector<llvm::Type *> &slots) {
+    std::vector<llvm::Type *> fields;
+    for (llvm::Type *slot : slots) {
+      fields.push_back(slot);
+      if (slot->isPointerTy() && hasNarrowPointers()) {
+        fields.push_back(builder.getInt32Ty());
+      }
+    }
+    return llvm::StructType::get(context, fields);
+  }
+
+  std::vector<llvm::Constant *> padSlots(const std::vector<llvm::Constant *> &slots) {
+    std::vector<llvm::Constant *> fields;
+    for (llvm::Constant *slot : slots) {
+      fields.push_back(slot);
+      if (slot->getType()->isPointerTy() && hasNarrowPointers()) {
+        fields.push_back(builder.getInt32(0));
+      }
+    }
+    return fields;
+  }
+
   llvm::GlobalVariable *createTable(const std::vector<llvm::Constant *> &slots, const std::string &name) {
-    llvm::Constant *value = llvm::ConstantStruct::getAnon(context, slots);
+    std::vector<llvm::Type *> types;
+    for (llvm::Constant *slot : slots) {
+      types.push_back(slot->getType());
+    }
+    llvm::Constant *value = llvm::ConstantStruct::get(tableType(types), padSlots(slots));
     auto *table = new llvm::GlobalVariable(module, value->getType(), true, llvm::GlobalValue::InternalLinkage, value,
                                            name);
     table->setAlignment(llvm::Align(8));
@@ -3483,7 +3559,7 @@ private:
       }
     }
     types.insert(types.end(), target->upcasts.size(), builder.getPtrTy());
-    llvm::StructType *type = llvm::StructType::get(context, types);
+    llvm::StructType *type = tableType(types);
     auto *table = new llvm::GlobalVariable(module, type, true, llvm::GlobalValue::InternalLinkage, nullptr,
                                            "trust.interface");
     table->setAlignment(llvm::Align(8));
@@ -3509,7 +3585,7 @@ private:
     for (const Shape *upcast : target->upcasts) {
       slots.push_back(interfaceTable(upcast, source));
     }
-    table->setInitializer(llvm::ConstantStruct::get(type, slots));
+    table->setInitializer(llvm::ConstantStruct::get(type, padSlots(slots)));
     return table;
   }
 

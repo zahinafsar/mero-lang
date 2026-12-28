@@ -34,6 +34,24 @@ Change the number in the `VERSION` file and push it to `main`. GitHub builds the
 
 Before 1.0, raise the last number for fixes (`0.1.1`) and the middle one for new features or breaking changes (`0.2.0`). A version with a suffix, such as `0.2.0-beta.1`, is published as a prerelease. The install script skips prereleases unless you name one.
 
+## Build the playground
+
+The [playground](../../playground/) runs the compiler in the browser. `wasm/build.sh` builds it and only needs [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 7:
+
+```sh
+./wasm/build.sh
+```
+
+LLVM is too large to download with a web page, so this version does not contain it. `src/codegen.cpp` is the same, but it is compiled against `wasm/backend.hpp`, which offers the part of the LLVM interface that trust uses and writes WebAssembly directly. If you use a new LLVM function in `src/codegen.cpp`, add it there too. All checks work in the playground, but programs are not optimized, so measure speed with the normal compiler.
+
+The same tests run against this version of the compiler:
+
+```sh
+python3 test/run.py --compiler wasm/trust.mjs behavior errors safety
+```
+
+The website works without it, except for the playground.
+
 ## Work on this website
 
 The site is in the `site` folder and needs Node 24:

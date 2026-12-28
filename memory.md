@@ -95,6 +95,8 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `lib/trust.d.ts`, `tsconfig.json` | Editor support for the new number types |
 | `test/` | Test cases and `run.py`, the runner behind `make test` |
 | `.github/workflows/` | `ci.yml` tests, `release.yml` publishes when `VERSION` on `main` has no tag yet, `site.yml` deploys the website |
+| `wasm/` | The playground compiler: `build.sh`, its entry point, the backend that replaces LLVM, the extra runtime parts for wasm, and Node wrappers used by the tests |
+| `site/src/playground/` | The playground page: editor, workers and example programs |
 | `site/` | Marketing page, docs and `install.sh`. Astro, hosted on GitHub Pages |
 | `book/` | A simple book about the design and implementation, as of milestone 3 |
 | `examples/`, `benchmarks/` | Sample programs, and matching trust and Rust benchmarks |
@@ -114,6 +116,21 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - Classes, interfaces, types, enums and generic functions exist only at the top level.
 - Recursive functions need a return type. Other return types can be inferred.
 - A top-level call that could use a global before it is declared is a compile error.
+
+## Playground
+
+- `site/playground` runs the real compiler in the browser, about 430 KB compressed. The user wants it to load fast, support every feature, and stay under 1 MB (2026-12-28). The first version contained LLVM and wasm-ld and was 7.5 MB.
+- There is no LLVM in it. `src/codegen.cpp` is compiled against `wasm/backend.hpp`, a small stand-in for the LLVM classes it uses. `wasm/builder.cpp` creates the instructions and `wasm/backend.cpp` writes wasm. A new LLVM call in `src/codegen.cpp` must be added there.
+- The backend rebuilds structured control flow from the dominator tree and uses a dispatch loop when a loop has two entries, which happens in generators. A generator becomes a function that creates a frame and a body function that switches on a saved state.
+- It has no optimizer. Release programs ran at 0.4 to 3.1 times the time of the LLVM version on 2026-12-28, mostly 1 to 2.
+- `__EMSCRIPTEN__` selects the wasm code in `src/codegen.cpp`. The CLI has no wasm option.
+- Pointers are 4 bytes on wasm. Method and interface tables pad every slot to 8 bytes (`tableType`, `padSlots`), because `loadTableSlot` steps by 8.
+- The page is laid out like VS Code (user, 2026-12-28): file tree, editor tabs, terminal. The terminal accepts `trust run`, `ls`, `cat` and `clear`.
+- `wasm/build.sh` links the runtime once into `runtime.wasm`, embedded in the compiler. The backend appends the program's types, functions, table entries and data to it, so no linker is needed. Program data sits at the runtime's `__heap_base`, and `trust_run` reserves it with `sbrk`. Programs import only WASI calls, implemented in `site/src/playground/program.ts`.
+- The compiler and the running program use separate workers, so Stop can end a program without loading the compiler again.
+- The editor is CodeMirror 6. Monaco was tried on 2026-12-28 and dropped because it was too heavy. The page HTML already contains the first file and the tree, so code shows before any script loads, and `loader.ts` starts the compiler download before the editor loads.
+- `wasm/build.sh` writes to `site/public/playground`, which is not committed. `site.yml` builds it.
+- `python3 test/run.py --compiler wasm/trust.mjs behavior errors safety` tests it. The `cli` cases are only for the native compiler.
 
 ## Memory design
 

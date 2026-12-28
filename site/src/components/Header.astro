@@ -4,7 +4,7 @@ import { link, repository } from "../lib/site";
 import Mark from "./Mark.astro";
 
 interface Props {
-  current?: "docs" | "benchmarks";
+  current?: "docs" | "playground" | "benchmarks";
   isWide?: boolean;
   isBrand?: boolean;
 }
@@ -12,6 +12,7 @@ interface Props {
 const { current, isWide = false, isBrand = false } = Astro.props;
 const entries = [
   { id: "docs", label: "Docs", href: link("/docs/") },
+  { id: "playground", label: "Playground", href: link("/playground/") },
   { id: "benchmarks", label: "Benchmarks", href: link("/docs/benchmarks/") },
   { id: "github", label: "GitHub", href: repository },
 ];

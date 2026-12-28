@@ -1,0 +1,129 @@
+---
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  Check, ChevronDown, ChevronRight, FileCode, FilePlus, Files, Folder, FolderOpen, Play, Share2, Square, Trash2, X,
+} from "@lucide/astro";
+import { Code } from "astro:components";
+import Header from "../components/Header.astro";
+import Base from "../layouts/Base.astro";
+import { link } from "../lib/site";
+import { examples, firstFile } from "../playground/examples";
+import "../styles/playground.css";
+
+const modes = ["Debug", "Release", "Release fast"];
+const paths = Object.keys(examples).sort();
+const folders = [...new Set(paths.filter((path) => path.includes("/")).map((path) => path.slice(0, path.indexOf("/"))))];
+const topFiles = paths.filter((path) => !path.includes("/"));
+const themes = { light: "github-dark", dark: "github-dark" } as const;
+let version = "";
+if (existsSync("public/playground/compiler.wasm")) {
+  const hash = createHash("sha256");
+  hash.update(readFileSync("public/playground/compiler.mjs"));
+  hash.update(readFileSync("public/playground/compiler.wasm"));
+  version = hash.digest("hex").slice(0, 12);
+}
+---
+
+<Base title="Playground | trust" description="Write trust programs and run them in your browser.">
+  <Header current="playground" isWide />
+  <main id="main" class="ide" tabindex="-1" data-playground data-base={link("/playground/")} data-version={version}>
+    <h1 class="visually-hidden">Playground</h1>
+    <div class="ide-body">
+      <aside class="ide-sidebar" data-sidebar>
+        <section aria-label="Explorer">
+          <div class="ide-heading">
+            <h2>Explorer</h2>
+            <button class="ide-icon" type="button" aria-label="New file" title="New file" data-add-file><FilePlus size={16} aria-hidden="true" /></button>
+          </div>
+          <form class="ide-new-file" data-new-file hidden>
+            <input type="text" aria-label="File name" placeholder="lib/name.ts" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          </form>
+          <ul class="ide-tree" data-tree>
+            {folders.map((folder) => (
+              <li>
+                <div class="ide-row" aria-expanded="true"><FolderOpen size={15} aria-hidden="true" /><span>{folder}</span></div>
+                <ul>
+                  {paths.filter((path) => path.startsWith(`${folder}/`)).map((path) => (
+                    <li><div class="ide-row" style="--depth: 1"><FileCode size={15} aria-hidden="true" /><span>{path.slice(folder.length + 1)}</span></div></li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+            {topFiles.map((path) => (
+              <li><div class="ide-row" aria-current={path === firstFile ? "true" : undefined}><FileCode size={15} aria-hidden="true" /><span>{path}</span></div></li>
+            ))}
+          </ul>
+        </section>
+      </aside>
+      <div class="ide-splitter ide-splitter-side" role="separator" aria-orientation="vertical" aria-label="Resize the side bar" tabindex="0" data-splitter="side"></div>
+      <div class="ide-main">
+        <section class="ide-editor" aria-label="Editor">
+          <div class="ide-tabs">
+            <button class="ide-icon ide-explorer" type="button" aria-label="Explorer" title="Explorer" aria-pressed="true" data-explorer><Files size={18} aria-hidden="true" /></button>
+            <div class="ide-tab-list" data-tabs-open>
+              <div class="ide-tab" data-current><div class="ide-tab-label"><FileCode size={15} aria-hidden="true" />{firstFile}</div></div>
+            </div>
+            <div class="ide-actions">
+              <div class="ide-dropdown" data-mode>
+                <button type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="mode-list" aria-labelledby="mode-name mode-value">
+                  <span id="mode-name" hidden>Build mode</span>
+                  <span id="mode-value" data-label>{modes[0]}</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+                <ul id="mode-list" role="listbox" aria-labelledby="mode-name" tabindex="-1" hidden>
+                  {modes.map((mode, index) => (
+                    <li id={`mode-${index}`} role="option" aria-selected={index === 0 ? "true" : "false"} data-value={index}><span>{mode}</span><Check size={14} aria-hidden="true" /></li>
+                  ))}
+                </ul>
+              </div>
+              <button class="ide-run" type="button" data-run><Play size={14} aria-hidden="true" />Run</button>
+              <button class="ide-run" type="button" data-stop hidden><Square size={14} aria-hidden="true" />Stop</button>
+              <button class="ide-icon" type="button" aria-label="Copy a link to this program" title="Copy a link to this program" data-share><Share2 size={16} aria-hidden="true" /></button>
+            </div>
+          </div>
+          <div class="ide-code" data-editor>
+            <div class="ide-preview"><Code code={examples[firstFile]} lang="ts" themes={themes} defaultColor={false} /></div>
+          </div>
+        </section>
+        <div class="ide-splitter ide-splitter-terminal" role="separator" aria-orientation="horizontal" aria-label="Resize the terminal" tabindex="0" data-splitter="terminal"></div>
+        <section class="ide-terminal" aria-label="Terminal">
+          <div class="ide-terminal-bar">
+            <h2>Terminal</h2>
+            <button class="ide-icon" type="button" aria-label="Clear the terminal" title="Clear the terminal" data-clear><Trash2 size={15} aria-hidden="true" /></button>
+          </div>
+          <div class="ide-terminal-body" data-terminal>
+            <pre data-output></pre>
+            <form data-prompt>
+              <span aria-hidden="true">$</span>
+              <input type="text" aria-label="Terminal command" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="ide-status">
+      <span role="status" data-status>Loading the compiler</span>
+      <span class="ide-status-right" data-position></span>
+      <span>Spaces: 2</span>
+      <span>UTF-8</span>
+      <span>trust</span>
+    </div>
+    <template data-icon="file"><FileCode size={15} aria-hidden="true" /></template>
+    <template data-icon="folder"><Folder size={15} aria-hidden="true" /></template>
+    <template data-icon="folder-open"><FolderOpen size={15} aria-hidden="true" /></template>
+    <template data-icon="chevron"><ChevronRight size={14} aria-hidden="true" /></template>
+    <template data-icon="close"><X size={14} aria-hidden="true" /></template>
+    <template data-icon="delete"><Trash2 size={14} aria-hidden="true" /></template>
+  </main>
+  <script is:inline>
+    if (location.hash !== "") {
+      for (const name of ["editor", "tree", "tabs-open"]) {
+        document.querySelector(`[data-${name}]`).replaceChildren();
+      }
+    }
+  </script>
+  <script>
+    import "../playground/start";
+  </script>
+</Base>
