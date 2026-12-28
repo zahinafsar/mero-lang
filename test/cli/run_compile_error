@@ -1,0 +1,12 @@
+#write main.ts {
+missing;
+#}
+#trust run main.ts
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+main.ts:1:1: error: cannot find 'missing'
+  missing;
+  ^
+#}

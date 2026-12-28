@@ -3,10 +3,12 @@
 #check stdout {
 #}
 #check stderr {
-Usage: trust build <file.ts> [options]
+Usage: trust run <file.ts> [options]
+       trust build <file.ts> [options]
+       trust --version
 
 Options:
-  -o <path>        where to write the program
+  -o <path>        where to write the program, only for build
   --release        optimize for speed
   --release-fast   optimize for speed and drop array bounds checks
   --native         tune for this exact CPU

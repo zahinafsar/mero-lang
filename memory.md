@@ -56,7 +56,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 - [ ] **Milestone 9, ecosystem:** packages, remaining TypeScript, dynamic features
 - [ ] **Milestone 10, production ready:** 1.0
 
-`README.md` holds the full task list. Tick items there as they land. The split of milestones 6 to 10 is proposed, not confirmed by the user.
+`ROADMAP.md` holds the full task list and the known gaps. `README.md` is a short public landing page: no task lists, measurement notes or release process. Tick items there as they land. The split of milestones 6 to 10 is proposed, not confirmed by the user.
 
 Milestone 1 builds, both examples give the expected results in debug and release, and the four benchmarks match Rust and Node output. The test suite follows Zig's `test` directory. On 2026-12-27, after milestone 3, all 770 cases passed. The behavior programs were clean under address and undefined behavior sanitizers and under the macOS guard allocator. 480 random programs with classes, closures and sorting gave the same output as Node in all three build modes, apart from a few that trust refuses by design (a captured variable without an initial value).
 
@@ -68,8 +68,11 @@ Later on 2026-12-28, after the rest of milestone 4, all 867 cases passed. The co
 
 ```
 make
+./build/trust run examples/hello.ts
 ./build/trust build examples/hello.ts -o hello --release
 ```
+
+`trust run main.ts` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `trust main.ts` form (user's choice). Added 2026-12-28, not built or tested yet.
 
 Options: `-o <path>`, `--release`, `--release-fast`, `--native`. Debug is the default.
 
@@ -91,7 +94,7 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `runtime/runtime.cpp` | Printing, string and array operations, number parsing, power. Both are linked into every program as `build/runtime.o` |
 | `lib/trust.d.ts`, `tsconfig.json` | Editor support for the new number types |
 | `test/` | Test cases and `run.py`, the runner behind `make test` |
-| `.github/workflows/` | `ci.yml` tests, `release.yml` publishes on `v*` tags, `site.yml` deploys the website |
+| `.github/workflows/` | `ci.yml` tests, `release.yml` publishes when `VERSION` on `main` has no tag yet, `site.yml` deploys the website |
 | `site/` | Marketing page, docs and `install.sh`. Astro, hosted on GitHub Pages |
 | `book/` | A simple book about the design and implementation, as of milestone 3 |
 | `examples/`, `benchmarks/` | Sample programs, and matching trust and Rust benchmarks |
@@ -240,7 +243,8 @@ The last three are the median of 11 runs. Why these three and the generic heap a
 - `make STATIC=1` links LLVM and zstd into the compiler, so users do not need Homebrew. They still need Apple's command line tools for linking.
 - Release binaries need macOS 15, because Homebrew's static LLVM is built for the runner's macOS version.
 - Binaries are signed ad hoc, not notarized.
-- The workflows and static build were written on 2026-12-27 and have not been run yet.
+- `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `trust --version` prints it.
+- CI and the website workflow pass. The release workflow and static build have never run (as of 2026-12-28).
 - When a feature lands, update `site/src/content/docs/status.md` and the language pages.
 
 ## Working rules

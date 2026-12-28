@@ -18,15 +18,23 @@ console.log("fibonacci(30) =", fibonacci(30));
 
 `number32` is a 32-bit integer. `fibonacci` takes one and returns one. The last line runs when the program starts, because trust has no `main` function: a file runs from top to bottom.
 
-## Build and run it
+## Run it
 
 ```sh
-trust build hello.ts
-./hello
+trust run hello.ts
 ```
 
 ```text
 fibonacci(30) = 832040
+```
+
+## Build a program
+
+`trust build` writes a program you can keep and run without trust:
+
+```sh
+trust build hello.ts
+./hello
 ```
 
 The program is named after the source file. Use `-o` to choose another name.

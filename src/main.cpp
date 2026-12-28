@@ -2,10 +2,12 @@
 #include "codegen.hpp"
 #include "modules.hpp"
 
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -18,10 +20,12 @@ namespace {
 
 namespace fs = std::filesystem;
 
-const char *usage = "Usage: trust build <file.ts> [options]\n"
+const char *usage = "Usage: trust run <file.ts> [options]\n"
+                    "       trust build <file.ts> [options]\n"
+                    "       trust --version\n"
                     "\n"
                     "Options:\n"
-                    "  -o <path>        where to write the program\n"
+                    "  -o <path>        where to write the program, only for build\n"
                     "  --release        optimize for speed\n"
                     "  --release-fast   optimize for speed and drop array bounds checks\n"
                     "  --native         tune for this exact CPU\n";
@@ -31,6 +35,7 @@ struct Arguments {
   fs::path output;
   trust::BuildMode mode = trust::BuildMode::Debug;
   bool tuneForHost = false;
+  bool runs = false;
 };
 
 class TemporaryFile {
@@ -56,13 +61,43 @@ public:
   std::string path;
 };
 
+class TemporaryFolder {
+public:
+  TemporaryFolder() {
+    std::string pattern = (fs::temp_directory_path() / "trust-XXXXXX").string();
+    if (mkdtemp(pattern.data()) == nullptr) {
+      throw std::runtime_error(std::string("cannot create a temporary folder: ") + std::strerror(errno));
+    }
+    path = pattern;
+  }
+
+  ~TemporaryFolder() {
+    std::error_code ignored;
+    fs::remove_all(path, ignored);
+  }
+
+  TemporaryFolder(const TemporaryFolder &) = delete;
+  TemporaryFolder &operator=(const TemporaryFolder &) = delete;
+
+  fs::path path;
+};
+
 Arguments parseArguments(int count, char **values) {
-  if (count < 2 || std::string(values[1]) != "build") {
+  if (count < 2) {
     throw std::runtime_error(usage);
   }
   Arguments arguments;
+  std::string command = values[1];
+  if (command == "run") {
+    arguments.runs = true;
+  } else if (command != "build") {
+    throw std::runtime_error(usage);
+  }
   for (int index = 2; index < count; index++) {
     std::string value = values[index];
+    if (value == "-o" && arguments.runs) {
+      throw std::runtime_error("-o only works with trust build");
+    }
     if (value == "-o") {
       index++;
       if (index >= count) {
@@ -88,6 +123,9 @@ Arguments parseArguments(int count, char **values) {
   }
   if (arguments.input.extension() != ".ts") {
     throw std::runtime_error("the input must be a .ts file");
+  }
+  if (arguments.runs) {
+    return arguments;
   }
   if (arguments.output.empty()) {
     arguments.output = arguments.input.stem();
@@ -154,17 +192,61 @@ void build(const Arguments &arguments, std::vector<trust::SourceFile> &sources) 
   link(object.path, arguments.output);
 }
 
+int run(const fs::path &program) {
+  std::string path = program.string();
+  char *values[] = {path.data(), nullptr};
+  sigset_t defaults;
+  sigemptyset(&defaults);
+  sigaddset(&defaults, SIGINT);
+  sigaddset(&defaults, SIGQUIT);
+  posix_spawnattr_t attributes;
+  posix_spawnattr_init(&attributes);
+  posix_spawnattr_setsigdefault(&attributes, &defaults);
+  posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGDEF);
+  std::signal(SIGINT, SIG_IGN);
+  std::signal(SIGQUIT, SIG_IGN);
+
+  pid_t process = 0;
+  int error = posix_spawn(&process, values[0], nullptr, &attributes, values, environ);
+  posix_spawnattr_destroy(&attributes);
+  if (error != 0) {
+    throw std::runtime_error(std::string("cannot run the program: ") + std::strerror(error));
+  }
+  int status = 0;
+  while (waitpid(process, &status, 0) == -1) {
+    if (errno != EINTR) {
+      throw std::runtime_error(std::string("cannot wait for the program: ") + std::strerror(errno));
+    }
+  }
+  if (WIFSIGNALED(status)) {
+    return 128 + WTERMSIG(status);
+  }
+  return WEXITSTATUS(status);
+}
+
 }
 
 int main(int count, char **values) {
+  if (count == 2 && std::string(values[1]) == "--version") {
+    std::cout << "trust " << TRUST_VERSION << "\n";
+    return 0;
+  }
   try {
     Arguments arguments = parseArguments(count, values);
     std::vector<trust::SourceFile> sources;
+    std::optional<TemporaryFolder> folder;
+    if (arguments.runs) {
+      folder.emplace();
+      arguments.output = folder->path / "program";
+    }
     try {
       build(arguments, sources);
     } catch (const trust::CompileError &error) {
       std::cerr << trust::formatError(sources[error.span.file], error);
       return 1;
+    }
+    if (arguments.runs) {
+      return run(arguments.output);
     }
   } catch (const std::exception &error) {
     std::cerr << error.what() << "\n";

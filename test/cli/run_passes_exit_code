@@ -1,0 +1,15 @@
+#write main.ts {
+console.log("start");
+let a: number8 = 127;
+a += 1;
+console.log(a);
+#}
+#trust run main.ts
+#check exit 1
+#check stdout {
+start
+#}
+#check stderr {
+panic: integer overflow
+  at main.ts:3:3
+#}

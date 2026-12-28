@@ -57,4 +57,4 @@ trust has finished 4 of 10 milestones. It is ready to try, but not to build real
 
 [Memory](../memory/) is managed by hand, following Zig. There is no garbage collector.
 
-The [README](https://github.com/zahinafsar/trust-lang#readme) has the full task list.
+The [roadmap](https://github.com/zahinafsar/trust-lang/blob/main/ROADMAP.md) has the full task list.
