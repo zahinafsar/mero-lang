@@ -1,0 +1,28 @@
+#write test.ts {
+function text(value: string | number): string {
+  return value as string;
+}
+console.log(text("fine"));
+console.log(text(5));
+#}
+#check debug stdout {
+fine
+#}
+#check debug panic {
+panic: this value is not a 'string'
+  at test.ts:2:16
+#}
+#check release stdout {
+fine
+#}
+#check release panic {
+panic: this value is not a 'string'
+  at test.ts:2:16
+#}
+#check release-fast stdout {
+fine
+#}
+#check release-fast panic {
+panic: this value is not a 'string'
+  at test.ts:2:16
+#}

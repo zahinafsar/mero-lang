@@ -1,0 +1,6 @@
+#write test.ts {
+let pair: [number, string] = [1, "a", 2];
+#}
+#check errors {
+test.ts:1:30: error: '[number, string]' needs exactly 2 values but got 3
+#}

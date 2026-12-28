@@ -28,6 +28,6 @@ struct Token {
   bool endsTemplate = false;
 };
 
-std::vector<Token> tokenize(const std::string &text);
+std::vector<Token> tokenize(const std::string &text, size_t file);
 
 }

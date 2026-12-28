@@ -6,6 +6,6 @@
 
 namespace trust {
 
-Program parse(const std::string &text);
+Module parse(const std::string &text, size_t file);
 
 }

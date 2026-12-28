@@ -2,5 +2,11 @@
 let a = 1 in 2;
 #}
 #check errors {
-test.ts:1:11: error: 'in' is not supported yet
+test.ts:1:9: error: 'in' needs a property name written as a string
+#}
+#write test.ts {
+let a = "x" in 2;
+#}
+#check errors {
+test.ts:1:16: error: 'in' needs an object, not 'number'
 #}

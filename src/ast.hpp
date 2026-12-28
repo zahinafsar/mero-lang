@@ -3,6 +3,9 @@
 #include "diagnostics.hpp"
 #include "types.hpp"
 
+#include <filesystem>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -18,12 +21,15 @@ struct Variable {
   bool isConst = false;
   bool isGlobal = false;
   bool isUsing = false;
+  bool isCaught = false;
   size_t globalIndex = 0;
   std::optional<NumericConstant> constant;
   FunctionStatement *owner = nullptr;
   FunctionStatement *function = nullptr;
   size_t sequence = 0;
   int keptUses = 0;
+  int uses = 0;
+  int borrowedUses = 0;
   bool isMutated = false;
   bool isBoxed = false;
   bool isHoisted = false;
@@ -35,6 +41,18 @@ enum class TypeNodeKind {
   Length,
   Function,
   Object,
+  Union,
+  Literal,
+  Tuple,
+  Readonly,
+  Intersection,
+  KeyOf,
+  Access,
+  Mapped,
+  Conditional,
+  Infer,
+  Template,
+  TypeOf,
 };
 
 struct TypeMember;
@@ -45,7 +63,11 @@ struct TypeNode {
   std::string name;
   std::vector<TypeNode> arguments;
   uint64_t length = 0;
+  Type literal = Type::Void;
   std::vector<TypeMember> members;
+  std::vector<std::string> texts;
+  int readonlyChange = 0;
+  int optionalChange = 0;
 };
 
 struct TypeMember {
@@ -53,7 +75,25 @@ struct TypeMember {
   std::string name;
   TypeNode type;
   bool isMethod = false;
+  bool isOptional = false;
   bool isReadonly = false;
+};
+
+using Bindings = std::shared_ptr<const std::map<std::string, Type>>;
+
+struct Statement;
+
+struct TypeParameter {
+  Span span;
+  std::string name;
+  std::optional<TypeNode> constraint;
+  std::optional<TypeNode> fallback;
+};
+
+struct Blueprint {
+  std::vector<TypeParameter> parameters;
+  std::function<std::unique_ptr<Statement>()> create;
+  std::vector<std::pair<std::vector<Type>, Statement *>> instances;
 };
 
 struct IntegerRange {
@@ -89,6 +129,12 @@ enum class BinaryOperator {
   GreaterEqual,
 };
 
+enum class LogicalOperator {
+  And,
+  Or,
+  Coalesce,
+};
+
 enum class ExpressionKind {
   Number,
   Boolean,
@@ -111,6 +157,14 @@ enum class ExpressionKind {
   Function,
   Spread,
   Comma,
+  Null,
+  TypeOf,
+  InstanceOf,
+  In,
+  NonNull,
+  Chain,
+  As,
+  Yield,
 };
 
 struct Expression {
@@ -161,6 +215,8 @@ struct MemberExpression : Expression {
 
   ExpressionPointer object;
   std::string property;
+  std::optional<Span> indexSpan;
+  bool isOptional = false;
   FunctionStatement *getter = nullptr;
   FunctionStatement *setter = nullptr;
 };
@@ -179,15 +235,17 @@ struct BinaryExpression : Expression {
         right(std::move(right)) {}
 
   BinaryOperator operation;
+  bool isLoose = false;
   ExpressionPointer left;
   ExpressionPointer right;
 };
 
 struct LogicalExpression : Expression {
-  LogicalExpression(Span span, bool isAnd, ExpressionPointer left, ExpressionPointer right)
-      : Expression(ExpressionKind::Logical, span), isAnd(isAnd), left(std::move(left)), right(std::move(right)) {}
+  LogicalExpression(Span span, LogicalOperator operation, ExpressionPointer left, ExpressionPointer right)
+      : Expression(ExpressionKind::Logical, span), operation(operation), left(std::move(left)),
+        right(std::move(right)) {}
 
-  bool isAnd;
+  LogicalOperator operation;
   ExpressionPointer left;
   ExpressionPointer right;
 };
@@ -210,6 +268,8 @@ struct AssignExpression : Expression {
         value(std::move(value)) {}
 
   std::optional<BinaryOperator> operation;
+  std::optional<LogicalOperator> logical;
+  std::optional<Type> narrowed;
   ExpressionPointer target;
   ExpressionPointer value;
 };
@@ -221,6 +281,7 @@ struct UpdateExpression : Expression {
 
   bool isIncrement;
   bool isPrefix;
+  std::optional<Type> narrowed;
   ExpressionPointer target;
 };
 
@@ -230,6 +291,7 @@ struct IndexExpression : Expression {
 
   ExpressionPointer object;
   ExpressionPointer index;
+  bool isOptional = false;
 };
 
 struct ArrayExpression : Expression {
@@ -238,6 +300,7 @@ struct ArrayExpression : Expression {
 
   std::vector<ExpressionPointer> elements;
   bool isTemporary = false;
+  bool isReversed = false;
 };
 
 struct NewExpression : Expression {
@@ -304,6 +367,8 @@ enum class CallKind {
   SuperConstructor,
 };
 
+struct Statement;
+
 enum class Builtin {
   None,
   Free,
@@ -326,6 +391,13 @@ enum class Builtin {
   Pop,
   View,
   Join,
+  CopyErrorText,
+  HashValue,
+  SameValue,
+  PlainKey,
+  ResumeGenerator,
+  CloseGenerator,
+  DestroyGenerator,
   Map,
   Filter,
   ForEach,
@@ -346,6 +418,10 @@ struct CallExpression : Expression {
   Builtin builtin = Builtin::None;
   FunctionStatement *function = nullptr;
   size_t provided = 0;
+  bool isOptional = false;
+  bool isFresh = false;
+  const FunctionStatement *overload = nullptr;
+  std::vector<TypeNode> typeArguments;
 };
 
 struct CastExpression : Expression {
@@ -353,6 +429,59 @@ struct CastExpression : Expression {
       : Expression(ExpressionKind::Cast, span), operand(std::move(operand)) {
     type = target;
   }
+
+  ExpressionPointer operand;
+  bool isAssertion = false;
+};
+
+struct YieldExpression : Expression {
+  YieldExpression(Span span, ExpressionPointer operand)
+      : Expression(ExpressionKind::Yield, span), operand(std::move(operand)) {}
+
+  ExpressionPointer operand;
+  bool isDelegate = false;
+  bool isUsed = true;
+  std::shared_ptr<Statement> loop;
+};
+
+struct AsExpression : Expression {
+  AsExpression(Span span, ExpressionPointer operand) : Expression(ExpressionKind::As, span), operand(std::move(operand)) {}
+
+  ExpressionPointer operand;
+  TypeNode target;
+  bool isConst = false;
+  bool isSatisfies = false;
+};
+
+struct TypeOfExpression : Expression {
+  TypeOfExpression(Span span, ExpressionPointer operand)
+      : Expression(ExpressionKind::TypeOf, span), operand(std::move(operand)) {}
+
+  ExpressionPointer operand;
+};
+
+struct TestExpression : Expression {
+  TestExpression(ExpressionKind kind, Span span, ExpressionPointer left, ExpressionPointer right)
+      : Expression(kind, span), left(std::move(left)), right(std::move(right)) {}
+
+  std::string property;
+  const ClassStatement *declaration = nullptr;
+  bool wantsArray = false;
+  ExpressionPointer left;
+  ExpressionPointer right;
+};
+
+struct NonNullExpression : Expression {
+  NonNullExpression(Span span, ExpressionPointer operand)
+      : Expression(ExpressionKind::NonNull, span), operand(std::move(operand)) {}
+
+  bool isGuard = false;
+  ExpressionPointer operand;
+};
+
+struct ChainExpression : Expression {
+  ChainExpression(Span span, ExpressionPointer operand)
+      : Expression(ExpressionKind::Chain, span), operand(std::move(operand)) {}
 
   ExpressionPointer operand;
 };
@@ -377,6 +506,8 @@ enum class StatementKind {
   Enum,
   Switch,
   Label,
+  Throw,
+  Try,
 };
 
 struct Statement {
@@ -430,6 +561,7 @@ struct Parameter {
   bool isRest = false;
   bool isProperty = false;
   bool isReadonly = false;
+  bool isBorrowed = false;
   Access access = Access::Public;
 };
 
@@ -451,6 +583,8 @@ struct FunctionStatement : Statement {
   explicit FunctionStatement(Span span) : Statement(StatementKind::Function, span) {}
 
   std::string name;
+  std::shared_ptr<Blueprint> generic;
+  Bindings bindings;
   std::vector<Parameter> parameters;
   std::optional<TypeNode> returnTypeNode;
   std::optional<Type> returnType;
@@ -458,6 +592,7 @@ struct FunctionStatement : Statement {
   CheckState state = CheckState::Pending;
   std::set<Variable *> usedGlobals;
   std::set<FunctionStatement *> calledFunctions;
+  std::set<FunctionStatement *> throwingCalls;
   FunctionKind kind = FunctionKind::Declaration;
   FunctionStatement *parent = nullptr;
   ClassStatement *owner = nullptr;
@@ -472,8 +607,20 @@ struct FunctionStatement : Statement {
   bool isAbstract = false;
   bool isStatic = false;
   bool isExpressionBody = false;
+  bool isPrepared = false;
+  bool isSignature = false;
+  bool isGenerator = false;
+  std::vector<std::unique_ptr<FunctionStatement>> overloads;
+  Type generatorType = Type::Void;
+  Type yieldType = Type::Void;
+  Type resultType = Type::Undefined;
+  Type sentType = Type::Undefined;
+  std::vector<YieldExpression *> yields;
   bool takesCount = false;
   bool isKept = false;
+  bool isValue = false;
+  bool throws = false;
+  bool callsValues = false;
 
   bool isInstance() const {
     return kind == FunctionKind::Method || kind == FunctionKind::Constructor || kind == FunctionKind::Initializer;
@@ -489,6 +636,8 @@ struct ClassField {
   Access access = Access::Public;
   bool isReadonly = false;
   bool isStatic = false;
+  bool isOptional = false;
+  const ClassStatement *owner = nullptr;
   Variable *variable = nullptr;
 };
 
@@ -496,8 +645,11 @@ struct ClassStatement : Statement {
   explicit ClassStatement(Span span) : Statement(StatementKind::Class, span) {}
 
   std::string name;
+  std::shared_ptr<Blueprint> generic;
+  Bindings bindings;
   bool isAbstract = false;
   std::string baseName;
+  std::vector<TypeNode> baseArguments;
   Span baseSpan;
   ClassStatement *base = nullptr;
   std::vector<TypeNode> interfaces;
@@ -517,10 +669,22 @@ struct ClassStatement : Statement {
   }
 };
 
+inline bool derivesFrom(const ClassStatement *candidate, const ClassStatement *base) {
+  while (candidate != nullptr) {
+    if (candidate == base) {
+      return true;
+    }
+    candidate = candidate->base;
+  }
+  return false;
+}
+
 struct TypeStatement : Statement {
   explicit TypeStatement(Span span) : Statement(StatementKind::TypeDeclaration, span) {}
 
   std::string name;
+  std::shared_ptr<Blueprint> generic;
+  Bindings bindings;
   TypeNode type;
   std::vector<TypeNode> bases;
   Shape *shape = nullptr;
@@ -586,6 +750,7 @@ struct IfStatement : Statement {
 struct WhileStatement : Statement {
   WhileStatement(StatementKind kind, Span span) : Statement(kind, span) {}
 
+  std::set<std::string> assigned;
   ExpressionPointer condition;
   StatementPointer body;
 };
@@ -593,6 +758,7 @@ struct WhileStatement : Statement {
 struct ForStatement : Statement {
   explicit ForStatement(Span span) : Statement(StatementKind::For, span) {}
 
+  std::set<std::string> assigned;
   StatementPointer initializer;
   ExpressionPointer condition;
   ExpressionPointer update;
@@ -602,17 +768,24 @@ struct ForStatement : Statement {
 struct ForOfStatement : Statement {
   explicit ForOfStatement(Span span) : Statement(StatementKind::ForOf, span) {}
 
+  std::set<std::string> assigned;
   bool isConst = false;
   Span nameSpan;
   std::string name;
   ExpressionPointer iterable;
   StatementPointer body;
   Variable *variable = nullptr;
+  Variable *source = nullptr;
+  Variable *iterator = nullptr;
+  Variable *result = nullptr;
+  ExpressionPointer start;
+  ExpressionPointer step;
 };
 
 struct DeferStatement : Statement {
   explicit DeferStatement(Span span) : Statement(StatementKind::Defer, span) {}
 
+  bool isForErrors = false;
   StatementPointer body;
 };
 
@@ -622,12 +795,68 @@ struct ReturnStatement : Statement {
   ExpressionPointer value;
 };
 
-struct Program {
+struct ThrowStatement : Statement {
+  explicit ThrowStatement(Span span) : Statement(StatementKind::Throw, span) {}
+
+  ExpressionPointer value;
+};
+
+struct TryStatement : Statement {
+  explicit TryStatement(Span span) : Statement(StatementKind::Try, span) {}
+
+  std::set<std::string> assigned;
+  std::unique_ptr<BlockStatement> body;
+  std::unique_ptr<BlockStatement> handler;
+  std::unique_ptr<BlockStatement> finalizer;
+  Span nameSpan;
+  std::string name;
+  std::optional<TypeNode> annotation;
+  Variable *variable = nullptr;
+};
+
+struct ModuleRequest {
+  Span span;
+  std::string specifier;
+  bool isTypeOnly = false;
+  std::filesystem::path path;
+  size_t file = 0;
+};
+
+struct Import {
+  Span span;
+  std::string name;
+  std::string local;
+  bool isTypeOnly = false;
+  size_t request = 0;
+};
+
+struct Export {
+  Span span;
+  std::string name;
+  std::string local;
+  bool isTypeOnly = false;
+  std::optional<size_t> request;
+};
+
+struct Module {
   std::vector<StatementPointer> statements;
+  std::vector<ModuleRequest> requests;
+  std::vector<Import> imports;
+  std::vector<Export> exports;
+  bool isEvaluated = true;
+};
+
+struct Program {
+  std::vector<std::unique_ptr<Module>> modules;
+  std::vector<size_t> order;
+  std::vector<StatementPointer> instances;
   std::vector<std::unique_ptr<Variable>> variables;
   std::vector<FunctionStatement *> functions;
   std::vector<ClassStatement *> classes;
   std::vector<Variable *> hoisted;
+  size_t prelude = 0;
+  const ClassStatement *errorClass = nullptr;
+  bool valuesThrow = false;
 };
 
 }

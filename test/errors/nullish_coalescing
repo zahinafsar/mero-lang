@@ -1,6 +1,16 @@
 #write test.ts {
-let a = 1 ?? 2;
+function f(a: number | null): number {
+  return a ?? "none";
+}
 #}
 #check errors {
-test.ts:1:11: error: '??' is not supported yet
+test.ts:2:12: error: type 'number | string' cannot be used as 'number'
+#}
+#write test.ts {
+let a = true;
+let b = false;
+let c = a && b ?? a;
+#}
+#check errors {
+test.ts:3:16: error: add parentheses when mixing '??' with '&&' or '||'
 #}

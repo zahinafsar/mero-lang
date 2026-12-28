@@ -72,7 +72,9 @@ void appendUtf8(std::string &output, uint32_t codePoint) {
 
 class Lexer {
 public:
-  explicit Lexer(const std::string &text) : text(text) {}
+  Lexer(const std::string &text, size_t file) : text(text) {
+    position.file = file;
+  }
 
   std::vector<Token> run() {
     if (startsWith("\xEF\xBB\xBF")) {
@@ -506,8 +508,8 @@ private:
 
 }
 
-std::vector<Token> tokenize(const std::string &text) {
-  return Lexer(text).run();
+std::vector<Token> tokenize(const std::string &text, size_t file) {
+  return Lexer(text, file).run();
 }
 
 }

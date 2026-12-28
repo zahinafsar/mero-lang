@@ -1,0 +1,12 @@
+#write test.ts {
+function* f(): Generator<number> {
+  try {
+    yield 1;
+  } finally {
+    yield 2;
+  }
+}
+#}
+#check errors {
+test.ts:5:5: error: 'yield' cannot be used inside 'defer' or 'finally'
+#}

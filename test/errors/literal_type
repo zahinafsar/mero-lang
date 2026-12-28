@@ -1,6 +1,20 @@
 #write test.ts {
-let a: "on" = "on";
+let a: "on" = "off";
 #}
 #check errors {
-test.ts:1:8: error: this kind of type is not supported yet
+test.ts:1:15: error: type 'string' cannot be used as '"on"'
+#}
+#write test.ts {
+let a: 1 | 2 = 3;
+#}
+#check errors {
+test.ts:1:16: error: type 'number' cannot be used as '1 | 2'
+#}
+#write test.ts {
+function f(a: "on" | "off"): void {}
+let text = "on";
+f(text);
+#}
+#check errors {
+test.ts:3:3: error: type 'string' cannot be used as '"on" | "off"'
 #}

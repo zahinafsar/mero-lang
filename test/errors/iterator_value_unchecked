@@ -1,0 +1,11 @@
+#write test.ts {
+function* f(): Generator<number, string> {
+  yield 1;
+  return "end";
+}
+using values = f();
+const total: number = values.next().value;
+#}
+#check errors {
+test.ts:6:37: error: type 'number | string | undefined' cannot be used as 'number'
+#}

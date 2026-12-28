@@ -30,7 +30,7 @@ Negating an unsigned integer is a compile error.
 
 ## Comparison
 
-`<`, `<=`, `>` and `>=` compare numbers or strings. `===` and `!==` also work on booleans, enums, arrays and objects. Two arrays or objects are equal only if they are the same one, not if they hold the same values. `==` and `!=` mean the same as `===` and `!==`, because both sides always have the same type.
+`<`, `<=`, `>` and `>=` compare numbers or strings. `===` and `!==` also work on booleans, enums, arrays and objects. Two arrays or objects are equal only if they are the same one, not if they hold the same values. `==` and `!=` mean the same as `===` and `!==`, except that `value == null` is also true for `undefined`.
 
 ## Bitwise
 
@@ -53,7 +53,9 @@ console.log(count || 10);
 10
 ```
 
-`? :` also needs the same type on both sides.
+`? :` also needs the same type on both sides, unless the result goes straight into a [union](../unions/).
+
+`??` and `?.` work with missing values. See [unions and null](../unions/#null-and-undefined).
 
 ## Assignment
 

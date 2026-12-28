@@ -1,0 +1,36 @@
+#write test.ts {
+interface Named {
+  name: string;
+}
+class User {
+  constructor(public name: string) {}
+}
+class Team {
+  constructor(public name: string) {}
+}
+using team = new Team("core");
+const named: Named = team;
+console.log((named as Team).name);
+console.log((named as User).name);
+#}
+#check debug stdout {
+core
+#}
+#check debug panic {
+panic: this value is not a 'User'
+  at test.ts:13:20
+#}
+#check release stdout {
+core
+#}
+#check release panic {
+panic: this value is not a 'User'
+  at test.ts:13:20
+#}
+#check release-fast stdout {
+core
+#}
+#check release-fast panic {
+panic: this value is not a 'User'
+  at test.ts:13:20
+#}

@@ -1,0 +1,8 @@
+#write test.ts {
+function* f(): Generator<number, string> {
+  yield 1;
+}
+#}
+#check errors {
+test.ts:1:1: error: 'f' must return a string on every path
+#}

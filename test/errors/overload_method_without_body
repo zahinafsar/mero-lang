@@ -1,0 +1,8 @@
+#write test.ts {
+class A {
+  f(value: number): number;
+}
+#}
+#check errors {
+test.ts:2:3: error: 'f' has no body
+#}

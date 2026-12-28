@@ -1,0 +1,33 @@
+#write test.ts {
+function* ask(): Generator<string, void, number> {
+  const answer = yield "question";
+  console.log(answer);
+}
+using asking = ask();
+asking.next();
+asking.next(4);
+using other = ask();
+other.next();
+other.next();
+#}
+#check debug stdout {
+4
+#}
+#check debug panic {
+panic: this yield needs a value, so call next with one
+  at test.ts:2:18
+#}
+#check release stdout {
+4
+#}
+#check release panic {
+panic: this yield needs a value, so call next with one
+  at test.ts:2:18
+#}
+#check release-fast stdout {
+4
+#}
+#check release-fast panic {
+panic: this yield needs a value, so call next with one
+  at test.ts:2:18
+#}

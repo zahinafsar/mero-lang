@@ -1,6 +1,15 @@
 #write test.ts {
 interface A { x?: number }
+function f(a: A): number {
+  return a.x;
+}
 #}
 #check errors {
-test.ts:1:16: error: optional properties are not supported yet
+test.ts:3:12: error: type 'number | undefined' cannot be used as 'number'
+#}
+#write test.ts {
+interface A { x?(): void }
+#}
+#check errors {
+test.ts:1:17: error: optional methods are not supported yet
 #}

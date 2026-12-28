@@ -1,0 +1,33 @@
+#write test.ts {
+interface Box { value: string | number }
+function reset(box: Box): void {
+  box.value = 5;
+}
+using box: Box = { value: "text" };
+if (typeof box.value === "string") {
+  reset(box);
+  console.log("before");
+  console.log(box.value.length);
+}
+#}
+#check debug stdout {
+before
+#}
+#check debug panic {
+panic: this value changed after it was checked
+  at test.ts:9:19
+#}
+#check release stdout {
+before
+#}
+#check release panic {
+panic: this value changed after it was checked
+  at test.ts:9:19
+#}
+#check release-fast stdout {
+before
+#}
+#check release-fast panic {
+panic: this value changed after it was checked
+  at test.ts:9:19
+#}

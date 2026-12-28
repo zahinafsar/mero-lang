@@ -1,0 +1,15 @@
+#write test.ts {
+interface Named { name: string }
+function f<T extends Named>(a: T): void {}
+f(5);
+#}
+#check errors {
+test.ts:3:1: error: 'number' cannot be used for 'T', which needs 'Named'
+#}
+#write test.ts {
+function f<T extends number | string>(a: T): void {}
+f(true);
+#}
+#check errors {
+test.ts:2:1: error: 'boolean' cannot be used for 'T', which needs 'number | string'
+#}

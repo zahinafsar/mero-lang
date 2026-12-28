@@ -1,0 +1,7 @@
+#write test.ts {
+using a = new Error("a");
+a.message = "b";
+#}
+#check errors {
+test.ts:2:3: error: 'message' is readonly and cannot be changed
+#}

@@ -2,5 +2,305 @@
 import "a";
 #}
 #check errors {
-test.ts:1:1: error: 'import' is not supported yet
+test.ts:1:8: error: packages are not supported yet, import a file such as './a'
+#}
+#write test.ts {
+import { a } from "./missing";
+#}
+#check errors {
+test.ts:1:19: error: cannot find the file './missing'
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import { hidden } from "./a";
+#}
+#check errors {
+test.ts:1:10: error: './a' does not export 'hidden'
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import missing from "./a";
+#}
+#check errors {
+test.ts:1:8: error: './a' does not export 'default'
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import { value } from "./a";
+const value = 2;
+#}
+#check errors {
+test.ts:1:10: error: 'value' is already declared in this scope
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import { count } from "./a";
+count = 1;
+#}
+#check errors {
+test.ts:2:1: error: 'count' is imported, so only its own file can change it
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import * as a from "./a";
+a.count++;
+#}
+#check errors {
+test.ts:2:3: error: 'a.count' is imported, so only its own file can change it
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import * as a from "./a";
+console.log(a.hidden);
+#}
+#check errors {
+test.ts:2:15: error: 'a' does not export 'hidden'
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import * as a from "./a";
+const b = a;
+#}
+#check errors {
+test.ts:2:11: error: 'a' is a whole file, so use one of its exports, such as a.name
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import type { Box } from "./a";
+using box = new Box();
+#}
+#check errors {
+test.ts:2:13: error: 'Box' is only imported or exported as a type, so it cannot be used as a value
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import type { value } from "./a";
+console.log(value);
+#}
+#check errors {
+test.ts:2:13: error: 'value' is only imported or exported as a type, so it cannot be used as a value
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import type * as a from "./a";
+a.run();
+#}
+#check errors {
+test.ts:2:1: error: 'a' is only imported or exported as a type, so it cannot be used as a value
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import * as a from "./a";
+let b: a.Missing = 1;
+#}
+#check errors {
+test.ts:2:8: error: cannot find type 'a.Missing'
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import { Shape } from "./a";
+using b = new Shape();
+#}
+#check errors {
+test.ts:2:11: error: 'Shape' is not a class
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import { default } from "./a";
+#}
+#check errors {
+test.ts:1:10: error: 'default' is a reserved word, so it needs another name after 'as'
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+import { value } "./a";
+#}
+#check errors {
+test.ts:1:18: error: expected 'from' but found a string
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+function f(): void {
+  import { value } from "./a";
+}
+#}
+#check errors {
+test.ts:2:3: error: 'import' is only allowed at the top level of a file
+#}
+#write test.ts {
+const a = import("./a");
+#}
+#check errors {
+test.ts:1:11: error: 'import' is not supported yet
+#}
+#write test.ts {
+import("./a");
+#}
+#check errors {
+test.ts:1:1: error: this kind of import is not supported yet
 #}

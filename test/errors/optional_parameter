@@ -1,6 +1,14 @@
 #write test.ts {
-function f(a?: number): void {}
+function f(a?: number): number {
+  return a;
+}
 #}
 #check errors {
-test.ts:1:13: error: optional parameters are not supported yet
+test.ts:2:10: error: type 'number | undefined' cannot be used as 'number'
+#}
+#write test.ts {
+function f(a?: number = 1): void {}
+#}
+#check errors {
+test.ts:1:23: error: a parameter with a default value is already optional
 #}

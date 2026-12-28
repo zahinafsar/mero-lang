@@ -1,6 +1,6 @@
 #write test.ts {
-let a: [number, string] = 1;
+let pair: [number, string] = [1, 2];
 #}
 #check errors {
-test.ts:1:8: error: this kind of type is not supported yet
+test.ts:1:34: error: type 'number' cannot be used as 'string'
 #}

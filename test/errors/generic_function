@@ -1,7 +1,59 @@
 #write test.ts {
-function f<T>(a: T) {
+function f<T>(a: T, b: T): T {
+  return a;
+}
+f(1, "x");
+#}
+#check errors {
+test.ts:4:6: error: type 'string' cannot be used as 'number'
+#}
+#write test.ts {
+function f<T>(): T[] {
+  return [];
+}
+using a = f();
+#}
+#check errors {
+test.ts:4:11: error: cannot tell what 'T' is here, write it as f<...>
+#}
+#write test.ts {
+function f<T>(a: T): number {
+  return a.length;
+}
+console.log(f("abc"), f(5));
+#}
+#check errors {
+test.ts:2:12: error: 'number' has no properties (in f<number>)
+#}
+#write test.ts {
+function f<T>(a: T): T {
+  return a;
+}
+const g = f;
+#}
+#check errors {
+test.ts:4:11: error: 'f' has type parameters, so wrap it in a function first
+#}
+#write test.ts {
+function f(a: number): void {}
+f<number>(1);
+#}
+#check errors {
+test.ts:2:1: error: 'f' does not take type arguments
+#}
+#write test.ts {
+function outer(): void {
+  function f<T>(a: T): T {
+    return a;
+  }
 }
 #}
 #check errors {
-test.ts:1:11: error: generics are not supported yet
+test.ts:2:3: error: a function with type parameters must be at the top level of the file
+#}
+#write test.ts {
+const f = <T>(a: T): T => a;
+#}
+#check errors {
+test.ts:1:11: error: generic arrow functions are not supported yet, use a named function
 #}

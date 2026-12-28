@@ -1,0 +1,28 @@
+#write test.ts {
+function f<T>(a: T, depth: number): void {
+  using b = [a];
+  f(b, depth + 1);
+}
+f(1, 0);
+#}
+#check errors {
+test.ts:3:3: error: 'T' keeps growing here, so 'f' would need endless versions (in f<...>)
+#}
+#write test.ts {
+interface Link<T> {
+  next: Link<T[]> | null;
+}
+let a: Link<number> | null = null;
+#}
+#check errors {
+test.ts:2:9: error: 'T' keeps growing here, so 'Link' would need endless versions
+#}
+#write test.ts {
+class Loop<T> {
+  inner: Loop<Loop<T>> | null = null;
+}
+using a = new Loop<number>();
+#}
+#check errors {
+test.ts:1:7: error: 'T' keeps growing here, so 'Loop' would need endless versions
+#}

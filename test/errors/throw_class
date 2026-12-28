@@ -1,0 +1,7 @@
+#write test.ts {
+class A {}
+throw new A();
+#}
+#check errors {
+test.ts:2:7: error: only Error and classes that extend it can be thrown, not 'A'
+#}

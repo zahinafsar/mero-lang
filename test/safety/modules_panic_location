@@ -1,0 +1,39 @@
+#write lib/list.ts {
+export function pick(list: number[], index: number): number {
+  return list[index];
+}
+#}
+#write lib/text.ts {
+
+
+export function copy(text: string): string {
+  return text + "!";
+}
+#}
+#write test.ts {
+import { pick } from "./lib/list";
+import { copy } from "./lib/text";
+const text = copy("a");
+console.log(text);
+free(text);
+using list = [1, 2];
+console.log(pick(list, 1));
+console.log(pick(list, 2));
+#}
+#modes debug release
+#check debug stdout {
+a!
+2
+#}
+#check debug panic {
+panic: index 2 is out of bounds for length 2
+  at lib/list.ts:2:14
+#}
+#check release stdout {
+a!
+2
+#}
+#check release panic {
+panic: index 2 is out of bounds for length 2
+  at lib/list.ts:2:14
+#}

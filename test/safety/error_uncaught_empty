@@ -1,0 +1,15 @@
+#write test.ts {
+throw new Error();
+#}
+#check debug panic {
+uncaught Error
+  at test.ts:1:7
+#}
+#check release panic {
+uncaught Error
+  at test.ts:1:7
+#}
+#check release-fast panic {
+uncaught Error
+  at test.ts:1:7
+#}

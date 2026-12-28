@@ -1,0 +1,12 @@
+#write test.ts {
+function f(): Error {
+  try {
+    throw new Error("a");
+  } catch (error) {
+    return error;
+  }
+}
+#}
+#check errors {
+test.ts:5:12: error: 'error' is freed when this block ends, so it cannot be returned
+#}

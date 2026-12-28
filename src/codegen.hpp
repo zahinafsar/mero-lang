@@ -3,6 +3,7 @@
 #include "ast.hpp"
 
 #include <string>
+#include <vector>
 
 namespace trust {
 
@@ -15,7 +16,7 @@ enum class BuildMode {
 struct CodegenOptions {
   BuildMode mode = BuildMode::Debug;
   bool tuneForHost = false;
-  std::string sourcePath;
+  std::vector<SourceFile> sources;
   std::string objectPath;
 };
 

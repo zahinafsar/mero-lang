@@ -9,6 +9,7 @@ struct Span {
   size_t offset = 0;
   int line = 1;
   int column = 1;
+  size_t file = 0;
 };
 
 struct SourceFile {
@@ -21,6 +22,7 @@ public:
   CompileError(Span span, const std::string &message) : std::runtime_error(message), span(span) {}
 
   Span span;
+  bool isPlaced = false;
 };
 
 std::string formatError(const SourceFile &source, const CompileError &error);

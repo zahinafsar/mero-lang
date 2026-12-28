@@ -1,0 +1,32 @@
+#write source/main.ts {
+import { half } from "./lib/half";
+console.log(half(8));
+console.log(half(7));
+#}
+#write source/lib/half.ts {
+import { check } from "../check.ts";
+
+export function half(value: number32): number32 {
+  check(value);
+  return value >> 1;
+}
+#}
+#write source/check.ts {
+export function check(value: number32): void {
+  const odd = value & 1;
+  if (odd === 1) {
+    console.log(1 / (odd - 1));
+  }
+}
+#}
+#trust build source/main.ts --release
+#check exit 0
+#run main
+#check exit 1
+#check stdout {
+4
+#}
+#check stderr {
+panic: division by zero
+  at source/check.ts:4:19
+#}

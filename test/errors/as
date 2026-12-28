@@ -1,6 +1,7 @@
 #write test.ts {
-let a = 1 as number;
+const value = "text";
+const other = value as number;
 #}
 #check errors {
-test.ts:1:11: error: 'as' is not supported yet
+test.ts:2:15: error: type 'string' cannot be used as 'number'
 #}

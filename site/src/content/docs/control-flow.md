@@ -99,6 +99,8 @@ console.log(sum);
 247
 ```
 
+`for...of` also works on a [`Map` or `Set`](../collections/), and on [your own types](../iterators/).
+
 ## defer
 
 `defer` runs a statement when the block ends, even if it ends early with `return`, `break` or `continue`:
@@ -115,7 +117,7 @@ first
 last
 ```
 
-It is mostly used to [free memory](../memory/#defer).
+It is mostly used to [free memory](../memory/#defer). `errdefer` runs only when an [error](../error-handling/#cleaning-up) leaves the block.
 
 ## Not supported yet
 

@@ -2,5 +2,11 @@
 let a = undefined;
 #}
 #check errors {
-test.ts:1:9: error: cannot find 'undefined'
+test.ts:1:5: error: 'a' needs a type, such as string | null
+#}
+#write test.ts {
+let a: string = undefined;
+#}
+#check errors {
+test.ts:1:17: error: type 'undefined' cannot be used as 'string'
 #}

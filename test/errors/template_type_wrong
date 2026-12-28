@@ -1,0 +1,7 @@
+#write test.ts {
+type Side = `on-${"left" | "right"}`;
+const side: Side = "on-top";
+#}
+#check errors {
+test.ts:2:20: error: type 'string' cannot be used as '"on-left" | "on-right"'
+#}

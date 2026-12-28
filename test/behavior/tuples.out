@@ -1,0 +1,20 @@
+3 2
+a 1
+b 2
+c 3
+a 2 2
+b 4 2
+c 6 2
+25
+found 2
+true
+3 2 3
+1 deep true deep
+-1 2
+x 5
+5 x
+t true
+1 one false 3
+12
+1 true 2
+zero one

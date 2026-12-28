@@ -1,6 +1,39 @@
 #write test.ts {
-class A<T> {}
+class Box<T> {
+  constructor(public value: T) {}
+}
+using a = new Box<number>("x");
 #}
 #check errors {
-test.ts:1:8: error: generics are not supported yet
+test.ts:4:27: error: type 'string' cannot be used as 'number'
+#}
+#write test.ts {
+class Box<T> {
+  constructor(public value: T) {}
+}
+let a: Box = 1;
+#}
+#check errors {
+test.ts:4:8: error: cannot tell what 'T' is here, write it as Box<...>
+#}
+#write test.ts {
+class Box<T> {
+  constructor(public value: T) {}
+}
+let a: Box<number, string> = 1;
+#}
+#check errors {
+test.ts:4:8: error: 'Box' takes 1 type arguments but got 2
+#}
+#write test.ts {
+class Box<T> {
+  value: T | null = null;
+  size(): number {
+    return this.value.length;
+  }
+}
+using a = new Box<string>();
+#}
+#check errors {
+test.ts:4:23: error: this can be 'null', check it before using 'length' (in Box<string>)
 #}

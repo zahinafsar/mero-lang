@@ -1,0 +1,6 @@
+#write test.ts {
+const theme = "blue" satisfies "dark" | "light";
+#}
+#check errors {
+test.ts:1:22: error: 'string' does not satisfy '"dark" | "light"'
+#}

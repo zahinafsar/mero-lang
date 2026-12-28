@@ -1,6 +1,36 @@
 #write test.ts {
-let a: number | string = 1;
+let a: number | string = true;
 #}
 #check errors {
-test.ts:1:15: error: this kind of type is not supported yet
+test.ts:1:26: error: type 'boolean' cannot be used as 'number | string'
+#}
+#write test.ts {
+let a: number | void = 1;
+#}
+#check errors {
+test.ts:1:17: error: 'void' cannot be part of a union yet
+#}
+#write test.ts {
+function f(a: number | string): number {
+  return a * 2;
+}
+#}
+#check errors {
+test.ts:2:12: error: this operator needs numbers, not 'number | string'
+#}
+#write test.ts {
+function f(a: string[] | null): number {
+  return a.length;
+}
+#}
+#check errors {
+test.ts:2:12: error: this can be 'null', check it before using 'length'
+#}
+#write test.ts {
+function f(a: string | number): string {
+  return a.trim();
+}
+#}
+#check errors {
+test.ts:2:12: error: narrow 'string | number' to one type before calling 'trim'
 #}

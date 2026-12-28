@@ -1,0 +1,34 @@
+#write test.ts {
+function* failing(): Generator<number> {
+  defer console.log("cleanup");
+  yield 1;
+  throw new Error("broken");
+}
+for (const value of failing()) {
+  console.log(value);
+}
+#}
+#check debug stdout {
+1
+cleanup
+#}
+#check debug panic {
+uncaught Error: broken
+  at test.ts:4:9
+#}
+#check release stdout {
+1
+cleanup
+#}
+#check release panic {
+uncaught Error: broken
+  at test.ts:4:9
+#}
+#check release-fast stdout {
+1
+cleanup
+#}
+#check release-fast panic {
+uncaught Error: broken
+  at test.ts:4:9
+#}

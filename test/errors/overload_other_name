@@ -1,0 +1,9 @@
+#write test.ts {
+function f(value: number): number;
+function g(value: number): number {
+  return value;
+}
+#}
+#check errors {
+test.ts:1:1: error: 'f' has no body
+#}

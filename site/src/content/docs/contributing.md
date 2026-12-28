@@ -24,6 +24,8 @@ make test FILTER=errors/const
 | `test/safety` | Panics, leak reports, and what each build mode does |
 | `test/cli` | Options, output files and exit codes |
 
+If a behavior case imports other files, they sit in a folder with the same name as the case.
+
 GitHub runs the suite for every pull request and every push to `main`.
 
 ## Publish a release

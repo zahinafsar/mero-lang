@@ -3,6 +3,7 @@ import concurrent.futures
 import difflib
 import pathlib
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -117,6 +118,8 @@ def build(source, mode, directory):
 def run_behavior(path, directory):
     expected = read_text(path.with_suffix(".out"))
     (directory / "test.ts").write_bytes(path.read_bytes())
+    if path.with_suffix("").is_dir():
+        shutil.copytree(path.with_suffix(""), directory / path.stem)
     for mode in MODES:
         build("test.ts", mode, directory)
         code, stdout, stderr = execute([directory / "program"], directory)
@@ -222,7 +225,7 @@ def find_cases(filters):
     cases = []
     for suite in SUITES:
         for path in sorted((TEST_ROOT / suite).iterdir()):
-            if path.name.startswith(".") or path.suffix == ".out":
+            if path.name.startswith(".") or path.suffix == ".out" or path.is_dir():
                 continue
             name = f"{suite}/{path.stem}"
             if not filters or any(text in name for text in filters):

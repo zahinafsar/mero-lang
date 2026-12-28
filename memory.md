@@ -2,7 +2,7 @@
 
 Context for anyone (or any AI session) picking this project up. Update it when a decision, milestone or known gap changes.
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## Goal
 
@@ -19,7 +19,7 @@ A compiled language that looks like TypeScript. `trust build main.ts` produces a
 | Mixed number types | Follow Zig: lossless widening is automatic, narrowing is explicit |
 | Overflow | Crash in debug, wrap in release |
 | Allocation | Plain code (`a + b`, `[1, 2]`) uses a current default allocator that can be swapped for an arena (confirmed 2026-12-27) |
-| Cleanup | Both `defer` and `using`. `errdefer` waits for error handling (confirmed 2026-12-27) |
+| Cleanup | Both `defer` and `using`. `errdefer` runs only when an error leaves the block (confirmed 2026-12-27) |
 | Strings | UTF-8. `.length` and indexing count bytes, unlike TypeScript (chosen 2026-12-27 over UTF-16) |
 | Objects | `const b = a` shares the object, for `{ ... }` and classes, as in TypeScript. Each one is allocated and freed with `using`, `free` or an arena (confirmed 2026-12-27) |
 | Closures | A function written directly as an argument lives on the stack and needs no freeing. A stored or returned closure is allocated and must be freed. Debug builds panic if a stack closure is used too late (confirmed 2026-12-27) |
@@ -27,6 +27,10 @@ A compiled language that looks like TypeScript. `trust build main.ts` produces a
 | Bounds checks | `--release` keeps them, `--release-fast` removes them |
 | Compiler language | C++ with our own hand-written parser (Rust with oxc was considered and dropped) |
 | Backend | LLVM (Cranelift and generating C were considered and dropped) |
+| Errors | TypeScript `throw`, `try` and `catch`. Inside, a function that can throw returns an extra error value, as in Zig. No stack unwinding. `defer`, `using` and `errdefer` all run. Decided and built 2026-12-28 |
+| What can be thrown | Only `Error` and classes that extend it (chosen 2026-12-28) |
+| Who frees an error | The `catch` block, unless it throws the error again (chosen 2026-12-28) |
+| A wrong `as` | Checked when the program runs, panics in every build (chosen 2026-12-28) |
 | First platform | macOS arm64 only |
 | Marketing | Present trust as its own new language. Never brand it as TypeScript on the site, in the docs or in the README intro |
 | Site look | Yellow and black, own layout that must not look like a copy of deno.com |
@@ -37,13 +41,14 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 ## Proposed, not explicitly confirmed by the user
 
 1. Files stay `.ts` for now. A custom extension comes with an editor plugin.
+2. Generics make one compiled copy per set of type arguments (built this way on 2026-12-28).
 
 ## Status
 
 - [x] **Milestone 1, core:** numbers, booleans, functions, `if`, loops, `console.log`, sized number types
-- [x] **Milestone 2, memory:** allocators, `defer`, `using`, strings, arrays, reports for leaks, double frees and use-after-free. Left over: `errdefer` and allocators written in trust
-- [x] **Milestone 3, types:** objects, interfaces, enums, classes, closures, destructuring, `switch`. Left over: optional parameters and properties, which need `undefined`
-- [ ] **Milestone 4, full typing:** generics, unions, narrowing, errors, modules
+- [x] **Milestone 2, memory:** allocators, `defer`, `using`, strings, arrays, reports for leaks, double frees and use-after-free. Left over: allocators written in trust
+- [x] **Milestone 3, types:** objects, interfaces, enums, classes, closures, destructuring, `switch`
+- [x] **Milestone 4, full typing:** unions, narrowing, generics, modules, errors, tuples, casts, type operators, overloads, iterators, generators, `Map` and `Set`
 - [ ] **Milestone 5, CLI library:** files, args, env, process. First useful release
 - [ ] **Milestone 6, developer tools:** debug info, language server, formatter, test runner
 - [ ] **Milestone 7, platforms:** C interop, Linux, Windows, cross-compilation
@@ -54,6 +59,10 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 `README.md` holds the full task list. Tick items there as they land. The split of milestones 6 to 10 is proposed, not confirmed by the user.
 
 Milestone 1 builds, both examples give the expected results in debug and release, and the four benchmarks match Rust and Node output. The test suite follows Zig's `test` directory. On 2026-12-27, after milestone 3, all 770 cases passed. The behavior programs were clean under address and undefined behavior sanitizers and under the macOS guard allocator. 480 random programs with classes, closures and sorting gave the same output as Node in all three build modes, apart from a few that trust refuses by design (a captured variable without an initial value).
+
+On 2026-12-28, after unions, generics and modules, all 795 cases passed, also with a compiler built with the address and undefined behavior sanitizers. The behavior programs were clean with a sanitized runtime and under the macOS guard allocator. In the last run of 520 random multi-file programs, all 398 that trust accepted matched Node in the three build modes. The other 122 were refused. In an earlier batch, TypeScript accepted 51 of 79 refused programs, mostly in branches that contradict an earlier check. The random programs, and the tests written while chasing them, exposed several wrong results and one crash in union handling, all fixed. The benchmarks were built with the compiler before and after this work: every difference was within 3 percent, except `primes`, which was 6 percent faster, probably noise.
+
+Later on 2026-12-28, after the rest of milestone 4, all 867 cases passed. The compile error cases and every behavior program were clean with a sanitized compiler. With a sanitized runtime only `safety/out_of_memory` failed, because the sanitizer itself refuses the huge allocation. The behavior programs and 30 random programs were clean under the guard allocator. 420 random programs with errors, generators, tuples, `Map` and `Set` ran against Node in all three modes: one differed (`-0` as a `Set` value, fixed). The benchmarks built before and after gave the same times within noise (`push` was 10 percent slower in one run and equal when repeated).
 
 ## Build and use
 
@@ -71,8 +80,10 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | Path | Role |
 |---|---|
 | `src/lexer.cpp` | Text to tokens |
+| `src/modules.cpp` | Finds and loads imported files, and decides the order they run in |
 | `src/parser.cpp`, `src/ast.hpp` | Tokens to syntax tree, with "not supported yet" errors |
 | `src/checker.cpp` | Type checking, inference, number conversions, initialization order |
+| `src/prelude.hpp` | Built-in classes and types written in trust: `Error`, `Map`, `Set`, `Generator`, `Partial` and others |
 | `src/types.cpp` | Type names, widths, widening rules |
 | `src/codegen.cpp` | Syntax tree to LLVM IR, optimization, object file |
 | `src/main.cpp` | Command line and linking |
@@ -82,6 +93,7 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `test/` | Test cases and `run.py`, the runner behind `make test` |
 | `.github/workflows/` | `ci.yml` tests, `release.yml` publishes on `v*` tags, `site.yml` deploys the website |
 | `site/` | Marketing page, docs and `install.sh`. Astro, hosted on GitHub Pages |
+| `book/` | A simple book about the design and implementation, as of milestone 3 |
 | `examples/`, `benchmarks/` | Sample programs, and matching trust and Rust benchmarks |
 
 There is no separate typed IR yet: codegen works directly from the checked syntax tree.
@@ -96,7 +108,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - Shift amounts wrap at the type's width. `number` bitwise operators follow JavaScript's 32-bit rules.
 - Conditions, `switch`, labels, `var`, the comma operator and destructuring follow JavaScript, except that each `switch` case has its own scope.
 - A captured variable must have an initial value. The checker tracks unassigned variables and fields with `Flow`.
-- Classes, interfaces, types and enums exist only at the top level.
+- Classes, interfaces, types, enums and generic functions exist only at the top level.
 - Recursive functions need a return type. Other return types can be inferred.
 - A top-level call that could use a global before it is declared is a compile error.
 
@@ -126,7 +138,53 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - `map` and `sort` are generated inline, so the callback can be inlined. `sort` is a stable merge sort that merges from both ends. If the two ends do not meet because the comparison is inconsistent, it merges again one step at a time, so no value is lost.
 - Arrays made in the middle of a call chain are freed by the compiler (`ownsArray`).
 
+## Union, generic and module design
+
+- A union is `{i64 tag, i64, i64}`. Tags are given out once per type for the whole program (`tagOf`), 0 is `undefined` and 1 is `null`, so zeroed memory means `undefined` and a wider union needs no new tag. A literal always uses the tag of its base type.
+- `T[]`, `Allocator` or a class combined with only `null` or `undefined` is a plain nullable pointer. A union of literals with one base type is lowered as that base type.
+- Narrowing lives in `Flow.narrowed`, keyed by variable and property path. A narrowed read is a `CastExpression` that is checked when the program runs, because a call or closure can change the value after the check.
+- The parser records which names a loop assigns, so the checker can forget those narrowings when the loop starts.
+- A class value can sit in a union under the tag of a base class. `convertDowncast` looks at the real class through its method table.
+- A generic declaration keeps its tokens (`Blueprint`). Each new set of type arguments parses them again into its own syntax tree, with `Bindings` from parameter names to types.
+- Instances that never stop growing are a compile error: 100 levels deep, 200 levels of nesting in the name, or a name over 5000 characters.
+- Every `Span` holds a file index. Type names are looked up in the file their span points to, so generic code works when used from another file.
+- An imported name is a `Symbol` with an `alias`. `ns.name` turns into an identifier called `ns.name`.
+- Files run in JavaScript order. Files reached only through `import type` are checked but never run.
+- For panics, all files share one line numbering, and `printSite` in the runtime turns it back into a file and line.
+- `import` finds `./x.ts`, then `./x/index.ts`.
+
+## Error, tuple, iterator and generator design
+
+- The prelude is a hidden file called `<built-in>`. Names fall back to it. Errors inside it are shown at the user's code (`placeErrors`), and debug leak reports hide its lines when the user's own lines explain the leak.
+- A function that can throw returns `{T, ptr}`. `finishThrows` finds these functions by repeating until nothing changes. There is no unwinding.
+- A tuple is an LLVM struct passed by value and cannot be changed. Indexing one by a variable, looping over it or calling an array method turns it into a `FixedArray` first (`openTuple`).
+- `as` on a union, class or interface emits a check (`emitAssertion`).
+- `for...of` frees the iterator, and the iterable too if it was created in the loop header (`CallExpression::isFresh`).
+- `Map` and `Set` keep insertion-ordered arrays plus an open-addressing table. They do not compact while an iterator is open. They do not own keys or values. `-0` is stored as `0`.
+- Generators are LLVM coroutines. Their state is in the prelude `Generator` object. Freeing one resumes it with `isClosing`, so `finally`, `defer` and `using` run. The object comes from `trust_create_generator`, which must not have noalias attributes, or release builds lose the value passed to `next`.
+- An overload's result is cast from the body's type and checked when the program runs.
+- A tight generator loop took 0.27 s of CPU time for 100 million values, against 1.65 s in Node. `%` on `number` is much slower than in Node (2.7 s against 0.2 s for 100 million): not looked into.
+
 ## Known gaps
+
+- Errors have no `cause` or `stack`, and `catch` cannot destructure. An error freed through an interface type leaks its message.
+- Tuples have no optional or rest elements. A class cannot be combined with `&`. `Record<string, T>` is refused in favour of `Map`.
+- `Map` and `Set` keys cannot be tuples, slices, `FixedArray`, functions or allocators.
+- Generators: no `throw()`, no outer variables in nested ones, no rest parameters, no `yield` in `defer` or `finally`, and `yield*` does not pass sent values on. One with a return type cannot be passed as `Iterable<T>`.
+- Arrays cannot be passed as `Iterable<T>`. `Array.from` takes one argument.
+- Overloads cannot have type parameters or sit in interfaces.
+- `any`, `unknown` and `Number.isNaN` are not supported.
+
+- `const x = "a"` has type `string`, not `"a"`.
+- Optional methods, optional parameters in function types, `void` or `FixedArray` in a union, and assigning to a property of a union are not supported.
+- Passing `undefined` for a parameter with a default value is a compile error.
+- `flag ? 1 : "a"` and `count || "a"` need a union type written around them. `return flag ? 1 : "a"` works, `const x = flag ? 1 : "a"` does not.
+- An object without an optional property does not convert to an interface that has one. Object literals do.
+- `instanceof` does not work on a value typed as an interface or with a generic class.
+- `.length` on a union such as `string | number[]` needs narrowing first, and so do methods, unless a shared base class has them.
+- In a branch that contradicts an earlier check, TypeScript treats the value as `never` and accepts anything. trust reports an error.
+- Generic arrow functions, nested generic functions, generic methods in interfaces, overriding generic methods, and static fields in generic classes are not supported.
+- A top-level `var` cannot be used inside a function.
 
 - Objects are freed with the current allocator, not the one that made them. Debug builds catch a mismatch.
 - A base constructor that calls an overridden method sees unset derived fields.
@@ -156,19 +214,26 @@ Median times. 7 runs for trust and Rust, 3 for Node. trust `--release` on LLVM 2
 
 These cover only math, loops and calls.
 
-Memory benchmarks, 2026-12-27, same machine on battery in Low Power Mode, median of 5. Do not compare them with the table above.
+All other benchmarks, 2026-12-28, same machine on battery in Low Power Mode, median of 5, runs interleaved with Rust. Do not compare them with the table above.
 
 | Program | trust | Rust |
 |---|---|---|
-| sieve | 1551 ms | 1322 ms |
-| matrix | 683 ms | 689 ms |
-| push | 463 ms | 455 ms |
-| strings | 858 ms | 930 ms |
-| arena (strings with an arena) | 701 ms | |
-| shapes (virtual calls) | 555 ms | 547 ms |
-| trees (objects) | 608 ms | 599 ms |
-| callbacks (map, filter, reduce) | 613 ms | 563 ms |
-| sort | 571 ms | 275 ms |
+| sieve | 1493 ms | 1221 ms |
+| matrix | 678 ms | 680 ms |
+| push | 424 ms | 415 ms |
+| strings | 882 ms | 913 ms |
+| arena (strings with an arena) | 693 ms | |
+| shapes (virtual calls) | 553 ms | 544 ms |
+| trees (objects) | 590 ms | 569 ms |
+| callbacks (map, filter, reduce) | 560 ms | 495 ms |
+| sort | 568 ms | 262 ms |
+| unions (against a Rust enum) | 305 ms | 328 ms |
+| generics (binary heap) | 287 ms | 200 ms |
+| errors (against `Result` with a boxed error) | 842 ms | 593 ms |
+| maps (against `HashMap`, which keeps no order) | 427 ms | 260 ms |
+| generators (against a hand-written Rust iterator) | 1430 ms | 583 ms |
+
+The last three are the median of 11 runs. Why these three and the generic heap are slower than Rust has not been looked into.
 
 ## Releases
 

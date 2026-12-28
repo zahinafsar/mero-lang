@@ -1,0 +1,42 @@
+parsed 10
+finally 5
+ok
+ParseError line 3: negative 3
+finally -3
+parse
+RangeProblem too big: 500
+finally 500
+range
+no error
+outer done
+outer saw line 1: negative
+outer done
+again parse
+outer saw too big: 101
+outer done
+again range
+5203
+2
+map failed
+visit 5
+visit 3
+forEach failed
+sort failed
+30
+apply failed
+2 -1 999
+base
+base
+go failed
+child
+failed negative account
+failed
+failed negative balance
+failed
+failed empty
+failed
+large
+right order
+plain 0 true false
+abb-3 end
+join failed

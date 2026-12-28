@@ -1,0 +1,10 @@
+#write test.ts {
+function f(value: number): string;
+function f(value: number): number {
+  return value;
+}
+f(1);
+#}
+#check errors {
+test.ts:1:1: error: this signature returns 'string' but the body returns 'number'
+#}

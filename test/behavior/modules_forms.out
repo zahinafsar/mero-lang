@@ -1,0 +1,7 @@
+15 1 2 3 3
+visit a
+visit b
+visit c
+<collector 3> 1+2+3 <named>
+true <collector 1>
+20 4 ten is high 4

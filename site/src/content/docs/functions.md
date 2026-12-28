@@ -52,6 +52,22 @@ console.log(power(3), power(2, 10), sum(1, 2, 3));
 9 1024 6
 ```
 
+A parameter with `?` can be left out. It is then `undefined`, so [check it](../unions/) before using it:
+
+```ts
+function greet(name: string, title?: string): void {
+  console.log(title ?? "Dear", name);
+}
+
+greet("Ada");
+greet("Ada", "Countess");
+```
+
+```text
+Dear Ada
+Countess Ada
+```
+
 The array behind a rest parameter is freed when the call ends, so do not keep it. Default values do not carry over when a function is stored in a variable with a function type.
 
 ## Functions as values
@@ -146,6 +162,32 @@ using text = greeting("Ada");
 console.log(text);
 ```
 
+## Overloads
+
+List several signatures to give each kind of argument its own result type. The last one holds the body:
+
+```ts
+function double(value: string): string;
+function double(value: number): number;
+function double(value: string | number): string | number {
+  if (typeof value === "string") {
+    return value + value;
+  }
+  return value * 2;
+}
+
+console.log(double(4) + 1);
+using text = double("ab");
+console.log(text);
+```
+
+```text
+9
+abab
+```
+
+The program checks the result when it runs, and panics if the body returns a type the signature does not promise.
+
 ## Not supported yet
 
-Optional parameters (`name?: string`), overloads, generic functions, and comparing two functions.
+Overloads with type parameters or in interfaces, optional parameters in function types, and comparing two functions.

@@ -1,6 +1,6 @@
 #write test.ts {
-let a = 1 satisfies number;
+const value = { size: "big" } satisfies { size: number };
 #}
 #check errors {
-test.ts:1:11: error: 'satisfies' is not supported yet
+test.ts:1:31: error: '{ size: string }' does not satisfy '{ size: number }'
 #}

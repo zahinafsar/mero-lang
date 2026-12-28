@@ -1,0 +1,8 @@
+#write test.ts {
+function f(values: readonly number[]): void {
+  values.push(1);
+}
+#}
+#check errors {
+test.ts:2:10: error: 'readonly number[]' cannot be changed
+#}

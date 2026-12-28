@@ -1,0 +1,38 @@
+#write a.ts {
+import { b } from "./test";
+export const a = b + 1;
+#}
+#write test.ts {
+import { a } from "./a";
+export const b = 1;
+console.log(a);
+#}
+#check errors {
+a.ts:2:18: error: 'b' is used before it is declared
+#}
+#write a.ts {
+import { read } from "./test";
+export const a = read();
+#}
+#write test.ts {
+import { a } from "./a";
+const b = 1;
+export function read(): number {
+  return b;
+}
+console.log(a);
+#}
+#check errors {
+a.ts:2:18: error: this call can use 'b' before it is declared
+#}
+#write a.ts {
+import { B } from "./test";
+export class A extends B {}
+#}
+#write test.ts {
+import { A } from "./a";
+export class B extends A {}
+#}
+#check errors {
+a.ts:2:14: error: 'A' cannot extend itself
+#}

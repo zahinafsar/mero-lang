@@ -1,6 +1,8 @@
 #write test.ts {
-yield 1;
+function f(): void {
+  yield 1;
+}
 #}
 #check errors {
-test.ts:1:1: error: 'yield' is not supported yet
+test.ts:2:3: error: 'yield' only works inside a generator, which starts with function*
 #}

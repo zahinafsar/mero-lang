@@ -1,0 +1,7 @@
+#write test.ts {
+using map = new Map<string, number>();
+map.set("a", "b");
+#}
+#check errors {
+test.ts:2:14: error: type 'string' cannot be used as 'number'
+#}

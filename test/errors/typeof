@@ -1,6 +1,7 @@
 #write test.ts {
-let a = typeof 1;
+function f(): void {}
+let a = typeof f();
 #}
 #check errors {
-test.ts:1:9: error: 'typeof' is not supported yet
+test.ts:2:9: error: a void value has no type to look at
 #}

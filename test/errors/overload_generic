@@ -1,0 +1,9 @@
+#write test.ts {
+function f<T>(value: T): T;
+function f<T>(value: T): T {
+  return value;
+}
+#}
+#check errors {
+test.ts:1:1: error: overloads with type parameters are not supported yet
+#}

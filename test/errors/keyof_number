@@ -1,0 +1,6 @@
+#write test.ts {
+type Keys = keyof number;
+#}
+#check errors {
+test.ts:1:13: error: 'keyof' needs an object type, not 'number'
+#}

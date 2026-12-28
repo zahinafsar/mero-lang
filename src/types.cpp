@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <memory>
 #include <utility>
@@ -83,6 +84,70 @@ std::string signatureName(const Signature &signature) {
   return text + ") => " + typeName(signature.result);
 }
 
+std::string literalName(const Literal &literal) {
+  if (literal.base == Type::String) {
+    return "\"" + literal.text + "\"";
+  }
+  if (literal.base == Type::Boolean) {
+    if (literal.isTrue) {
+      return "true";
+    }
+    return "false";
+  }
+  std::array<char, 32> buffer;
+  std::to_chars_result result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), literal.number);
+  return std::string(buffer.data(), result.ptr);
+}
+
+std::string unionName(const std::vector<Type> &members) {
+  std::string text;
+  for (Type member : members) {
+    if (!text.empty()) {
+      text += " | ";
+    }
+    if (member.kind == TypeKind::Function) {
+      text += "(" + typeName(member) + ")";
+    } else {
+      text += typeName(member);
+    }
+  }
+  return text;
+}
+
+Type createLiteral(Literal literal) {
+  static std::vector<std::unique_ptr<Literal>> known;
+  Type type;
+  type.kind = TypeKind::Literal;
+  for (const std::unique_ptr<Literal> &candidate : known) {
+    if (candidate->base == literal.base && candidate->text == literal.text &&
+        candidate->number == literal.number && candidate->isTrue == literal.isTrue) {
+      type.literal = candidate.get();
+      return type;
+    }
+  }
+  known.push_back(std::make_unique<Literal>(std::move(literal)));
+  type.literal = known.back().get();
+  return type;
+}
+
+bool containsType(const std::vector<Type> &types, Type type) {
+  return std::find(types.begin(), types.end(), type) != types.end();
+}
+
+bool isSameUnion(const std::vector<Type> &left, const std::vector<Type> &right) {
+  for (Type type : left) {
+    if (!containsType(right, type)) {
+      return false;
+    }
+  }
+  for (Type type : right) {
+    if (!containsType(left, type)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 std::string shapeName(const Shape &shape) {
   if (!shape.name.empty()) {
     return shape.name;
@@ -103,7 +168,7 @@ std::string shapeName(const Shape &shape) {
 }
 
 bool Type::operator==(const Type &other) const {
-  if (kind != other.kind || length != other.length) {
+  if (kind != other.kind || length != other.length || isReadonly != other.isReadonly) {
     return false;
   }
   if (kind == TypeKind::Object) {
@@ -114,6 +179,18 @@ bool Type::operator==(const Type &other) const {
   }
   if (kind == TypeKind::Enum) {
     return enumeration == other.enumeration;
+  }
+  if (kind == TypeKind::Literal) {
+    return literal == other.literal;
+  }
+  if (kind == TypeKind::Tuple) {
+    if (isStep != other.isStep || (isStep && *element != *other.element)) {
+      return false;
+    }
+    return alternatives == other.alternatives || alternatives->members == other.alternatives->members;
+  }
+  if (kind == TypeKind::Union) {
+    return alternatives == other.alternatives || isSameUnion(alternatives->members, other.alternatives->members);
   }
   if (element == nullptr || element == other.element) {
     return element == other.element;
@@ -135,6 +212,137 @@ Type objectOf(Shape *shape) {
   type.kind = TypeKind::Object;
   type.shape = shape;
   return type;
+}
+
+Type textLiteral(const std::string &text) {
+  Literal literal;
+  literal.base = Type::String;
+  literal.text = text;
+  return createLiteral(std::move(literal));
+}
+
+Type numberLiteral(double number) {
+  Literal literal;
+  literal.base = Type::Number;
+  literal.number = number;
+  return createLiteral(std::move(literal));
+}
+
+Type booleanLiteral(bool isTrue) {
+  Literal literal;
+  literal.base = Type::Boolean;
+  literal.isTrue = isTrue;
+  return createLiteral(std::move(literal));
+}
+
+std::vector<Type> alternativesOf(Type type) {
+  if (type.kind == TypeKind::Union) {
+    return type.alternatives->members;
+  }
+  if (type == Type::Never) {
+    return {};
+  }
+  return {type};
+}
+
+Type unionOf(const std::vector<Type> &types) {
+  std::vector<Type> flat;
+  for (Type type : types) {
+    for (Type member : alternativesOf(type)) {
+      if (!containsType(flat, member)) {
+        flat.push_back(member);
+      }
+    }
+  }
+  if (containsType(flat, booleanLiteral(true)) && containsType(flat, booleanLiteral(false)) &&
+      !containsType(flat, Type::Boolean)) {
+    *std::find(flat.begin(), flat.end(), booleanLiteral(true)) = Type::Boolean;
+  }
+  std::vector<Type> members;
+  for (Type member : flat) {
+    if (member.kind != TypeKind::Literal || !containsType(flat, member.literal->base)) {
+      members.push_back(member);
+    }
+  }
+  if (members.empty()) {
+    return Type::Never;
+  }
+  if (members.size() == 1) {
+    return members[0];
+  }
+  static std::vector<std::unique_ptr<Alternatives>> known;
+  known.push_back(std::make_unique<Alternatives>(Alternatives{std::move(members)}));
+  Type type;
+  type.kind = TypeKind::Union;
+  type.alternatives = known.back().get();
+  return type;
+}
+
+bool hasAlternative(Type type, Type candidate) {
+  return containsType(alternativesOf(type), candidate);
+}
+
+Type widenLiteral(Type type) {
+  if (type.kind == TypeKind::Literal) {
+    return type.literal->base;
+  }
+  if (type.kind != TypeKind::Union) {
+    return type;
+  }
+  std::vector<Type> members;
+  for (Type member : type.alternatives->members) {
+    members.push_back(widenLiteral(member));
+  }
+  return unionOf(members);
+}
+
+std::string typeOfName(Type type) {
+  type = widenLiteral(type);
+  if (type == Type::String || (type.kind == TypeKind::Enum && type.enumeration->isText)) {
+    return "string";
+  }
+  if (type == Type::Boolean) {
+    return "boolean";
+  }
+  if (type == Type::Undefined) {
+    return "undefined";
+  }
+  if (isNumeric(type) || type.kind == TypeKind::Enum) {
+    return "number";
+  }
+  if (type.kind == TypeKind::Function) {
+    return "function";
+  }
+  return "object";
+}
+
+std::optional<Type> literalBase(Type type) {
+  std::optional<Type> base;
+  for (Type member : alternativesOf(type)) {
+    if (member.kind != TypeKind::Literal || (base && *base != member.literal->base)) {
+      return std::nullopt;
+    }
+    base = member.literal->base;
+  }
+  return base;
+}
+
+bool isNullish(Type type) {
+  return type == Type::Null || type == Type::Undefined;
+}
+
+bool hasNullish(Type type) {
+  return hasAlternative(type, Type::Null) || hasAlternative(type, Type::Undefined);
+}
+
+Type withoutNullish(Type type) {
+  std::vector<Type> kept;
+  for (Type member : alternativesOf(type)) {
+    if (!isNullish(member)) {
+      kept.push_back(member);
+    }
+  }
+  return unionOf(kept);
 }
 
 Shape *createShape(const std::string &name) {
@@ -170,7 +378,47 @@ Type sequenceOf(TypeKind kind, Type element, uint64_t length) {
   return type;
 }
 
+Type readonlyOf(Type type) {
+  if (type.kind == TypeKind::Array) {
+    type.isReadonly = true;
+  }
+  return type;
+}
+
+Type tupleOf(std::vector<Type> elements) {
+  static std::vector<std::unique_ptr<Alternatives>> known;
+  known.push_back(std::make_unique<Alternatives>(Alternatives{std::move(elements)}));
+  Type type;
+  type.kind = TypeKind::Tuple;
+  type.alternatives = known.back().get();
+  return type;
+}
+
+Type stepOf(Type value, Type result) {
+  Type type = tupleOf({Type::Boolean, unionOf({value, result})});
+  type.isStep = true;
+  static std::vector<std::unique_ptr<Type>> known;
+  known.push_back(std::make_unique<Type>(tupleOf({value, result})));
+  type.element = known.back().get();
+  return type;
+}
+
 std::string typeName(Type type) {
+  if (type == Type::Null) {
+    return "null";
+  }
+  if (type == Type::Undefined) {
+    return "undefined";
+  }
+  if (type == Type::Never) {
+    return "never";
+  }
+  if (type.kind == TypeKind::Literal) {
+    return literalName(*type.literal);
+  }
+  if (type.kind == TypeKind::Union) {
+    return unionName(type.alternatives->members);
+  }
   if (type.kind == TypeKind::Object) {
     return shapeName(*type.shape);
   }
@@ -180,8 +428,30 @@ std::string typeName(Type type) {
   if (type.kind == TypeKind::Enum) {
     return type.enumeration->name;
   }
+  if (type.isStep) {
+    const std::vector<Type> &parts = type.element->alternatives->members;
+    std::string text = "IteratorResult<" + typeName(parts[0]);
+    if (parts[1] != Type::Undefined) {
+      text += ", " + typeName(parts[1]);
+    }
+    return text + ">";
+  }
+  if (type.kind == TypeKind::Tuple) {
+    std::string text = "[";
+    for (Type element : type.alternatives->members) {
+      if (text.size() > 1) {
+        text += ", ";
+      }
+      text += typeName(element);
+    }
+    return text + "]";
+  }
+  if (type.kind == TypeKind::Array && type.isReadonly) {
+    type.isReadonly = false;
+    return "readonly " + typeName(type);
+  }
   if (type.kind == TypeKind::Array) {
-    if (type.element->kind == TypeKind::Function) {
+    if ((type.element->kind == TypeKind::Array && type.element->isReadonly) || type.element->kind == TypeKind::Function || type.element->kind == TypeKind::Union) {
       return "(" + typeName(*type.element) + ")[]";
     }
     return typeName(*type.element) + "[]";
@@ -227,6 +497,23 @@ bool isSequence(Type type) {
 }
 
 uint64_t storageSize(Type type) {
+  if (type.kind == TypeKind::Literal) {
+    return storageSize(type.literal->base);
+  }
+  if (type.kind == TypeKind::Union) {
+    uint64_t largest = 0;
+    for (Type member : type.alternatives->members) {
+      largest = std::max(largest, storageSize(member));
+    }
+    return (largest + 7) / 8 * 8 + 8;
+  }
+  if (type.kind == TypeKind::Tuple) {
+    uint64_t total = 0;
+    for (Type element : type.alternatives->members) {
+      total += (storageSize(element) + 7) / 8 * 8;
+    }
+    return total;
+  }
   if (type.kind == TypeKind::FixedArray) {
     return storageSize(*type.element) * type.length;
   }
@@ -251,6 +538,12 @@ int bitWidth(Type type) {
   case TypeKind::Object:
   case TypeKind::Function:
   case TypeKind::Enum:
+  case TypeKind::Null:
+  case TypeKind::Undefined:
+  case TypeKind::Never:
+  case TypeKind::Literal:
+  case TypeKind::Union:
+  case TypeKind::Tuple:
     return 0;
   case TypeKind::Boolean:
     return 1;
@@ -275,6 +568,23 @@ int bitWidth(Type type) {
 bool widensTo(Type from, Type to) {
   if (from == to) {
     return true;
+  }
+  if (from.kind == TypeKind::Array && to.kind == TypeKind::Array) {
+    return to.isReadonly && *from.element == *to.element;
+  }
+  if (from.kind == TypeKind::Tuple && to.kind == TypeKind::Tuple) {
+    const std::vector<Type> &given = from.alternatives->members;
+    const std::vector<Type> &wanted = to.alternatives->members;
+    bool fits = given.size() == wanted.size();
+    for (size_t index = 0; fits && index < given.size(); index++) {
+      bool isInside = true;
+      for (Type member : alternativesOf(given[index])) {
+        isInside = isInside && (hasAlternative(wanted[index], member) ||
+                                (member.kind == TypeKind::Literal && hasAlternative(wanted[index], member.literal->base)));
+      }
+      fits = isInside || widensTo(given[index], wanted[index]);
+    }
+    return fits;
   }
   if (from == Type::Float32) {
     return to == Type::Number;

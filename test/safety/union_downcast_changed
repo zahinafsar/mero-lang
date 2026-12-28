@@ -1,0 +1,37 @@
+#write test.ts {
+class A { x = 1; }
+class B extends A { y = 2; }
+class Holder { item: A; constructor(item: A) { this.item = item; } }
+function swap(holder: Holder, item: A): void {
+  holder.item = item;
+}
+using a = new A();
+using b = new B();
+using holder = new Holder(b);
+if (holder.item instanceof B) {
+  console.log(holder.item.y);
+  swap(holder, a);
+  console.log(holder.item.y);
+}
+#}
+#check debug stdout {
+2
+#}
+#check debug panic {
+panic: this value changed after it was checked
+  at test.ts:13:22
+#}
+#check release stdout {
+2
+#}
+#check release panic {
+panic: this value changed after it was checked
+  at test.ts:13:22
+#}
+#check release-fast stdout {
+2
+#}
+#check release-fast panic {
+panic: this value changed after it was checked
+  at test.ts:13:22
+#}

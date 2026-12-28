@@ -69,6 +69,8 @@ area 9
 - A method that replaces another one must have the same parameter and return types.
 - `Square[]` cannot be used as `Shape[]`. Declare the array as `Shape[]` from the start.
 
+`value instanceof Square` tells you whether a `Shape` is really a `Square`, and [narrows](../unions/#ways-to-narrow) it.
+
 `implements` checks that a class fits an [interface](../objects/#interfaces-and-types).
 
 ## Cleanup with dispose
@@ -100,4 +102,4 @@ If a base constructor calls a method that a derived class replaces, the derived 
 
 ## Not supported yet
 
-Generic classes, `instanceof`, class expressions, classes inside functions, and using a method as a value. Write `() => counter.increase()` instead.
+Class expressions, classes inside functions, and using a method as a value. Write `() => counter.increase()` instead.

@@ -1,6 +1,106 @@
 #write test.ts {
 export const a = 1;
+export { a };
 #}
 #check errors {
-test.ts:1:1: error: 'export' is not supported yet
+test.ts:2:10: error: 'a' is exported twice
+#}
+#write test.ts {
+export { a };
+#}
+#check errors {
+test.ts:1:10: error: cannot find 'a'
+#}
+#write test.ts {
+const a = 1;
+export a;
+#}
+#check errors {
+test.ts:2:8: error: expected a declaration after 'export' but found 'a'
+#}
+#write test.ts {
+export default 1;
+export default 2;
+#}
+#check errors {
+test.ts:2:1: error: 'default' is already declared in this scope
+#}
+#write test.ts {
+export default class {}
+#}
+#check errors {
+test.ts:1:16: error: a class needs a name here
+#}
+#write test.ts {
+if (true) {
+  export const a = 1;
+}
+#}
+#check errors {
+test.ts:2:3: error: 'export' is only allowed at the top level of a file
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write test.ts {
+export { missing } from "./a";
+#}
+#check errors {
+test.ts:1:10: error: './a' does not export 'missing'
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write b.ts {
+export const value = 3;
+#}
+#write c.ts {
+export * from "./a";
+export * from "./b";
+#}
+#write test.ts {
+import { value } from "./c";
+#}
+#check errors {
+c.ts:2:8: error: 'value' is exported by more than one of these files
+#}
+#write a.ts {
+export const value = 1;
+export let count = 0;
+export class Box {
+  size = 1;
+}
+export interface Shape {
+  size: number;
+}
+export function run(): void {}
+const hidden = 2;
+#}
+#write b.ts {
+export type { Box } from "./a";
+#}
+#write test.ts {
+import { Box } from "./b";
+using box = new Box();
+#}
+#check errors {
+test.ts:2:13: error: 'Box' is only imported or exported as a type, so it cannot be used as a value
 #}

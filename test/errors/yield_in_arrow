@@ -1,0 +1,8 @@
+#write test.ts {
+function* f(): Generator<number> {
+  const g = () => { yield 1; };
+}
+#}
+#check errors {
+test.ts:2:21: error: 'yield' only works inside a generator, which starts with function*
+#}

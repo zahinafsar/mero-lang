@@ -1,0 +1,8 @@
+#write test.ts {
+function* f(...values: number[]): Generator<number> {
+  yield values[0];
+}
+#}
+#check errors {
+test.ts:1:16: error: a generator cannot have a rest parameter yet, pass an array instead
+#}

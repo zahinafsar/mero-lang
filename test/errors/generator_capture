@@ -1,0 +1,10 @@
+#write test.ts {
+function outer(value: number): void {
+  const inner = function* (): Generator<number> {
+    yield value;
+  };
+}
+#}
+#check errors {
+test.ts:2:17: error: a generator cannot use 'value' from the function around it yet, so pass it as a parameter
+#}

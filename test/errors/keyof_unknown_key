@@ -1,0 +1,7 @@
+#write test.ts {
+interface A { a: number; }
+const key: keyof A = "b";
+#}
+#check errors {
+test.ts:2:22: error: type 'string' cannot be used as '"a"'
+#}

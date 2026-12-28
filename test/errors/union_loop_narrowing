@@ -1,0 +1,26 @@
+#write test.ts {
+function f(): string | null {
+  return null;
+}
+let a: string | null = "x";
+while (a !== null) {
+  a = f();
+  console.log(a.length);
+}
+#}
+#check errors {
+test.ts:7:17: error: this can be 'null', check it before using 'length'
+#}
+#write test.ts {
+interface N { next: N | null }
+function f(start: N): void {
+  let node: N | null = start;
+  for (let i = 0; i < 3; i++) {
+    const next: N | null = node.next;
+    node = next;
+  }
+}
+#}
+#check errors {
+test.ts:5:33: error: this can be 'null', check it before using 'next'
+#}

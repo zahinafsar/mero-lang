@@ -29,11 +29,19 @@ enum class TypeKind {
   Object,
   Function,
   Enum,
+  Null,
+  Undefined,
+  Never,
+  Literal,
+  Union,
+  Tuple,
 };
 
 struct Shape;
 struct Signature;
 struct Enumeration;
+struct Literal;
+struct Alternatives;
 struct ClassStatement;
 struct FunctionStatement;
 
@@ -41,10 +49,14 @@ struct Type {
   TypeKind kind = TypeKind::Void;
   const Type *element = nullptr;
   uint64_t length = 0;
+  bool isReadonly = false;
+  bool isStep = false;
 
   Shape *shape = nullptr;
   const Signature *signature = nullptr;
   const Enumeration *enumeration = nullptr;
+  const Literal *literal = nullptr;
+  const Alternatives *alternatives = nullptr;
 
   bool operator==(const Type &other) const;
 
@@ -62,6 +74,9 @@ struct Type {
   static const Type Unumber32;
   static const Type Unumber64;
   static const Type Allocator;
+  static const Type Null;
+  static const Type Undefined;
+  static const Type Never;
 };
 
 inline constexpr Type Type::Void{TypeKind::Void};
@@ -78,6 +93,20 @@ inline constexpr Type Type::Unumber16{TypeKind::Unumber16};
 inline constexpr Type Type::Unumber32{TypeKind::Unumber32};
 inline constexpr Type Type::Unumber64{TypeKind::Unumber64};
 inline constexpr Type Type::Allocator{TypeKind::Allocator};
+inline constexpr Type Type::Null{TypeKind::Null};
+inline constexpr Type Type::Undefined{TypeKind::Undefined};
+inline constexpr Type Type::Never{TypeKind::Never};
+
+struct Literal {
+  Type base;
+  std::string text;
+  double number = 0;
+  bool isTrue = false;
+};
+
+struct Alternatives {
+  std::vector<Type> members;
+};
 
 struct Signature {
   std::vector<Type> parameters;
@@ -108,6 +137,7 @@ struct Member {
   Type type;
   MemberKind kind = MemberKind::Field;
   bool isReadonly = false;
+  bool isOptional = false;
   Access access = Access::Public;
   const ClassStatement *owner = nullptr;
   FunctionStatement *method = nullptr;
@@ -116,6 +146,8 @@ struct Member {
 
 struct Shape {
   std::string name;
+  const void *origin = nullptr;
+  std::vector<Type> arguments;
   std::vector<Member> members;
   ClassStatement *declaration = nullptr;
   bool isComplete = false;
@@ -133,8 +165,23 @@ struct NumericConstant {
 };
 
 Type sequenceOf(TypeKind kind, Type element, uint64_t length = 0);
+Type readonlyOf(Type type);
+Type tupleOf(std::vector<Type> elements);
+Type stepOf(Type value, Type result);
 Type functionOf(std::vector<Type> parameters, Type result);
 Type objectOf(Shape *shape);
+Type textLiteral(const std::string &text);
+Type numberLiteral(double number);
+Type booleanLiteral(bool isTrue);
+Type unionOf(const std::vector<Type> &types);
+std::vector<Type> alternativesOf(Type type);
+bool hasAlternative(Type type, Type candidate);
+Type widenLiteral(Type type);
+bool isNullish(Type type);
+bool hasNullish(Type type);
+Type withoutNullish(Type type);
+std::optional<Type> literalBase(Type type);
+std::string typeOfName(Type type);
 Shape *createShape(const std::string &name);
 const std::vector<std::unique_ptr<Shape>> &allShapes();
 void completeShape(Shape &shape);

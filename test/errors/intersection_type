@@ -1,6 +1,7 @@
 #write test.ts {
-let a: number & string = 1;
+type Both = { a: number } & { a: string };
+let value: Both;
 #}
 #check errors {
-test.ts:1:15: error: this kind of type is not supported yet
+test.ts:1:29: error: 'a' has different types in '{ a: number }' and '{ a: string }'
 #}

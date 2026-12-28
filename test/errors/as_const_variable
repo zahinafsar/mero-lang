@@ -1,0 +1,7 @@
+#write test.ts {
+let value = 1;
+const other = value as const;
+#}
+#check errors {
+test.ts:2:21: error: 'as const' only works on values written out in place
+#}

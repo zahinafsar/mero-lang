@@ -7,7 +7,7 @@ description: Every option of the trust command.
 trust build <file.ts> [options]
 ```
 
-`trust build` compiles one `.ts` file into a program.
+`trust build` compiles a `.ts` file, and every file it [imports](../modules/), into one program.
 
 | Option | Effect |
 |---|---|

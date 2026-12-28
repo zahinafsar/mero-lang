@@ -1,0 +1,8 @@
+#write test.ts {
+function* f(): Generator<number> {
+  yield "a";
+}
+#}
+#check errors {
+test.ts:2:9: error: type 'string' cannot be used as 'number'
+#}

@@ -1,0 +1,7 @@
+#write test.ts {
+const pair: [number, string] = [1, "a"];
+console.log(pair[2]);
+#}
+#check errors {
+test.ts:2:18: error: '[number, string]' has only 2 values
+#}

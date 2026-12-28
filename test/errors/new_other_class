@@ -1,6 +1,6 @@
 #write test.ts {
-let a = new Map();
+const value = new Map();
 #}
 #check errors {
-test.ts:1:9: error: cannot find class 'Map'
+test.ts:1:15: error: cannot tell what 'K' is here, write it as Map<...>
 #}

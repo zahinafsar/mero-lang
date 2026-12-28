@@ -1,0 +1,7 @@
+#write test.ts {
+using map = new Map<string, number>();
+const value: number = map.get("a");
+#}
+#check errors {
+test.ts:2:27: error: type 'number | undefined' cannot be used as 'number'
+#}

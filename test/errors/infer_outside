@@ -1,0 +1,6 @@
+#write test.ts {
+type A = infer T;
+#}
+#check errors {
+test.ts:1:10: error: 'infer' is only allowed after 'extends' in a conditional type
+#}

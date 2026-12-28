@@ -28,6 +28,11 @@ A panic stops a running program. It prints the reason and position to stderr, an
 | `division by zero` | An integer was divided by zero with `/` or `%` | Every build |
 | `index 3 is out of bounds for length 3` | An array or string was read or changed outside its length | Debug and `--release` |
 | `pop from an empty array` | `pop()` was called with nothing left | Every build |
+| `this value is null or undefined` | `!` was used on a value that was missing | Every build |
+| `this value changed after it was checked` | A value got another type between the [check](../unions/#when-a-value-changes-after-the-check) and its use | Every build |
+| `this value is not a 'string'` | A value cast with [`as`](../tuples-and-casts/#as) had another type | Every build |
+| `this yield needs a value, so call next with one` | A [generator](../iterators/#calling-next-yourself) expected a value from `next` | Every build |
+| `this generator is already running` | A generator called its own `next` | Every build |
 | `use after free` | Memory was used after it was freed | Debug builds |
 | `double free` | The same memory was freed twice | Debug builds |
 | `this function was only valid during the call it was passed to` | A closure passed directly as an argument was kept and used later | Debug builds |
@@ -36,4 +41,4 @@ A panic stops a running program. It prints the reason and position to stderr, an
 
 `use after free` and `double free` also show where the memory was freed.
 
-There is no way to catch a panic. Error handling is still being designed.
+A panic cannot be caught. For problems a program can recover from, use [`throw` and `catch`](../error-handling/).

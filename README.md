@@ -2,7 +2,7 @@
 
 A small programming language that compiles to machine code. `trust build main.ts` produces a native binary, with no virtual machine and no garbage collector.
 
-**Status:** early. Milestones 1 to 3 of 10 are done. Math, functions, strings, arrays, objects, classes, closures and manual memory work on macOS arm64. Generics, unions, error handling and modules do not exist yet.
+**Status:** early. Milestones 1 to 4 of 10 are done. Functions, classes, closures, unions, generics, modules, error handling, `Map`, `Set`, generators and manual memory work on macOS arm64. Files, networking and packages do not exist yet.
 
 ## Try it
 
@@ -30,11 +30,30 @@ The layout follows Zig's `test` directory:
 | `test/safety` | Panics, leak reports, and what each build mode does |
 | `test/cli` | Options, output files, exit codes and error formatting |
 
-A behavior case is a `.ts` file with a matching `.out` file. Every other case is one file made of `#write`, `#check`, `#trust` and `#run` directives. A safety case checks all three build modes unless `#modes` lists fewer, for programs whose release behavior is undefined.
+A behavior case is a `.ts` file with a matching `.out` file. If it imports other files, they sit in a folder with the same name. Every other case is one file made of `#write`, `#check`, `#trust` and `#run` directives. A safety case checks all three build modes unless `#modes` lists fewer, for programs whose release behavior is undefined.
 
 When a feature lands, its "not supported yet" case in `test/errors` becomes a behavior case.
 
 GitHub Actions runs the suite on every push to `main` and every pull request (`.github/workflows/ci.yml`).
+
+## Benchmarks
+
+Median run time in milliseconds on an M3 Pro, trust with `--release` and Rust with `opt-level=3`:
+
+| Program | trust | Rust |
+|---|---|---|
+| `fib` (calls) | 2636 | 2751 |
+| `mandelbrot` (floats) | 1282 | 1277 |
+| `strings` | 882 | 913 |
+| `shapes` (virtual calls) | 553 | 544 |
+| `unions` | 305 | 328 |
+| `generics` (a generic heap) | 287 | 200 |
+| `errors` (throw and catch) | 842 | 593 |
+| `maps` | 427 | 260 |
+| `sort` | 568 | 262 |
+| `generators` | 1430 | 583 |
+
+`fib` and `mandelbrot` were measured on 2026-12-17, the others on 2026-12-28 in Low Power Mode, so compare across a row, not down a column. All the programs are in `benchmarks/`, and the full tables are on the [benchmarks page](site/src/content/docs/benchmarks.md).
 
 ## Release
 
@@ -61,14 +80,13 @@ npm run dev
 
 In order:
 
-1. [ ] Unions, `null` and `undefined`, with narrowing
-2. [ ] Generics
-3. [ ] `import` and `export`
+1. [ ] Files, directories and paths
+2. [ ] Arguments, environment variables and exit codes
+3. [ ] stdin, stdout and stderr
 
 ### Open decisions
 
 - [ ] Add a typed IR between the checker and LLVM, or keep generating directly from the syntax tree
-- [ ] How errors work: TypeScript `throw` and `catch`, Zig-style error values, or both
 - [ ] How async works without a garbage collector
 - [ ] License
 
@@ -108,7 +126,7 @@ Memory:
 - [ ] Allocators written in trust (classes now exist, not started)
 - [x] Explicit allocate and free
 - [x] `defer` and `using`
-- [ ] `errdefer` (needs error handling from milestone 4)
+- [x] `errdefer`
 - [x] Debug reports for leaks, double frees and use-after-free
 - [x] Clear panic when memory runs out
 - [x] Stack overflow detection
@@ -140,23 +158,25 @@ Arrays:
 - [x] `enum`
 - [x] Destructuring and spread
 - [x] Default and rest parameters
-- [ ] Optional parameters and properties (need `undefined` from milestone 4)
+- [x] Optional parameters and properties
 - [x] `switch`, labels, `var`, comma operator, variables without an initial value
 
-### 4. Full type system and modules
+### 4. Full type system and modules (done)
 
-- [ ] Generics for functions, classes and interfaces, with constraints
-- [ ] Unions, literal types, `null` and `undefined`
-- [ ] Narrowing with `typeof`, `instanceof`, `in` and discriminated unions
-- [ ] `?.`, `??`, `??=`, `&&=`, `||=` and non-null `!`
-- [ ] Intersections, tuples, `readonly`, `as`, `satisfies`
-- [ ] `keyof`, indexed access, mapped, conditional and template literal types
-- [ ] Built-in utility types such as `Partial`, `Pick` and `Record`
-- [ ] Function overloads
-- [ ] `import` and `export`, multi-file builds, circular import handling
-- [ ] Error handling
-- [ ] Iterators and generators
-- [ ] `Map` and `Set`
+- [x] Generics for functions, classes and interfaces, with constraints
+- [x] Unions, literal types, `null` and `undefined`
+- [x] Narrowing with `typeof`, `instanceof`, `in` and discriminated unions
+- [x] `?.`, `??`, `??=`, `&&=`, `||=` and non-null `!`
+- [x] Intersections, tuples, `readonly`, `as`, `satisfies`
+- [x] `keyof`, indexed access, mapped, conditional and template literal types
+- [x] Built-in utility types such as `Partial`, `Pick` and `Record`
+- [x] Function overloads
+- [x] `import` and `export`, multi-file builds, circular import handling
+- [x] Union and generic benchmarks
+- [x] Error handling: `throw` and `catch`, compiled as error values without stack unwinding
+- [x] Iterators and generators
+- [x] `Map` and `Set`
+- [x] Error, map and generator benchmarks
 
 ### 5. CLI library and first public release (0.1)
 
@@ -265,8 +285,14 @@ All of these must be true before 1.0:
 - `free` releases an array or object but not the values stored in it. Classes can do that in `dispose`
 - A base constructor that calls an overridden method sees the derived fields before they are set
 - Editors do not know `defer`, and report errors on it
-- Only one input file per build
+- Generic code is checked only for the types it is used with
+- `instanceof` does not work on a value typed as an interface
+- Generators inside functions cannot use outer variables, and a generator has no `throw()`
+- Tuples cannot have optional or rest elements
+- Arrays cannot be passed as `Iterable<T>`
+- An error freed through an interface type leaks its message
 - Editors treat sized types as plain `number`, so only the compiler reports missing conversions
 - Plain `number` is always a 64-bit float. Use `number32` in hot loops
+- `%` on plain `number` is about 14 times slower than in Node
 
 Design decisions, code layout and benchmark numbers are in [memory.md](memory.md).

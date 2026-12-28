@@ -1,0 +1,9 @@
+#write test.ts {
+interface A { a: number; }
+function f(value: A, name: string): number {
+  return value[name];
+}
+#}
+#check errors {
+test.ts:3:15: error: the property name in [...] must be known here, use a Map for names that change
+#}

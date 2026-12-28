@@ -1,7 +1,6 @@
 #write test.ts {
-let a = 1;
-let b = a!;
+let a = undefined!;
 #}
 #check errors {
-test.ts:2:10: error: the non-null '!' is not supported yet
+test.ts:1:18: error: this is always 'undefined'
 #}

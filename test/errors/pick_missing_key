@@ -1,0 +1,7 @@
+#write test.ts {
+interface A { a: number; }
+type B = Pick<A, "b">;
+#}
+#check errors {
+test.ts:2:10: error: '"b"' cannot be used for 'K', which needs '"a"'
+#}

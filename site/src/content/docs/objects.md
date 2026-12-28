@@ -39,6 +39,22 @@ function rename(user: User, name: string): void {
 
 An object literal must have exactly the properties its type asks for. A `readonly` property cannot be changed after the object is made.
 
+A property with `?` can be left out. It is then `undefined`, so [check it](../unions/) before using it:
+
+```ts
+interface Contact {
+  name: string;
+  email?: string;
+}
+
+using contact: Contact = { name: "Ada" };
+console.log(contact.email ?? "no email");
+```
+
+```text
+no email
+```
+
 An interface can extend others, and can include methods:
 
 ```ts
@@ -141,4 +157,4 @@ A number does not convert to an enum by itself, and looking up a name with `Colo
 
 ## Not supported yet
 
-Optional properties (`name?: string`), printing a whole object, and default values in destructuring.
+Optional methods (`save?(): void`), printing a whole object, and default values in destructuring.

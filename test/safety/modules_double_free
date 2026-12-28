@@ -1,0 +1,32 @@
+#write lib/list.ts {
+export function pick(list: number[], index: number): number {
+  return list[index];
+}
+#}
+#write lib/text.ts {
+
+
+export function copy(text: string): string {
+  return text + "!";
+}
+#}
+#write test.ts {
+import { copy } from "./lib/text";
+import { drop } from "./lib/drop";
+const text = copy("a");
+drop(text);
+free(text);
+#}
+#write lib/drop.ts {
+export function drop(text: string): void {
+  free(text);
+}
+#}
+#modes debug
+#check debug stdout {
+#}
+#check debug panic {
+panic: double free
+  at test.ts:5:1
+  first freed at lib/drop.ts:2:3
+#}

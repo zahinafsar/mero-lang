@@ -2,5 +2,21 @@
 let a = 1 instanceof 2;
 #}
 #check errors {
-test.ts:1:11: error: 'instanceof' is not supported yet
+test.ts:1:22: error: 'instanceof' needs a class name on the right
+#}
+#write test.ts {
+class A {}
+let a = 1 instanceof A;
+#}
+#check errors {
+test.ts:2:11: error: 'number' can never be a 'A'
+#}
+#write test.ts {
+class A {}
+class B {}
+using a = new A();
+console.log(a instanceof B);
+#}
+#check errors {
+test.ts:4:15: error: 'A' can never be a 'B'
 #}

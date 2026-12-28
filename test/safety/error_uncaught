@@ -1,0 +1,39 @@
+#write test.ts {
+class Problem extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "Problem";
+  }
+}
+function work(value: number): void {
+  defer console.log("cleanup");
+  throw new Problem(`bad ${value}`);
+}
+console.log("start");
+work(3);
+console.log("never");
+#}
+#check debug stdout {
+start
+cleanup
+#}
+#check debug panic {
+uncaught Problem: bad 3
+  at test.ts:9:9
+#}
+#check release stdout {
+start
+cleanup
+#}
+#check release panic {
+uncaught Problem: bad 3
+  at test.ts:9:9
+#}
+#check release-fast stdout {
+start
+cleanup
+#}
+#check release-fast panic {
+uncaught Problem: bad 3
+  at test.ts:9:9
+#}

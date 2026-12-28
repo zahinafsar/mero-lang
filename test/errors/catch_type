@@ -1,0 +1,8 @@
+#write test.ts {
+try {
+} catch (error: number) {
+}
+#}
+#check errors {
+test.ts:2:10: error: a caught error has type 'Error', so check it with instanceof
+#}

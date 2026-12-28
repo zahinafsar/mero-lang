@@ -1,0 +1,31 @@
+#write test.ts {
+function find(wanted: boolean): number | undefined {
+  if (wanted) {
+    return 1;
+  }
+  return undefined;
+}
+console.log(find(true)!);
+console.log(find(false)!);
+#}
+#check debug stdout {
+1
+#}
+#check debug panic {
+panic: this value is null or undefined
+  at test.ts:8:24
+#}
+#check release stdout {
+1
+#}
+#check release panic {
+panic: this value is null or undefined
+  at test.ts:8:24
+#}
+#check release-fast stdout {
+1
+#}
+#check release-fast panic {
+panic: this value is null or undefined
+  at test.ts:8:24
+#}

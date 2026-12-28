@@ -1,0 +1,13 @@
+#write test.ts {
+function f(): void {
+  throw new Error("a");
+}
+try {
+  f();
+} finally {
+  f();
+}
+#}
+#check errors {
+test.ts:7:3: error: this call can throw, so it needs a 'try' and 'catch' inside this block
+#}

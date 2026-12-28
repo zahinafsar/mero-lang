@@ -1,0 +1,7 @@
+#write test.ts {
+const pair: [number, number] = [1, 2];
+pair[0] = 3;
+#}
+#check errors {
+test.ts:2:5: error: a tuple cannot be changed, so create a new one instead
+#}

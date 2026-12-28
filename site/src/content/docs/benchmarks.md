@@ -20,24 +20,47 @@ Measured on 17 December 2026: 7 runs each for trust and Rust, 3 for Node.
 
 | Program | Tests | trust | Rust |
 |---|---|---|---|
-| `sieve` | Array of booleans | 1551 | 1322 |
-| `matrix` | Array of floats | 683 | 689 |
-| `push` | Growing an array | 463 | 455 |
-| `strings` | Building and searching text | 858 | 930 |
-| `arena` | `strings` with an arena | 701 | |
+| `sieve` | Array of booleans | 1493 | 1221 |
+| `matrix` | Array of floats | 678 | 680 |
+| `push` | Growing an array | 424 | 415 |
+| `strings` | Building and searching text | 882 | 913 |
+| `arena` | `strings` with an arena | 693 | |
 
-Measured on 27 December 2026: 5 runs each, on battery in Low Power Mode. The math table cannot be compared with the others.
+Measured on 28 December 2026: 5 runs each, on battery in Low Power Mode. The math table cannot be compared with the others.
 
 ## Objects and functions
 
 | Program | Tests | trust | Rust |
 |---|---|---|---|
-| `shapes` | Method calls on mixed classes | 555 | 547 |
-| `trees` | Creating and freeing objects | 608 | 599 |
-| `callbacks` | `map`, `filter` and `reduce` | 613 | 563 |
-| `sort` | Sorting a million numbers | 571 | 275 |
+| `shapes` | Method calls on mixed classes | 553 | 544 |
+| `trees` | Creating and freeing objects | 590 | 569 |
+| `callbacks` | `map`, `filter` and `reduce` | 560 | 495 |
+| `sort` | Sorting a million numbers | 568 | 262 |
 
 Measured in the same way as the arrays and strings. Rust's sort is about twice as fast.
+
+## Unions and generics
+
+| Program | Tests | trust | Rust |
+|---|---|---|---|
+| `unions` | Checking the type of mixed values | 305 | 328 |
+| `generics` | A generic heap of a million numbers | 287 | 200 |
+
+Measured in the same way. `unions` is compared with a Rust `enum`. The generic heap takes about 40% longer than Rust's.
+
+## Errors, maps and generators
+
+| Program | Tests | trust | Rust |
+|---|---|---|---|
+| `errors` | Throwing and catching in about one of five calls | 842 | 593 |
+| `maps` | Counting ten million numbers in a `Map` | 427 | 260 |
+| `generators` | One generator reading from another | 1430 | 583 |
+
+Measured on 28 December 2026 in Low Power Mode, 11 runs each. trust is slower in all three:
+
+- `errors` takes about 40% longer than a Rust `Result` with a boxed error.
+- `maps` takes about 60% longer than Rust's `HashMap`. A trust `Map` also keeps its keys in the order they were added, which `HashMap` does not.
+- `generators` takes about 2.5 times as long. Stable Rust has no generators, so the Rust version is a hand-written iterator.
 
 ## How they were measured
 

@@ -1,0 +1,8 @@
+#write test.ts {
+const first = second;
+const second = 1;
+type First = typeof first;
+#}
+#check errors {
+test.ts:1:15: error: 'second' is used before it is declared
+#}

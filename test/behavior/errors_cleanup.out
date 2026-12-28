@@ -1,0 +1,38 @@
+open created
+always
+got created
+close created
+open created
+only on errors
+always
+close created
+failed too big
+open first
+open second
+open inner
+close inner
+open inner
+close inner
+open inner
+close inner
+close second
+close first
+caught layers
+1a11 x1
+true
+caught text
+from the arena 1
+Loud first
+free tags 2
+free tags 2
+Loud second
+free tags 2
+open left
+open left
+close left
+close left
+no pair
+count 2
+10
+bad pick
+handled in defer

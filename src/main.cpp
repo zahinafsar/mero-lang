@@ -1,13 +1,11 @@
 #include "checker.hpp"
 #include "codegen.hpp"
-#include "parser.hpp"
+#include "modules.hpp"
 
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -101,14 +99,6 @@ Arguments parseArguments(int count, char **values) {
   return arguments;
 }
 
-trust::SourceFile readSource(const fs::path &path) {
-  std::ifstream stream(path, std::ios::binary);
-  if (!stream) {
-    throw std::runtime_error("cannot read " + path.string());
-  }
-  return {path.string(), std::string(std::istreambuf_iterator<char>(stream), {})};
-}
-
 fs::path findRuntime() {
   uint32_t size = 0;
   _NSGetExecutablePath(nullptr, &size);
@@ -150,15 +140,15 @@ void link(const std::string &object, const fs::path &output) {
   }
 }
 
-void build(const Arguments &arguments, const trust::SourceFile &source) {
-  trust::Program program = trust::parse(source.text);
+void build(const Arguments &arguments, std::vector<trust::SourceFile> &sources) {
+  trust::Program program = trust::load(arguments.input, sources);
   trust::check(program);
 
   TemporaryFile object;
   trust::CodegenOptions options;
   options.mode = arguments.mode;
   options.tuneForHost = arguments.tuneForHost;
-  options.sourcePath = source.path;
+  options.sources = sources;
   options.objectPath = object.path;
   trust::generateObject(program, options);
   link(object.path, arguments.output);
@@ -169,11 +159,11 @@ void build(const Arguments &arguments, const trust::SourceFile &source) {
 int main(int count, char **values) {
   try {
     Arguments arguments = parseArguments(count, values);
-    trust::SourceFile source = readSource(arguments.input);
+    std::vector<trust::SourceFile> sources;
     try {
-      build(arguments, source);
+      build(arguments, sources);
     } catch (const trust::CompileError &error) {
-      std::cerr << trust::formatError(source, error);
+      std::cerr << trust::formatError(sources[error.span.file], error);
       return 1;
     }
   } catch (const std::exception &error) {

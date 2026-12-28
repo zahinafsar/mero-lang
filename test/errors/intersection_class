@@ -1,0 +1,7 @@
+#write test.ts {
+class A { a: number = 1; }
+type Both = A & { b: string };
+#}
+#check errors {
+test.ts:2:17: error: 'A' is a class, so it cannot be combined with '&' yet
+#}

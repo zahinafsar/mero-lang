@@ -1,0 +1,6 @@
+#write test.ts {
+throw 1;
+#}
+#check errors {
+test.ts:1:7: error: only Error and classes that extend it can be thrown, not 'number'
+#}

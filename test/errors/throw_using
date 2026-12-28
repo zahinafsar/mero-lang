@@ -1,0 +1,7 @@
+#write test.ts {
+using a = new Error("a");
+throw a;
+#}
+#check errors {
+test.ts:2:7: error: 'a' is freed when this block ends, so it cannot be thrown
+#}

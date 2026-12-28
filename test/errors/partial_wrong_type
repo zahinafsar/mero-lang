@@ -1,0 +1,7 @@
+#write test.ts {
+interface A { a: number; }
+const value: Partial<A> = { a: "x" };
+#}
+#check errors {
+test.ts:2:32: error: type 'string' cannot be used as 'number | undefined'
+#}

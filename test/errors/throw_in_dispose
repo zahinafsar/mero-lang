@@ -1,0 +1,10 @@
+#write test.ts {
+class A {
+  dispose(): void {
+    throw new Error("a");
+  }
+}
+#}
+#check errors {
+test.ts:2:3: error: 'dispose' cannot throw, so catch the error inside it
+#}

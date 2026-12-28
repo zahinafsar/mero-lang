@@ -1,0 +1,18 @@
+#write test.ts {
+interface A { kind: "a"; x: number }
+interface B { kind: "b"; y: number }
+function f(v: A | B): number {
+  return v.x;
+}
+#}
+#check errors {
+test.ts:4:12: error: 'x' does not exist on 'B'
+#}
+#write test.ts {
+interface A { kind: "a"; x: number }
+interface B { kind: "b"; y: number }
+using v: A | B = { kind: "a", y: 1 };
+#}
+#check errors {
+test.ts:3:18: error: this object does not match any part of 'A | B'
+#}

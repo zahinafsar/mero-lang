@@ -1,0 +1,9 @@
+#write test.ts {
+interface A { a: number; }
+function f(value: Readonly<A>): void {
+  value.a = 2;
+}
+#}
+#check errors {
+test.ts:3:9: error: 'a' is readonly and cannot be changed
+#}

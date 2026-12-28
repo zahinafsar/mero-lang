@@ -3,7 +3,7 @@ title: Status and roadmap
 description: What works in trust today, what does not, and the order it will be built in.
 ---
 
-trust has finished 3 of 10 milestones. It is ready to try, but not to build real software with.
+trust has finished 4 of 10 milestones. It is ready to try, but not to build real software with.
 
 ## Works today
 
@@ -15,6 +15,15 @@ trust has finished 3 of 10 milestones. It is ready to try, but not to build real
 - Arrow functions, closures, and default and rest parameters
 - `map`, `filter`, `reduce`, `sort` and other array methods that take a function
 - Destructuring and spread
+- Unions, literal types, `null` and `undefined`, with narrowing
+- `?.`, `??`, `!`, and optional parameters and properties
+- Generic functions, classes, interfaces and types
+- Tuples, `readonly`, `as`, `satisfies` and intersections
+- `keyof`, mapped, conditional and template literal types, and utility types such as `Partial`
+- Function overloads
+- `throw`, `try`, `catch`, `finally` and `errdefer`
+- `Map`, `Set`, iterators and generators
+- `import` and `export` between files
 - `defer`, `using`, `free` and arenas
 - `let`, `const` and `var`, type inference and block scope
 - Functions and recursion
@@ -25,11 +34,9 @@ trust has finished 3 of 10 milestones. It is ready to try, but not to build real
 
 ## Not supported yet
 
-- Optional parameters and optional properties, which need `undefined`
-- `instanceof`, and printing a whole object or array
-- Unions, generics, `null` and `undefined`
-- `import` and `export`: a program is one file
-- `throw`, `try` and `catch`
+- Printing a whole object or array
+- `any` and `unknown`
+- Packages
 - Files, arguments, networking and `async`
 - Linux and Windows
 
@@ -40,7 +47,7 @@ trust has finished 3 of 10 milestones. It is ready to try, but not to build real
 | 1. Core | Done |
 | 2. Memory | Done |
 | 3. Types | Done |
-| 4. Full typing | Generics, unions, errors and modules |
+| 4. Full typing | Done |
 | 5. Command line tools | Files, arguments and processes |
 | 6. Developer tools | Debug info, language server, formatter and test runner |
 | 7. Platforms | C interop, Linux and Windows |

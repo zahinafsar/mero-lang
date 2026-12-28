@@ -67,7 +67,31 @@ struct Tracker {
   } cache[cacheSize] = {};
 };
 
-const char *sourceFile = "";
+const char *const *sourcePaths = nullptr;
+const int32_t *sourceLines = nullptr;
+int32_t sourceCount = 0;
+
+int32_t fileOf(int32_t line) {
+  int32_t file = 0;
+  while (file + 1 < sourceCount && sourceLines[file + 1] <= line) {
+    file++;
+  }
+  return file;
+}
+
+bool isBuiltIn(int32_t line) {
+  return sourceCount > 0 && sourcePaths[fileOf(line)][0] == '<';
+}
+
+void printSite(const char *detail, Site site) {
+  int32_t file = fileOf(site.line);
+  if (detail != nullptr) {
+    std::fprintf(stderr, "  %s at ", detail);
+  } else {
+    std::fprintf(stderr, "  at ");
+  }
+  std::fprintf(stderr, "%s:%d:%d\n", sourcePaths[file], site.line - sourceLines[file] + 1, site.column);
+}
 Tracker *tracker = nullptr;
 Allocator general;
 Allocator *current = &general;
@@ -314,14 +338,16 @@ void watchFaults() {
 
 void fail(const char *message, Site site) {
   std::fflush(stdout);
-  std::fprintf(stderr, "panic: %s\n  at %s:%d:%d\n", message, sourceFile, site.line, site.column);
+  std::fprintf(stderr, "panic: %s\n", message);
+  printSite(nullptr, site);
   std::exit(1);
 }
 
 void fail(const char *message, Site site, const char *detail, Site origin) {
   std::fflush(stdout);
-  std::fprintf(stderr, "panic: %s\n  at %s:%d:%d\n  %s at %s:%d:%d\n", message, sourceFile, site.line, site.column,
-               detail, sourceFile, origin.line, origin.column);
+  std::fprintf(stderr, "panic: %s\n", message);
+  printSite(nullptr, site);
+  printSite(detail, origin);
   std::exit(1);
 }
 
@@ -355,8 +381,10 @@ using namespace trust;
 
 extern "C" {
 
-void trust_start(int32_t isDebug, const char *file) {
-  sourceFile = file;
+void trust_start(int32_t isDebug, const char *const *paths, const int32_t *lines, int32_t count) {
+  sourcePaths = paths;
+  sourceLines = lines;
+  sourceCount = count;
   if (isDebug != 0) {
     tracker = new Tracker();
   }
@@ -373,14 +401,21 @@ void trust_finish() {
       leaks[{block.site.line, block.site.column}]++;
     }
   }
+  bool hasOwn = false;
+  for (const auto &[site, count] : leaks) {
+    hasOwn = hasOwn || !isBuiltIn(site.first);
+  }
   std::fflush(stdout);
   for (const auto &[site, count] : leaks) {
+    if (hasOwn && isBuiltIn(site.first)) {
+      continue;
+    }
     const char *ending = " was";
     if (count > 1) {
       ending = "s were";
     }
-    std::fprintf(stderr, "leak: %zu allocation%s never freed\n  at %s:%d:%d\n", count, ending, sourceFile, site.first,
-                 site.second);
+    std::fprintf(stderr, "leak: %zu allocation%s never freed\n", count, ending);
+    printSite(nullptr, {site.first, site.second});
   }
 }
 
@@ -498,6 +533,66 @@ void *trust_create_object(int64_t size, int32_t line, int32_t column) {
   Site site = {line, column};
   requireLiveAllocator(current, site);
   return allocate(*current, static_cast<size_t>(size), false, site);
+}
+
+void *trust_create_error(int64_t size, int32_t line, int32_t column) {
+  return allocate(general, static_cast<size_t>(size), false, {line, column});
+}
+
+void trust_free_error(void *error, int32_t line, int32_t column) {
+  release(general, error, {line, column});
+}
+
+void *trust_create_generator(int64_t size, int32_t line, int32_t column) {
+  return trust_create_object(size, line, column);
+}
+
+uint64_t trust_hash_text(const char *data, int64_t length) {
+  uint64_t hash = static_cast<uint64_t>(length) * 0x9E3779B97F4A7C15ull;
+  uint64_t word = 0;
+  while (length >= 8) {
+    std::memcpy(&word, data, 8);
+    hash = (hash ^ word) * 0xFF51AFD7ED558CCDull;
+    hash ^= hash >> 32;
+    data += 8;
+    length -= 8;
+  }
+  if (length > 0) {
+    word = 0;
+    std::memcpy(&word, data, static_cast<size_t>(length));
+    hash = (hash ^ word) * 0xFF51AFD7ED558CCDull;
+    hash ^= hash >> 32;
+  }
+  hash *= 0xC4CEB9FE1A85EC53ull;
+  return hash ^ (hash >> 32);
+}
+
+Text trust_copy_error_text(const char *data, int64_t length, int32_t line, int32_t column) {
+  if (length == 0) {
+    return {data, 0};
+  }
+  void *copy = allocate(general, static_cast<size_t>(length), true, {line, column});
+  std::memcpy(copy, data, static_cast<size_t>(length));
+  return {static_cast<const char *>(copy), length};
+}
+
+void trust_free_error_text(char *data, int64_t length, int32_t line, int32_t column) {
+  if (length > 0) {
+    release(general, data, {line, column});
+  }
+}
+
+[[noreturn]] void trust_uncaught(const char *name, int64_t nameLength, const char *message, int64_t messageLength,
+                                 int32_t line, int32_t column) {
+  std::fflush(stdout);
+  std::fprintf(stderr, "uncaught %.*s", static_cast<int>(nameLength), name);
+  if (messageLength > 0) {
+    std::fputs(": ", stderr);
+    std::fwrite(message, 1, static_cast<size_t>(messageLength), stderr);
+  }
+  std::fputc('\n', stderr);
+  printSite(nullptr, {line, column});
+  std::exit(1);
 }
 
 void trust_check_owned(const void *object, int32_t line, int32_t column) {

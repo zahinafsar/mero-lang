@@ -1,0 +1,19 @@
+#write test.ts {
+class Node { value = 1; next: Node | null = null; }
+const first = new Node();
+first.next = new Node();
+const second = first.next;
+if (second !== null) {
+  free(second);
+  console.log(first.next?.value);
+}
+free(first);
+#}
+#modes debug
+#check debug stdout {
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:7:27
+  freed at test.ts:6:3
+#}

@@ -1,10 +1,12 @@
 /build/
 /zig/
+/book/
 
 /arena
 /callbacks
 /collatz
 /fib
+/generics
 /hello
 /mandelbrot
 /matrix
@@ -16,6 +18,7 @@
 /sort
 /strings
 /trees
+/unions
 
 /dist/
 /package/

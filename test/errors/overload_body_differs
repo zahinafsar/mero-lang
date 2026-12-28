@@ -1,0 +1,9 @@
+#write test.ts {
+function f(value: string): number;
+function f(value: number): number {
+  return value;
+}
+#}
+#check errors {
+test.ts:1:12: error: the body takes 'number' here, not 'string'
+#}

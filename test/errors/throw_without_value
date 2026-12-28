@@ -1,0 +1,8 @@
+#write test.ts {
+function f(): void {
+  throw;
+}
+#}
+#check errors {
+test.ts:2:3: error: 'throw' needs an error on the same line
+#}

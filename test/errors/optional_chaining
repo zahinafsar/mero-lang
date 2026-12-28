@@ -1,6 +1,18 @@
 #write test.ts {
-console?.log(1);
+interface A { b: number }
+function f(a: A | null): number {
+  return a?.b;
+}
 #}
 #check errors {
-test.ts:1:8: error: '?.' is not supported yet
+test.ts:3:11: error: type 'number | undefined' cannot be used as 'number'
+#}
+#write test.ts {
+interface A { b: number }
+function f(a: A | null): void {
+  a?.b = 1;
+}
+#}
+#check errors {
+test.ts:3:4: error: this cannot be assigned to
 #}

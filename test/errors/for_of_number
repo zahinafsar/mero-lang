@@ -2,5 +2,5 @@
 for (const x of 5) {}
 #}
 #check errors {
-test.ts:1:17: error: 'for...of' needs an array or a string, not 'number'
+test.ts:1:17: error: 'for...of' needs an array, a string or something with [Symbol.iterator], not 'number'
 #}

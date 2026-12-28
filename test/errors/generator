@@ -1,7 +1,8 @@
 #write test.ts {
-function *f() {
+function* f(): number {
+  yield 1;
 }
 #}
 #check errors {
-test.ts:1:10: error: generators are not supported yet
+test.ts:1:1: error: a generator returns a Generator, such as Generator<number>, not 'number'
 #}

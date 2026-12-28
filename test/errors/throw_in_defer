@@ -1,0 +1,8 @@
+#write test.ts {
+defer {
+  throw new Error("a");
+}
+#}
+#check errors {
+test.ts:2:3: error: an error cannot leave this block, so catch it here
+#}

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -35,10 +36,17 @@ const std::unordered_map<std::string, BinaryOperator> binaryOperators = {
 };
 
 const std::unordered_map<std::string, int> precedences = {
+    {"??", 1}, {"in", 7}, {"instanceof", 7},
     {"||", 1}, {"&&", 2}, {"|", 3},  {"^", 4},   {"&", 5},   {"==", 6},  {"!=", 6},
     {"===", 6}, {"!==", 6}, {"<", 7}, {"<=", 7}, {">", 7},   {">=", 7},  {"<<", 8},
     {">>", 8}, {">>>", 8}, {"+", 9}, {"-", 9},   {"*", 10},  {"/", 10},  {"%", 10},
     {"**", 11},
+};
+
+const std::unordered_map<std::string, LogicalOperator> logicalOperators = {
+    {"&&", LogicalOperator::And},
+    {"||", LogicalOperator::Or},
+    {"??", LogicalOperator::Coalesce},
 };
 
 const std::unordered_set<std::string> compoundAssignments = {
@@ -46,7 +54,7 @@ const std::unordered_set<std::string> compoundAssignments = {
 };
 
 const std::unordered_set<std::string> declarationWords = {
-    "namespace", "module", "declare", "async", "errdefer",
+    "namespace", "module", "declare", "async",
 };
 
 const std::unordered_set<std::string> modifiers = {
@@ -82,18 +90,136 @@ class Parser {
 public:
   explicit Parser(std::vector<Token> tokens) : tokens(std::move(tokens)) {}
 
-  Program run() {
-    Program program;
+  Module run() {
+    Module module;
     while (current().kind != TokenKind::End) {
-      program.statements.push_back(parseStatement());
+      if (isKeyword("import")) {
+        parseImport(module);
+      } else if (isKeyword("export")) {
+        parseExport(module);
+      } else {
+        module.statements.push_back(parseStatement());
+      }
     }
-    return program;
+    return module;
   }
 
 private:
   std::vector<Token> tokens;
   size_t index = 0;
   size_t temporaries = 0;
+  std::vector<std::string> assignments;
+  std::vector<std::unique_ptr<FunctionStatement>> pendingOverloads;
+  bool isInGenerator = false;
+  std::map<size_t, Token> splitTokens;
+
+  std::vector<Token> tokensSince(size_t start) const {
+    std::vector<Token> result(tokens.begin() + static_cast<std::ptrdiff_t>(start),
+                              tokens.begin() + static_cast<std::ptrdiff_t>(index));
+    for (const auto &[position, token] : splitTokens) {
+      if (position >= start && position < index) {
+        result[position - start] = token;
+      }
+    }
+    Token end = tokens.back();
+    end.newlineBefore = true;
+    result.push_back(std::move(end));
+    return result;
+  }
+
+  std::shared_ptr<Blueprint> parseTypeParameters() {
+    if (!acceptPunctuator("<")) {
+      return nullptr;
+    }
+    auto blueprint = std::make_shared<Blueprint>();
+    do {
+      TypeParameter parameter;
+      Token name = expectIdentifier("a type parameter name");
+      parameter.span = name.span;
+      parameter.name = name.text;
+      if (acceptKeyword("extends")) {
+        parameter.constraint = parseType();
+      }
+      if (acceptPunctuator("=")) {
+        parameter.fallback = parseType();
+      }
+      blueprint->parameters.push_back(std::move(parameter));
+    } while (acceptPunctuator(",") && !isPunctuator(">"));
+    closeTypeArguments();
+    return blueprint;
+  }
+
+  void finishBlueprint(const std::shared_ptr<Blueprint> &blueprint, size_t start) const {
+    if (blueprint) {
+      blueprint->create = [tokens = tokensSince(start)]() { return Parser(tokens).parseStatement(); };
+    }
+  }
+
+  void finishMethodBlueprint(const std::shared_ptr<Blueprint> &blueprint, size_t start) const {
+    if (blueprint) {
+      blueprint->create = [tokens = tokensSince(start)]() -> StatementPointer {
+        ClassStatement holder(tokens[0].span);
+        Parser(tokens).parseClassMember(holder);
+        return std::move(holder.methods.at(0));
+      };
+    }
+  }
+
+  bool startsTypeArguments() const {
+    if (!isPunctuator("<")) {
+      return false;
+    }
+    static const std::unordered_set<std::string> allowed = {"<", ">", ">>", ">>>", ",", "[", "]", "|", "{", "}",
+                                                            ":", ";", "(", ")", ".", "=>", "?", "-", "&"};
+    static const std::unordered_set<std::string> words = {"void", "null", "true", "false"};
+    int depth = 0;
+    for (size_t position = index; position < tokens.size(); position++) {
+      const Token &token = tokens[position];
+      if (token.kind == TokenKind::Keyword && !words.contains(token.text)) {
+        return false;
+      }
+      if (token.kind == TokenKind::End || token.kind == TokenKind::Template) {
+        return false;
+      }
+      if (token.kind != TokenKind::Punctuator) {
+        continue;
+      }
+      if (!allowed.contains(token.text)) {
+        return false;
+      }
+      if (token.text == "<") {
+        depth++;
+      } else if (token.text[0] == '>') {
+        depth -= static_cast<int>(token.text.size());
+      }
+      if (depth <= 0) {
+        return depth == 0 && isPunctuatorAt(position + 1, "(");
+      }
+    }
+    return false;
+  }
+
+  std::vector<TypeNode> parseCallTypeArguments() {
+    std::vector<TypeNode> result;
+    expectPunctuator("<");
+    do {
+      result.push_back(parseTypeArgument());
+    } while (acceptPunctuator(","));
+    closeTypeArguments();
+    return result;
+  }
+
+  void noteAssignment(const Expression &target) {
+    if (target.kind == ExpressionKind::Identifier) {
+      assignments.push_back(static_cast<const IdentifierExpression &>(target).name);
+    } else if (target.kind == ExpressionKind::Member) {
+      assignments.push_back("." + static_cast<const MemberExpression &>(target).property);
+    }
+  }
+
+  std::set<std::string> assignedSince(size_t start) const {
+    return {assignments.begin() + static_cast<std::ptrdiff_t>(start), assignments.end()};
+  }
 
   const Token &current() const {
     return tokens[index];
@@ -182,6 +308,7 @@ private:
   void closeTypeArguments() {
     if (current().kind == TokenKind::Punctuator && current().text.size() > 1 && current().text[0] == '>') {
       Token &token = tokens[index];
+      splitTokens.try_emplace(index, token);
       token.text.erase(0, 1);
       token.span.offset++;
       token.span.column++;
@@ -191,7 +318,8 @@ private:
   }
 
   TypeNode parseTypeArgument() {
-    if (current().kind != TokenKind::Number) {
+    bool endsNext = following().kind == TokenKind::Punctuator && (following().text == "," || following().text[0] == '>');
+    if (current().kind != TokenKind::Number || !endsNext) {
       return parseType();
     }
     Token token = take();
@@ -228,7 +356,19 @@ private:
     return position < tokens.size() && tokens[position].kind == TokenKind::Punctuator && tokens[position].text == text;
   }
 
+  bool startsIteratorName() const {
+    return isPunctuator("[") && index + 4 < tokens.size() && tokens[index + 1].text == "Symbol" &&
+           isPunctuatorAt(index + 2, ".") && tokens[index + 3].text == "iterator" && isPunctuatorAt(index + 4, "]");
+  }
+
   Token expectMemberName() {
+    if (startsIteratorName()) {
+      Token token = take();
+      index += 4;
+      token.kind = TokenKind::Identifier;
+      token.text = "[Symbol.iterator]";
+      return token;
+    }
     if (isPunctuator("[")) {
       fail("computed property names are not supported yet");
     }
@@ -268,6 +408,19 @@ private:
     return node;
   }
 
+  static TypeNode orUndefined(TypeNode type) {
+    TypeNode missing;
+    missing.kind = TypeNodeKind::Literal;
+    missing.span = type.span;
+    missing.literal = Type::Undefined;
+    TypeNode node;
+    node.kind = TypeNodeKind::Union;
+    node.span = type.span;
+    node.arguments.push_back(std::move(type));
+    node.arguments.push_back(std::move(missing));
+    return node;
+  }
+
   TypeNode parseObjectType() {
     TypeNode node;
     node.kind = TypeNodeKind::Object;
@@ -276,7 +429,8 @@ private:
       if (current().kind == TokenKind::End) {
         throw CompileError(node.span, "this '{' is never closed");
       }
-      if (isPunctuator("[") || isPunctuator("(") || isPunctuator("<") || isKeyword("new")) {
+      bool isIndexed = isPunctuator("[") && !startsIteratorName();
+      if (isIndexed || isPunctuator("(") || isPunctuator("<") || isKeyword("new")) {
         fail("this kind of type is not supported yet");
       }
       TypeMember member;
@@ -288,11 +442,12 @@ private:
       Token name = expectMemberName();
       member.span = name.span;
       member.name = name.text;
-      if (isPunctuator("?")) {
-        fail("optional properties are not supported yet");
-      }
+      member.isOptional = acceptPunctuator("?");
       if (isPunctuator("<")) {
         fail("generics are not supported yet");
+      }
+      if (member.isOptional && isPunctuator("(")) {
+        fail("optional methods are not supported yet");
       }
       if (isPunctuator("(")) {
         member.isMethod = true;
@@ -306,12 +461,23 @@ private:
           throw CompileError(name.span, "property '" + name.text + "' needs a type");
         }
         member.type = parseType();
+        if (member.isOptional) {
+          member.type = orUndefined(std::move(member.type));
+        }
       }
       node.members.push_back(std::move(member));
       endMember();
     }
     take();
     return node;
+  }
+
+  std::string parseQualifiers() {
+    std::string result;
+    while (acceptPunctuator(".")) {
+      result += "." + expectIdentifier("a name").text;
+    }
+    return result;
   }
 
   TypeNode parseTypeName() {
@@ -321,7 +487,7 @@ private:
     Token token = take();
     TypeNode node;
     node.span = token.span;
-    node.name = token.text;
+    node.name = token.text + parseQualifiers();
     if (acceptPunctuator("<")) {
       do {
         node.arguments.push_back(parseTypeArgument());
@@ -341,7 +507,235 @@ private:
     return isPunctuatorAt(index + 2, ":") || isPunctuatorAt(index + 2, "?") || isPunctuatorAt(index + 2, ",");
   }
 
+  bool startsLiteralType() const {
+    return current().kind == TokenKind::String || current().kind == TokenKind::Number || isKeyword("true") ||
+           isKeyword("false") || isKeyword("null") ||
+           (isPunctuator("-") && following().kind == TokenKind::Number);
+  }
+
+  TypeNode parseLiteralType() {
+    TypeNode node;
+    node.kind = TypeNodeKind::Literal;
+    node.span = current().span;
+    double sign = 1;
+    if (acceptPunctuator("-")) {
+      sign = -1;
+    }
+    Token token = take();
+    if (token.kind == TokenKind::String) {
+      node.literal = textLiteral(token.text);
+    } else if (token.kind == TokenKind::Number) {
+      node.literal = numberLiteral(sign * token.number.value);
+    } else if (token.text == "null") {
+      node.literal = Type::Null;
+    } else {
+      node.literal = booleanLiteral(token.text == "true");
+    }
+    return node;
+  }
+
   TypeNode parseType() {
+    TypeNode checked = parseTypeList("|");
+    if (!isKeyword("extends") || current().newlineBefore) {
+      return checked;
+    }
+    TypeNode node;
+    node.kind = TypeNodeKind::Conditional;
+    node.span = take().span;
+    node.arguments.push_back(std::move(checked));
+    node.arguments.push_back(parseTypeList("|"));
+    expectPunctuator("?");
+    node.arguments.push_back(parseType());
+    expectPunctuator(":");
+    node.arguments.push_back(parseType());
+    return node;
+  }
+
+  TypeNode parseTypeList(const std::string &separator) {
+    Span span = current().span;
+    auto parseNext = [&]() {
+      if (separator == "|") {
+        return parseTypeList("&");
+      }
+      return parseTypeOperator();
+    };
+    acceptPunctuator(separator);
+    TypeNode first = parseNext();
+    if (!isPunctuator(separator)) {
+      return first;
+    }
+    TypeNode node;
+    node.kind = TypeNodeKind::Union;
+    if (separator == "&") {
+      node.kind = TypeNodeKind::Intersection;
+    }
+    node.span = span;
+    node.arguments.push_back(std::move(first));
+    while (acceptPunctuator(separator)) {
+      node.arguments.push_back(parseNext());
+    }
+    return node;
+  }
+
+  bool startsTypeAfterWord() const {
+    const Token &next = following();
+    if (next.newlineBefore) {
+      return false;
+    }
+    if (next.kind != TokenKind::Punctuator) {
+      return next.kind != TokenKind::End && next.text != "extends";
+    }
+    return next.text == "(" || next.text == "[" || next.text == "{";
+  }
+
+  TypeNode parseTypeOperator() {
+    TypeNode node;
+    node.span = current().span;
+    if (isKeyword("typeof")) {
+      take();
+      node.kind = TypeNodeKind::TypeOf;
+      node.name = expectIdentifier("a variable name").text + parseQualifiers();
+      return parseTypeSuffixes(std::move(node));
+    }
+    bool isReadonly = isWord("readonly");
+    if ((isReadonly || isWord("keyof")) && startsTypeAfterWord()) {
+      take();
+      node.kind = TypeNodeKind::KeyOf;
+      if (isReadonly) {
+        node.kind = TypeNodeKind::Readonly;
+      }
+      node.arguments.push_back(parseTypeOperator());
+      return node;
+    }
+    if (isWord("infer") && following().kind == TokenKind::Identifier) {
+      take();
+      node.kind = TypeNodeKind::Infer;
+      node.name = take().text;
+      return node;
+    }
+    return parseSingleType();
+  }
+
+  TypeNode parseTupleType() {
+    TypeNode node;
+    node.kind = TypeNodeKind::Tuple;
+    node.span = expectPunctuator("[").span;
+    while (!isPunctuator("]")) {
+      if (isPunctuator("...")) {
+        fail("rest elements in a tuple are not supported yet");
+      }
+      if (current().kind == TokenKind::Identifier && isPunctuatorAt(index + 1, ":")) {
+        take();
+        take();
+      }
+      node.arguments.push_back(parseType());
+      if (isPunctuator("?")) {
+        fail("optional elements in a tuple are not supported yet");
+      }
+      if (!acceptPunctuator(",")) {
+        break;
+      }
+    }
+    expectPunctuator("]");
+    return node;
+  }
+
+  int parseMappedModifier(const std::string &text) {
+    int change = 1;
+    if (isPunctuator("-") || isPunctuator("+")) {
+      if (take().text == "-") {
+        change = -1;
+      }
+    }
+    if (text == "?") {
+      if (acceptPunctuator("?")) {
+        return change;
+      }
+      return 0;
+    }
+    if (isWord(text)) {
+      take();
+      return change;
+    }
+    return 0;
+  }
+
+  bool startsMappedType() const {
+    size_t position = index + 1;
+    if (isPunctuatorAt(position, "+") || isPunctuatorAt(position, "-")) {
+      position++;
+    }
+    if (position < tokens.size() && tokens[position].kind == TokenKind::Identifier && tokens[position].text == "readonly") {
+      position++;
+    }
+    return isPunctuatorAt(position, "[") && position + 2 < tokens.size() &&
+           tokens[position + 1].kind == TokenKind::Identifier && tokens[position + 2].kind == TokenKind::Keyword &&
+           tokens[position + 2].text == "in";
+  }
+
+  TypeNode parseMappedType() {
+    TypeNode node;
+    node.kind = TypeNodeKind::Mapped;
+    node.span = expectPunctuator("{").span;
+    node.readonlyChange = parseMappedModifier("readonly");
+    expectPunctuator("[");
+    node.name = take().text;
+    take();
+    node.arguments.push_back(parseType());
+    std::optional<TypeNode> renamed;
+    if (isWord("as")) {
+      take();
+      renamed = parseType();
+    }
+    expectPunctuator("]");
+    node.optionalChange = parseMappedModifier("?");
+    expectPunctuator(":");
+    node.arguments.push_back(parseType());
+    if (renamed) {
+      node.arguments.push_back(std::move(*renamed));
+    }
+    acceptPunctuator(";");
+    expectPunctuator("}");
+    return node;
+  }
+
+  TypeNode parseTemplateType() {
+    TypeNode node;
+    node.kind = TypeNodeKind::Template;
+    node.span = current().span;
+    while (true) {
+      Token token = take();
+      node.texts.push_back(token.text);
+      if (token.endsTemplate) {
+        return node;
+      }
+      node.arguments.push_back(parseType());
+      if (current().kind != TokenKind::Template) {
+        fail("expected '}' but found " + describe(current()));
+      }
+    }
+  }
+
+  TypeNode parseTypeSuffixes(TypeNode node) {
+    while (isPunctuator("[") && !current().newlineBefore) {
+      take();
+      TypeNode outer;
+      outer.span = node.span;
+      if (acceptPunctuator("]")) {
+        outer.name = "Array";
+        outer.arguments.push_back(std::move(node));
+      } else {
+        outer.kind = TypeNodeKind::Access;
+        outer.arguments.push_back(std::move(node));
+        outer.arguments.push_back(parseType());
+        expectPunctuator("]");
+      }
+      node = std::move(outer);
+    }
+    return node;
+  }
+
+  TypeNode parseSingleType() {
     TypeNode node;
     if (isPunctuator("(")) {
       if (startsFunctionType()) {
@@ -353,25 +747,20 @@ private:
       take();
       node = parseType();
       expectPunctuator(")");
+    } else if (isPunctuator("[")) {
+      node = parseTupleType();
+    } else if (isPunctuator("{") && startsMappedType()) {
+      node = parseMappedType();
     } else if (isPunctuator("{")) {
       node = parseObjectType();
+    } else if (current().kind == TokenKind::Template) {
+      node = parseTemplateType();
+    } else if (startsLiteralType()) {
+      node = parseLiteralType();
     } else {
       node = parseTypeName();
     }
-    while (isPunctuator("[") && !current().newlineBefore && following().kind == TokenKind::Punctuator &&
-           following().text == "]") {
-      take();
-      take();
-      TypeNode array;
-      array.span = node.span;
-      array.name = "Array";
-      array.arguments.push_back(std::move(node));
-      node = std::move(array);
-    }
-    if (isPunctuator("[") || isPunctuator("|") || isPunctuator("&") || isPunctuator(".")) {
-      fail("this kind of type is not supported yet");
-    }
-    return node;
+    return parseTypeSuffixes(std::move(node));
   }
 
   StatementPointer parseStatement() {
@@ -424,8 +813,258 @@ private:
     return parseExpressionStatement();
   }
 
+  struct ModuleName {
+    Span span;
+    std::string name;
+    std::string alias;
+    bool isTypeOnly = false;
+    bool isAliased = false;
+  };
+
+  bool isTypeModifier() const {
+    if (!isWord("type")) {
+      return false;
+    }
+    if (following().kind == TokenKind::Punctuator) {
+      return following().text == "{" || following().text == "*";
+    }
+    bool namesDefault = following().text == "from" && index + 2 < tokens.size() &&
+                        tokens[index + 2].kind == TokenKind::String;
+    return following().kind == TokenKind::Identifier && !namesDefault;
+  }
+
+  Token expectExportName() {
+    if (current().kind != TokenKind::Identifier && current().kind != TokenKind::Keyword) {
+      fail("expected a name but found " + describe(current()));
+    }
+    return take();
+  }
+
+  std::vector<ModuleName> parseModuleNames() {
+    std::vector<ModuleName> names;
+    expectPunctuator("{");
+    while (!isPunctuator("}")) {
+      ModuleName entry;
+      bool hasModifier = isWord("type") && following().kind != TokenKind::Punctuator && following().text != "as";
+      if (hasModifier) {
+        take();
+        entry.isTypeOnly = true;
+      }
+      Token name = expectExportName();
+      entry.span = name.span;
+      entry.name = name.text;
+      entry.alias = name.text;
+      entry.isAliased = name.kind == TokenKind::Identifier;
+      if (isWord("as")) {
+        take();
+        Token alias = expectExportName();
+        entry.alias = alias.text;
+        entry.isAliased = alias.kind == TokenKind::Identifier;
+      }
+      names.push_back(std::move(entry));
+      if (!acceptPunctuator(",") && !isPunctuator("}")) {
+        fail("expected ',' or '}' but found " + describe(current()));
+      }
+    }
+    take();
+    return names;
+  }
+
+  size_t parseRequest(Module &module, bool isTypeOnly) {
+    if (current().kind != TokenKind::String) {
+      fail("expected a file such as \"./name\" but found " + describe(current()));
+    }
+    Token token = take();
+    ModuleRequest request;
+    request.span = token.span;
+    request.specifier = token.text;
+    request.isTypeOnly = isTypeOnly;
+    module.requests.push_back(std::move(request));
+    endStatement();
+    return module.requests.size() - 1;
+  }
+
+  void expectFrom() {
+    if (!isWord("from")) {
+      fail("expected 'from' but found " + describe(current()));
+    }
+    take();
+  }
+
+  void parseImport(Module &module) {
+    Span span = take().span;
+    if (isPunctuator("(") || isPunctuator(".")) {
+      throw CompileError(span, "this kind of import is not supported yet");
+    }
+    if (current().kind == TokenKind::String) {
+      parseRequest(module, false);
+      return;
+    }
+    bool isTypeOnly = isTypeModifier();
+    if (isTypeOnly) {
+      take();
+    }
+    std::vector<Import> found;
+    bool expectsMore = true;
+    if (current().kind == TokenKind::Identifier) {
+      Token name = take();
+      found.push_back({name.span, "default", name.text, isTypeOnly, 0});
+      expectsMore = acceptPunctuator(",");
+    }
+    if (expectsMore && acceptPunctuator("*")) {
+      if (!isWord("as")) {
+        fail("expected 'as' but found " + describe(current()));
+      }
+      take();
+      Token name = expectIdentifier("a name");
+      found.push_back({name.span, "*", name.text, isTypeOnly, 0});
+    } else if (expectsMore) {
+      for (const ModuleName &name : parseModuleNames()) {
+        if (!name.isAliased) {
+          throw CompileError(name.span, "'" + name.alias + "' is a reserved word, so it needs another name after 'as'");
+        }
+        found.push_back({name.span, name.name, name.alias, isTypeOnly || name.isTypeOnly, 0});
+      }
+    }
+    expectFrom();
+    size_t request = parseRequest(module, isTypeOnly);
+    for (Import &entry : found) {
+      entry.request = request;
+      module.imports.push_back(std::move(entry));
+    }
+  }
+
+  void parseExport(Module &module) {
+    Span span = take().span;
+    if (acceptKeyword("default")) {
+      parseDefaultExport(module, span);
+      return;
+    }
+    bool isTypeOnly = isWord("type") && isTypeModifier() && following().kind == TokenKind::Punctuator;
+    if (isTypeOnly) {
+      take();
+    }
+    if (isPunctuator("*")) {
+      Export entry;
+      entry.span = take().span;
+      entry.name = "*";
+      entry.local = "*";
+      entry.isTypeOnly = isTypeOnly;
+      if (isWord("as")) {
+        take();
+        entry.name = expectExportName().text;
+      }
+      expectFrom();
+      entry.request = parseRequest(module, isTypeOnly);
+      module.exports.push_back(std::move(entry));
+      return;
+    }
+    if (isPunctuator("{")) {
+      std::vector<ModuleName> names = parseModuleNames();
+      std::optional<size_t> request;
+      if (isWord("from")) {
+        take();
+        request = parseRequest(module, isTypeOnly);
+      } else {
+        endStatement();
+      }
+      for (const ModuleName &name : names) {
+        module.exports.push_back({name.span, name.alias, name.name, isTypeOnly || name.isTypeOnly, request});
+      }
+      return;
+    }
+    static const std::unordered_set<std::string> keywords = {"let", "const", "var", "function", "class", "enum"};
+    static const std::unordered_set<std::string> words = {"abstract", "interface", "type"};
+    bool isDeclaration = (current().kind == TokenKind::Keyword && keywords.contains(current().text)) ||
+                         (current().kind == TokenKind::Identifier && words.contains(current().text));
+    if (!isDeclaration) {
+      fail("expected a declaration after 'export' but found " + describe(current()));
+    }
+    module.statements.push_back(parseStatement());
+    const Statement &statement = *module.statements.back();
+    if (statement.kind == StatementKind::Variable) {
+      for (const Declarator &declarator : static_cast<const VariableStatement &>(statement).declarators) {
+        if (declarator.name[0] != '%') {
+          module.exports.push_back({declarator.span, declarator.name, declarator.name, false, std::nullopt});
+        }
+      }
+      return;
+    }
+    std::string name = declaredName(statement);
+    if (name.empty()) {
+      throw CompileError(span, "expected a declaration after 'export'");
+    }
+    module.exports.push_back({statement.span, name, name, false, std::nullopt});
+  }
+
+  static std::string declaredName(const Statement &statement) {
+    switch (statement.kind) {
+    case StatementKind::Function:
+      return static_cast<const FunctionStatement &>(statement).name;
+    case StatementKind::Class:
+      return static_cast<const ClassStatement &>(statement).name;
+    case StatementKind::TypeDeclaration:
+      return static_cast<const TypeStatement &>(statement).name;
+    case StatementKind::Enum:
+      return static_cast<const EnumStatement &>(statement).name;
+    default:
+      return "";
+    }
+  }
+
+  static bool declaresVariable(const Module &module, const std::string &name) {
+    for (const StatementPointer &statement : module.statements) {
+      if (statement->kind != StatementKind::Variable) {
+        continue;
+      }
+      for (const Declarator &declarator : static_cast<const VariableStatement &>(*statement).declarators) {
+        if (declarator.name == name) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  void parseDefaultExport(Module &module, Span span) {
+    bool isClass = isKeyword("class") || (isWord("abstract") && following().text == "class");
+    bool isFunction = isKeyword("function") && !isPunctuatorAt(index + 1, "(");
+    bool isInterface = isWord("interface") && following().kind == TokenKind::Identifier;
+    if (isKeyword("class") && following().kind != TokenKind::Identifier) {
+      fail("a class needs a name here");
+    }
+    if (isClass || isFunction || isInterface) {
+      module.statements.push_back(parseStatement());
+      const Statement &statement = *module.statements.back();
+      module.exports.push_back({span, "default", declaredName(statement), false, std::nullopt});
+      return;
+    }
+    bool isName = current().kind == TokenKind::Identifier && current().text != "undefined" &&
+                  (isPunctuatorAt(index + 1, ";") || following().kind == TokenKind::End || following().newlineBefore);
+    if (isName && !declaresVariable(module, current().text)) {
+      module.exports.push_back({span, "default", take().text, false, std::nullopt});
+      endStatement();
+      return;
+    }
+    auto statement = std::make_unique<VariableStatement>(span, true);
+    Declarator declarator;
+    declarator.span = span;
+    declarator.name = "default";
+    declarator.initializer = parseAssignment();
+    statement->declarators.push_back(std::move(declarator));
+    endStatement();
+    module.statements.push_back(std::move(statement));
+    module.exports.push_back({span, "default", "default", false, std::nullopt});
+  }
+
   StatementPointer parseKeywordStatement() {
     const Token &token = current();
+    if (token.text == "import" || token.text == "export") {
+      if (isPunctuatorAt(index + 1, "(") || isPunctuatorAt(index + 1, ".")) {
+        fail("this kind of import is not supported yet");
+      }
+      fail("'" + token.text + "' is only allowed at the top level of a file");
+    }
     if (token.text == "const" && following().kind == TokenKind::Keyword && following().text == "enum") {
       take();
       return parseEnum();
@@ -465,11 +1104,20 @@ private:
     if (token.text == "break" || token.text == "continue") {
       return parseJump();
     }
+    if (token.text == "throw") {
+      return parseThrow();
+    }
+    if (token.text == "try") {
+      return parseTry();
+    }
+    if (token.text == "catch" || token.text == "finally") {
+      fail("this '" + token.text + "' has no matching 'try'");
+    }
     if (token.text == "else") {
       fail("this 'else' has no matching 'if'");
     }
     if (token.text == "true" || token.text == "false" || token.text == "this" || token.text == "super" ||
-        token.text == "new") {
+        token.text == "new" || token.text == "null" || token.text == "typeof" || token.text == "yield") {
       return parseExpressionStatement();
     }
     fail("'" + token.text + "' is not supported yet");
@@ -552,6 +1200,7 @@ private:
       return;
     }
     requireAssignable(target);
+    noteAssignment(*target);
     Span span = target->span;
     auto assign = std::make_unique<AssignExpression>(span, std::nullopt, std::move(target), std::move(value));
     statements.push_back(std::make_unique<ExpressionStatement>(span, std::move(assign)));
@@ -719,17 +1368,17 @@ private:
   }
 
   StatementPointer parseTypeDeclaration() {
+    size_t start = index;
     bool isInterface = take().text == "interface";
     Token name = take();
     auto statement = std::make_unique<TypeStatement>(name.span);
     statement->name = name.text;
-    if (isPunctuator("<")) {
-      fail("generics are not supported yet");
-    }
+    statement->generic = parseTypeParameters();
     if (!isInterface) {
       expectPunctuator("=");
       statement->type = parseType();
       endStatement();
+      finishBlueprint(statement->generic, start);
       return statement;
     }
     if (acceptKeyword("extends")) {
@@ -738,6 +1387,7 @@ private:
       } while (acceptPunctuator(","));
     }
     statement->type = parseObjectType();
+    finishBlueprint(statement->generic, start);
     return statement;
   }
 
@@ -832,6 +1482,7 @@ private:
   }
 
   StatementPointer parseClass() {
+    size_t start = index;
     bool isAbstract = false;
     if (isWord("abstract")) {
       take();
@@ -842,15 +1493,13 @@ private:
     auto statement = std::make_unique<ClassStatement>(name.span);
     statement->name = name.text;
     statement->isAbstract = isAbstract;
-    if (isPunctuator("<")) {
-      fail("generics are not supported yet");
-    }
+    statement->generic = parseTypeParameters();
     if (acceptKeyword("extends")) {
       Token base = expectIdentifier("a class name");
-      statement->baseName = base.text;
+      statement->baseName = base.text + parseQualifiers();
       statement->baseSpan = base.span;
       if (isPunctuator("<")) {
-        fail("generics are not supported yet");
+        statement->baseArguments = parseCallTypeArguments();
       }
     }
     if (isWord("implements")) {
@@ -868,18 +1517,21 @@ private:
         parseClassMember(*statement);
       }
     }
+    if (!pendingOverloads.empty()) {
+      throw CompileError(pendingOverloads.back()->span, "'" + pendingOverloads.back()->name + "' has no body");
+    }
     take();
+    finishBlueprint(statement->generic, start);
     return statement;
   }
 
   void parseClassMember(ClassStatement &statement) {
+    size_t start = index;
     if (isWord("static") && isPunctuatorAt(index + 1, "{")) {
       fail("static blocks are not supported yet");
     }
     Modifiers flags = parseModifiers();
-    if (isPunctuator("*")) {
-      fail("generators are not supported yet");
-    }
+    bool isGenerator = acceptPunctuator("*");
     if (isPunctuator("@")) {
       fail("decorators are not supported yet");
     }
@@ -891,8 +1543,9 @@ private:
       accessor = take().text;
     }
     Token name = expectMemberName();
-    if (isPunctuator("<")) {
-      fail("generics are not supported yet");
+    std::shared_ptr<Blueprint> generic = parseTypeParameters();
+    if (generic && (flags.isAbstract || !accessor.empty() || name.text == "constructor")) {
+      throw CompileError(name.span, "this kind of member cannot have type parameters");
     }
     if (isPunctuator("(")) {
       auto method = std::make_unique<FunctionStatement>(name.span);
@@ -910,7 +1563,18 @@ private:
       if (flags.isAbstract && !statement.isAbstract) {
         throw CompileError(name.span, "abstract methods need an abstract class");
       }
+      method->isGenerator = isGenerator;
       parseFunctionRest(*method);
+      if (!pendingOverloads.empty() && pendingOverloads[0]->name != method->name) {
+        throw CompileError(pendingOverloads.back()->span, "'" + pendingOverloads[0]->name + "' has no body");
+      }
+      finishMethodBlueprint(generic, start);
+      method->generic = generic;
+      if (method->isSignature) {
+        pendingOverloads.push_back(std::move(method));
+        return;
+      }
+      attachOverloads(*method, std::exchange(pendingOverloads, {}));
       if (isConstructor) {
         if (statement.constructor) {
           throw CompileError(name.span, "a class can have only one constructor");
@@ -934,14 +1598,15 @@ private:
     field.access = flags.access;
     field.isReadonly = flags.isReadonly;
     field.isStatic = flags.isStatic;
-    if (isPunctuator("?")) {
-      fail("optional properties are not supported yet");
-    }
+    field.isOptional = acceptPunctuator("?");
     if (isPunctuator("!")) {
       fail("definite assignment is not supported yet");
     }
     if (acceptPunctuator(":")) {
       field.typeNode = parseType();
+      if (field.isOptional) {
+        field.typeNode = orUndefined(std::move(*field.typeNode));
+      }
     }
     if (acceptPunctuator("=")) {
       field.initializer = parseAssignment();
@@ -963,7 +1628,8 @@ private:
   }
 
   bool isDefer() const {
-    if (current().kind != TokenKind::Identifier || current().text != "defer" || following().newlineBefore) {
+    bool isNamed = current().text == "defer" || current().text == "errdefer";
+    if (current().kind != TokenKind::Identifier || !isNamed || following().newlineBefore) {
       return false;
     }
     const Token &next = following();
@@ -980,7 +1646,9 @@ private:
   }
 
   StatementPointer parseDefer() {
-    auto statement = std::make_unique<DeferStatement>(take().span);
+    Token keyword = take();
+    auto statement = std::make_unique<DeferStatement>(keyword.span);
+    statement->isForErrors = keyword.text == "errdefer";
     statement->body = parseBody();
     return statement;
   }
@@ -1038,19 +1706,55 @@ private:
   }
 
   StatementPointer parseFunction() {
-    auto function = std::make_unique<FunctionStatement>(take().span);
-    if (isPunctuator("*")) {
-      fail("generators are not supported yet");
+    size_t start = index;
+    std::vector<std::unique_ptr<FunctionStatement>> overloads;
+    while (true) {
+      auto function = std::make_unique<FunctionStatement>(take().span);
+      function->isGenerator = acceptPunctuator("*");
+      function->name = expectIdentifier("a function name").text;
+      function->generic = parseTypeParameters();
+      parseFunctionRest(*function);
+      if (!overloads.empty() && overloads[0]->name != function->name) {
+        throw CompileError(overloads.back()->span, "'" + overloads[0]->name + "' has no body");
+      }
+      if (!function->isSignature) {
+        attachOverloads(*function, std::move(overloads));
+        finishBlueprint(function->generic, start);
+        return function;
+      }
+      Span span = function->span;
+      std::string name = function->name;
+      overloads.push_back(std::move(function));
+      acceptKeyword("export");
+      acceptKeyword("default");
+      if (!isKeyword("function")) {
+        throw CompileError(span, "'" + name + "' has no body");
+      }
     }
-    function->name = expectIdentifier("a function name").text;
-    if (isPunctuator("<")) {
-      fail("generics are not supported yet");
+  }
+
+  static void attachOverloads(FunctionStatement &function, std::vector<std::unique_ptr<FunctionStatement>> overloads) {
+    if (overloads.empty()) {
+      return;
     }
-    parseFunctionRest(*function);
-    return function;
+    for (const std::unique_ptr<FunctionStatement> &overload : overloads) {
+      if (overload->generic || function.generic) {
+        throw CompileError(overload->span, "overloads with type parameters are not supported yet");
+      }
+      if (!overload->returnTypeNode && function.kind != FunctionKind::Constructor) {
+        throw CompileError(overload->span, "this signature needs a return type");
+      }
+    }
+    function.overloads = std::move(overloads);
   }
 
   void parseFunctionRest(FunctionStatement &function) {
+    bool wasInGenerator = std::exchange(isInGenerator, function.isGenerator);
+    parseFunctionParts(function);
+    isInGenerator = wasInGenerator;
+  }
+
+  void parseFunctionParts(FunctionStatement &function) {
     std::vector<StatementPointer> prologue = parseParameters(function);
     if (acceptPunctuator(":")) {
       function.returnTypeNode = parseType();
@@ -1064,7 +1768,13 @@ private:
       return;
     }
     if (!isPunctuator("{")) {
-      fail("function overloads are not supported yet");
+      if (function.kind == FunctionKind::Closure) {
+        fail("expected '{' but found " + describe(current()));
+      }
+      endStatement();
+      function.isSignature = true;
+      function.body = std::make_unique<BlockStatement>(function.span);
+      return;
     }
     function.body = parseBlock();
     addPrologue(function, std::move(prologue));
@@ -1098,11 +1808,16 @@ private:
         parameter.name = expectIdentifier("a parameter name").text;
         shown = "parameter '" + parameter.name + "'";
       }
-      if (isPunctuator("?")) {
-        fail("optional parameters are not supported yet");
-      }
+      bool isOptional = !parameter.isRest && acceptPunctuator("?");
       if (acceptPunctuator(":")) {
         parameter.typeNode = parseType();
+      }
+      if (isOptional && parameter.typeNode) {
+        parameter.typeNode = orUndefined(std::move(*parameter.typeNode));
+        parameter.defaultValue = refer(parameter.span, "undefined");
+      }
+      if (isOptional && isPunctuator("=")) {
+        fail("a parameter with a default value is already optional");
       }
       if (acceptPunctuator("=")) {
         if (parameter.isRest) {
@@ -1190,9 +1905,7 @@ private:
     Span span = take().span;
     auto function = std::make_unique<FunctionStatement>(span);
     function->kind = FunctionKind::Closure;
-    if (isPunctuator("*")) {
-      fail("generators are not supported yet");
-    }
+    function->isGenerator = acceptPunctuator("*");
     if (current().kind == TokenKind::Identifier) {
       function->name = take().text;
     }
@@ -1261,18 +1974,22 @@ private:
 
   StatementPointer parseWhile() {
     auto statement = std::make_unique<WhileStatement>(StatementKind::While, take().span);
+    size_t start = assignments.size();
     statement->condition = parseCondition();
     statement->body = parseBody();
+    statement->assigned = assignedSince(start);
     return statement;
   }
 
   StatementPointer parseDoWhile() {
     auto statement = std::make_unique<WhileStatement>(StatementKind::DoWhile, take().span);
+    size_t start = assignments.size();
     statement->body = parseBody();
     if (!acceptKeyword("while")) {
       fail("expected 'while' but found " + describe(current()));
     }
     statement->condition = parseCondition();
+    statement->assigned = assignedSince(start);
     acceptPunctuator(";");
     return statement;
   }
@@ -1299,6 +2016,7 @@ private:
       }
     }
     expectPunctuator(";");
+    size_t start = assignments.size();
     if (!isPunctuator(";")) {
       statement->condition = parseExpression();
     }
@@ -1308,6 +2026,7 @@ private:
     }
     expectPunctuator(")");
     statement->body = parseBody();
+    statement->assigned = assignedSince(start);
     return statement;
   }
 
@@ -1342,7 +2061,9 @@ private:
     take();
     statement->iterable = parseAssignment();
     expectPunctuator(")");
+    size_t start = assignments.size();
     statement->body = parseBody();
+    statement->assigned = assignedSince(start);
     if (binding) {
       auto block = std::make_unique<BlockStatement>(statement->nameSpan);
       block->statements.push_back(std::move(binding));
@@ -1359,6 +2080,47 @@ private:
       statement->value = parseExpression();
     }
     endStatement();
+    return statement;
+  }
+
+  StatementPointer parseThrow() {
+    auto statement = std::make_unique<ThrowStatement>(take().span);
+    if (current().newlineBefore || isPunctuator(";") || isPunctuator("}") || current().kind == TokenKind::End) {
+      throw CompileError(statement->span, "'throw' needs an error on the same line");
+    }
+    statement->value = parseExpression();
+    endStatement();
+    return statement;
+  }
+
+  StatementPointer parseTry() {
+    size_t start = assignments.size();
+    auto statement = std::make_unique<TryStatement>(take().span);
+    statement->body = parseBlock();
+    if (acceptKeyword("catch")) {
+      statement->nameSpan = current().span;
+      statement->name = temporaryName();
+      if (acceptPunctuator("(")) {
+        if (isPunctuator("{") || isPunctuator("[")) {
+          fail("destructuring an error here is not supported yet");
+        }
+        Token name = expectIdentifier("a name for the error");
+        statement->nameSpan = name.span;
+        statement->name = name.text;
+        if (acceptPunctuator(":")) {
+          statement->annotation = parseType();
+        }
+        expectPunctuator(")");
+      }
+      statement->handler = parseBlock();
+    }
+    if (acceptKeyword("finally")) {
+      statement->finalizer = parseBlock();
+    }
+    if (!statement->handler && !statement->finalizer) {
+      throw CompileError(statement->span, "'try' needs a 'catch' or a 'finally'");
+    }
+    statement->assigned = assignedSince(start);
     return statement;
   }
 
@@ -1394,30 +2156,67 @@ private:
     }
   }
 
+  ExpressionPointer parseYield() {
+    if (!isInGenerator) {
+      fail("'yield' only works inside a generator, which starts with function*");
+    }
+    Span span = take().span;
+    bool isDelegate = !current().newlineBefore && acceptPunctuator("*");
+    static const std::unordered_set<std::string> endings = {")", "]", "}", ",", ";", ":"};
+    bool ends = current().kind == TokenKind::End || current().newlineBefore ||
+                (current().kind == TokenKind::Punctuator && endings.contains(current().text));
+    ExpressionPointer operand;
+    if (isDelegate || !ends) {
+      operand = parseAssignment();
+    } else {
+      operand = std::make_unique<IdentifierExpression>(span, "undefined");
+    }
+    auto expression = std::make_unique<YieldExpression>(span, std::move(operand));
+    expression->isDelegate = isDelegate;
+    return expression;
+  }
+
   ExpressionPointer parseAssignment() {
+    if (isKeyword("yield")) {
+      return parseYield();
+    }
     if (startsArrow()) {
-      return parseArrow();
+      bool wasInGenerator = std::exchange(isInGenerator, false);
+      ExpressionPointer arrow = parseArrow();
+      isInGenerator = wasInGenerator;
+      return arrow;
     }
     ExpressionPointer target = parseConditional();
     const Token &token = current();
     if (token.kind != TokenKind::Punctuator) {
       return target;
     }
-    if (token.text == "&&=" || token.text == "||=" || token.text == "??=") {
-      fail("'" + token.text + "' is not supported yet");
-    }
     std::optional<BinaryOperator> operation;
-    if (compoundAssignments.contains(token.text)) {
+    std::optional<LogicalOperator> logical;
+    if (token.text == "&&=" || token.text == "||=" || token.text == "??=") {
+      logical = logicalOperators.at(token.text.substr(0, 2));
+    } else if (compoundAssignments.contains(token.text)) {
       operation = binaryOperators.at(token.text.substr(0, token.text.size() - 1));
     } else if (token.text != "=") {
       return target;
     }
-    if (operation || !isPatternTarget(*target)) {
+    if (operation || logical || !isPatternTarget(*target)) {
       requireAssignable(target);
     }
+    noteAssignment(*target);
     Span span = take().span;
     ExpressionPointer value = parseAssignment();
-    return std::make_unique<AssignExpression>(span, operation, std::move(target), std::move(value));
+    auto assign = std::make_unique<AssignExpression>(span, operation, std::move(target), std::move(value));
+    assign->logical = logical;
+    return assign;
+  }
+
+  static bool isLogical(const Expression &expression, bool isCoalesce) {
+    if (expression.kind != ExpressionKind::Logical) {
+      return false;
+    }
+    LogicalOperator operation = static_cast<const LogicalExpression &>(expression).operation;
+    return (operation == LogicalOperator::Coalesce) == isCoalesce;
   }
 
   ExpressionPointer parseConditional() {
@@ -1434,20 +2233,29 @@ private:
   }
 
   ExpressionPointer parseBinary(int minimum) {
+    bool isGrouped = isPunctuator("(");
     ExpressionPointer left = parseUnary();
     while (true) {
       const Token &token = current();
-      if (token.kind == TokenKind::Keyword && (token.text == "in" || token.text == "instanceof")) {
-        fail("'" + token.text + "' is not supported yet");
-      }
+      bool isTest = token.kind == TokenKind::Keyword && (token.text == "in" || token.text == "instanceof");
       if (token.kind == TokenKind::Identifier && !token.newlineBefore &&
           (token.text == "as" || token.text == "satisfies")) {
-        fail("'" + token.text + "' is not supported yet");
+        if (minimum > precedences.at("<")) {
+          return left;
+        }
+        Token word = take();
+        auto conversion = std::make_unique<AsExpression>(word.span, std::move(left));
+        conversion->isSatisfies = word.text == "satisfies";
+        if (!conversion->isSatisfies && acceptKeyword("const")) {
+          conversion->isConst = true;
+        } else {
+          conversion->target = parseType();
+        }
+        left = std::move(conversion);
+        isGrouped = false;
+        continue;
       }
-      if (isPunctuator("??")) {
-        fail("'??' is not supported yet");
-      }
-      if (token.kind != TokenKind::Punctuator) {
+      if (token.kind != TokenKind::Punctuator && !isTest) {
         return left;
       }
       auto precedence = precedences.find(token.text);
@@ -1459,27 +2267,48 @@ private:
       if (operation.text == "**") {
         next = precedence->second;
       }
+      bool isRightGrouped = isPunctuator("(");
       ExpressionPointer right = parseBinary(next);
-      if (operation.text == "&&" || operation.text == "||") {
-        left = std::make_unique<LogicalExpression>(operation.span, operation.text == "&&", std::move(left),
-                                                   std::move(right));
+      if (isTest) {
+        ExpressionKind kind = ExpressionKind::InstanceOf;
+        if (operation.text == "in") {
+          kind = ExpressionKind::In;
+        }
+        left = std::make_unique<TestExpression>(kind, operation.span, std::move(left), std::move(right));
+      } else if (logicalOperators.contains(operation.text)) {
+        bool isCoalesce = operation.text == "??";
+        if ((!isGrouped && isLogical(*left, !isCoalesce)) || (!isRightGrouped && isLogical(*right, !isCoalesce))) {
+          if (isCoalesce || isLogical(*left, true) || isLogical(*right, true)) {
+            throw CompileError(operation.span, "add parentheses when mixing '??' with '&&' or '||'");
+          }
+        }
+        left = std::make_unique<LogicalExpression>(operation.span, logicalOperators.at(operation.text),
+                                                   std::move(left), std::move(right));
       } else {
-        left = std::make_unique<BinaryExpression>(operation.span, binaryOperators.at(operation.text),
-                                                  std::move(left), std::move(right));
+        auto binary = std::make_unique<BinaryExpression>(operation.span, binaryOperators.at(operation.text),
+                                                         std::move(left), std::move(right));
+        binary->isLoose = operation.text == "==" || operation.text == "!=";
+        left = std::move(binary);
       }
+      isGrouped = false;
     }
   }
 
   ExpressionPointer parseUnary() {
     const Token &token = current();
-    if (token.kind == TokenKind::Keyword && (token.text == "typeof" || token.text == "void" ||
-                                             token.text == "delete" || token.text == "await")) {
+    if (token.kind == TokenKind::Keyword && (token.text == "void" || token.text == "delete" ||
+                                             token.text == "await")) {
       fail("'" + token.text + "' is not supported yet");
+    }
+    if (isKeyword("typeof")) {
+      Span span = take().span;
+      return std::make_unique<TypeOfExpression>(span, parseUnary());
     }
     if (isPunctuator("++") || isPunctuator("--")) {
       Token operation = take();
       ExpressionPointer target = parseUnary();
       requireAssignable(target);
+      noteAssignment(*target);
       return std::make_unique<UpdateExpression>(operation.span, operation.text == "++", true, std::move(target));
     }
     std::optional<UnaryOperator> operation;
@@ -1505,27 +2334,48 @@ private:
 
   ExpressionPointer parsePostfix() {
     ExpressionPointer expression = parsePrimary();
+    std::optional<Span> chain;
     while (current().kind == TokenKind::Punctuator) {
+      bool isOptional = isPunctuator("?.");
+      if (isOptional) {
+        Span span = take().span;
+        if (!chain) {
+          chain = span;
+        }
+      }
+      bool isName = isOptional && !isPunctuator("(") && !isPunctuator("[");
+      std::vector<TypeNode> typeArguments;
+      if (startsTypeArguments()) {
+        typeArguments = parseCallTypeArguments();
+      }
       if (isPunctuator("(")) {
         expression = parseCall(std::move(expression));
-      } else if (acceptPunctuator(".")) {
+        static_cast<CallExpression &>(*expression).typeArguments = std::move(typeArguments);
+        static_cast<CallExpression &>(*expression).isOptional = isOptional;
+      } else if (isName || acceptPunctuator(".")) {
         Token property = current();
         if (property.kind != TokenKind::Identifier && property.kind != TokenKind::Keyword) {
           fail("expected a property name but found " + describe(property));
         }
         take();
-        expression = std::make_unique<MemberExpression>(property.span, std::move(expression), property.text);
+        auto member = std::make_unique<MemberExpression>(property.span, std::move(expression), property.text);
+        member->isOptional = isOptional;
+        expression = std::move(member);
       } else if (isPunctuator("[")) {
         Span span = take().span;
         ExpressionPointer position = parseExpression();
         expectPunctuator("]");
-        expression = std::make_unique<IndexExpression>(span, std::move(expression), std::move(position));
-      } else if (isPunctuator("?.")) {
-        fail("'?.' is not supported yet");
+        auto element = std::make_unique<IndexExpression>(span, std::move(expression), std::move(position));
+        element->isOptional = isOptional;
+        expression = std::move(element);
       } else if (isPunctuator("!") && !current().newlineBefore) {
-        fail("the non-null '!' is not supported yet");
+        expression = std::make_unique<NonNullExpression>(take().span, std::move(expression));
       } else if ((isPunctuator("++") || isPunctuator("--")) && !current().newlineBefore) {
+        if (chain) {
+          throw CompileError(*chain, "an optional chain cannot be changed");
+        }
         requireAssignable(expression);
+        noteAssignment(*expression);
         Token operation = take();
         return std::make_unique<UpdateExpression>(operation.span, operation.text == "++", false,
                                                   std::move(expression));
@@ -1535,6 +2385,9 @@ private:
     }
     if (current().kind == TokenKind::Template && current().startsTemplate && !current().newlineBefore) {
       fail("tagged templates are not supported yet");
+    }
+    if (chain) {
+      return std::make_unique<ChainExpression>(*chain, std::move(expression));
     }
     return expression;
   }
@@ -1635,6 +2488,9 @@ private:
     if (isKeyword("true") || isKeyword("false")) {
       return std::make_unique<BooleanExpression>(span, take().text == "true");
     }
+    if (isKeyword("null")) {
+      return std::make_unique<Expression>(ExpressionKind::Null, take().span);
+    }
     if (isKeyword("this") || isKeyword("super")) {
       return refer(span, take().text);
     }
@@ -1655,6 +2511,9 @@ private:
     if (isPunctuator("{")) {
       return parseObject();
     }
+    if (isPunctuator("<")) {
+      fail("generic arrow functions are not supported yet, use a named function");
+    }
     if (isPunctuator("/") || isPunctuator("/=")) {
       fail("regular expressions are not supported yet");
     }
@@ -1667,8 +2526,8 @@ private:
 
 }
 
-Program parse(const std::string &text) {
-  return Parser(tokenize(text)).run();
+Module parse(const std::string &text, size_t file) {
+  return Parser(tokenize(text, file)).run();
 }
 
 }

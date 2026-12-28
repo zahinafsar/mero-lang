@@ -1,0 +1,11 @@
+#write test.ts {
+let a: number;
+try {
+  a = 1;
+} catch {
+}
+console.log(a);
+#}
+#check errors {
+test.ts:6:13: error: 'a' is used before it has a value
+#}

@@ -1,0 +1,13 @@
+#write test.ts {
+class A {
+  [Symbol.iterator](): A {
+    return this;
+  }
+}
+using a = new A();
+for (const value of a) {
+}
+#}
+#check errors {
+test.ts:7:21: error: the iterator of 'A' needs a method next() that returns an IteratorResult
+#}

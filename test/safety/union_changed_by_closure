@@ -1,0 +1,36 @@
+#write test.ts {
+function run(): void {
+  let value: string | null = "text";
+  const clear = (): void => {
+    value = null;
+  };
+  defer free(clear);
+  if (value !== null) {
+    clear();
+    console.log("before");
+    console.log(value.length);
+  }
+}
+run();
+#}
+#check debug stdout {
+before
+#}
+#check debug panic {
+panic: this value changed after it was checked
+  at test.ts:10:17
+#}
+#check release stdout {
+before
+#}
+#check release panic {
+panic: this value changed after it was checked
+  at test.ts:10:17
+#}
+#check release-fast stdout {
+before
+#}
+#check release-fast panic {
+panic: this value changed after it was checked
+  at test.ts:10:17
+#}

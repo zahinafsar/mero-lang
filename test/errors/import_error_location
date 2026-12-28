@@ -1,0 +1,39 @@
+#write lib/a.ts {
+export const value: number = "text";
+#}
+#write test.ts {
+import { value } from "./lib/a";
+#}
+#check errors {
+lib/a.ts:1:30: error: type 'string' cannot be used as 'number'
+#}
+#write lib/a.ts {
+export function f<T>(a: T): number {
+  return a.length;
+}
+#}
+#write test.ts {
+import { f } from "./lib/a";
+console.log(f(1));
+#}
+#check errors {
+lib/a.ts:2:12: error: 'number' has no properties (in f<number>)
+#}
+#write lib/a.ts {
+import "./b";
+#}
+#write test.ts {
+import "./lib/a";
+#}
+#check errors {
+lib/a.ts:1:8: error: cannot find the file './b'
+#}
+#write lib/a.ts {
+export const value = ;
+#}
+#write test.ts {
+import "./lib/a";
+#}
+#check errors {
+lib/a.ts:1:22: error: expected an expression but found ';'
+#}

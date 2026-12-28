@@ -1,0 +1,7 @@
+#write test.ts {
+type Grow<T> = T extends string ? Grow<T> : Grow<T[]>;
+let value: Grow<number>;
+#}
+#check errors {
+test.ts:1:18: error: this type never stops referring to itself
+#}

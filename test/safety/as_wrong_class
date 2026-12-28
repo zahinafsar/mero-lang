@@ -1,0 +1,23 @@
+#write test.ts {
+class Animal {}
+class Dog extends Animal {
+  bark(): string {
+    return "woof";
+  }
+}
+using animal: Animal = new Animal();
+const dog = animal as Dog;
+console.log(dog.bark());
+#}
+#check debug panic {
+panic: this value is not a 'Dog'
+  at test.ts:8:20
+#}
+#check release panic {
+panic: this value is not a 'Dog'
+  at test.ts:8:20
+#}
+#check release-fast panic {
+panic: this value is not a 'Dog'
+  at test.ts:8:20
+#}

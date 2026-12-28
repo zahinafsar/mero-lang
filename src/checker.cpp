@@ -1,7 +1,9 @@
 #include "checker.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <map>
 #include <unordered_map>
 
 namespace trust {
@@ -13,6 +15,9 @@ struct Symbol {
   FunctionStatement *function = nullptr;
   ClassStatement *declaration = nullptr;
   EnumStatement *enumeration = nullptr;
+  const Symbol *alias = nullptr;
+  const struct Unit *space = nullptr;
+  bool isTypeOnly = false;
 };
 
 struct Scope {
@@ -20,12 +25,47 @@ struct Scope {
   std::unordered_map<std::string, Symbol> symbols;
 };
 
+struct Unit {
+  Module *module = nullptr;
+  Scope root;
+  Symbol self;
+  std::unordered_map<std::string, TypeStatement *> types;
+  std::unordered_map<std::string, ClassStatement *> classes;
+  std::unordered_map<std::string, EnumStatement *> enums;
+};
+
+struct Entity {
+  const Symbol *symbol = nullptr;
+  TypeStatement *type = nullptr;
+  ClassStatement *declaration = nullptr;
+  EnumStatement *enumeration = nullptr;
+  bool isTypeOnly = false;
+
+  bool exists() const {
+    return symbol != nullptr || namesType();
+  }
+
+  bool namesType() const {
+    return type != nullptr || declaration != nullptr || enumeration != nullptr;
+  }
+
+  bool isSame(const Entity &other) const {
+    return symbol == other.symbol && type == other.type && declaration == other.declaration &&
+           enumeration == other.enumeration;
+  }
+};
+
+using Visits = std::set<std::pair<const Unit *, std::string>>;
+
+using Path = std::pair<const Variable *, std::string>;
+
 struct Flow {
   bool isReachable = true;
   std::set<const void *> unassigned;
+  std::map<Path, Type> narrowed = {};
 };
 
-const Flow unreachable = {false, {}};
+const Flow unreachable = {false, {}, {}};
 
 Flow merge(const Flow &left, const Flow &right) {
   if (!left.isReachable) {
@@ -36,6 +76,13 @@ Flow merge(const Flow &left, const Flow &right) {
   }
   Flow result = left;
   result.unassigned.insert(right.unassigned.begin(), right.unassigned.end());
+  result.narrowed.clear();
+  for (const auto &[path, type] : left.narrowed) {
+    auto other = right.narrowed.find(path);
+    if (other != right.narrowed.end()) {
+      result.narrowed[path] = unionOf({type, other->second});
+    }
+  }
   return result;
 }
 
@@ -56,6 +103,7 @@ struct Frame {
   Flow flow;
   Flow returnFlow;
   const Expression *superCall;
+  bool isProtected;
 };
 
 struct FunctionContext {
@@ -76,6 +124,17 @@ struct KeptSite {
   size_t index;
   std::string name;
   Span span;
+};
+
+struct DeferredCall {
+  FunctionStatement *function;
+  Span span;
+};
+
+struct ForwardedText {
+  Variable *variable;
+  FunctionStatement *constructor;
+  size_t index;
 };
 
 struct TopLevelCall {
@@ -225,6 +284,49 @@ bool isText(Type type) {
   return type == Type::String || type == Type::Boolean || isNumeric(type);
 }
 
+bool isPrintable(Type type) {
+  for (Type member : alternativesOf(type)) {
+    if (!isText(widenLiteral(member)) && member.kind != TypeKind::Enum && !isNullish(member)) {
+      return false;
+    }
+  }
+  return type != Type::Never;
+}
+
+bool isMixed(Type type) {
+  return type.kind == TypeKind::Union || type.kind == TypeKind::Literal || isNullish(type) || type == Type::Never;
+}
+
+const Expression &withoutCasts(const Expression &expression) {
+  const Expression *result = &expression;
+  while (result->kind == ExpressionKind::Cast) {
+    result = static_cast<const CastExpression &>(*result).operand.get();
+  }
+  return *result;
+}
+
+std::optional<Type> literalOf(const Expression &expression) {
+  if (expression.type.kind == TypeKind::Literal || isNullish(expression.type)) {
+    return expression.type;
+  }
+  if (expression.kind == ExpressionKind::Cast) {
+    return literalOf(*static_cast<const CastExpression &>(expression).operand);
+  }
+  if (expression.type.kind == TypeKind::Enum) {
+    return std::nullopt;
+  }
+  if (expression.kind == ExpressionKind::String) {
+    return textLiteral(static_cast<const StringExpression &>(expression).value);
+  }
+  if (expression.kind == ExpressionKind::Boolean) {
+    return booleanLiteral(static_cast<const BooleanExpression &>(expression).value);
+  }
+  if (expression.type == Type::Number && expression.constant) {
+    return numberLiteral(expression.constant->value);
+  }
+  return std::nullopt;
+}
+
 bool isBorrowed(const Expression &expression) {
   if (expression.kind == ExpressionKind::String) {
     return true;
@@ -243,6 +345,16 @@ bool isBorrowed(const Expression &expression) {
   return builtin == Builtin::Slice || builtin == Builtin::Trim || builtin == Builtin::View;
 }
 
+bool isFresh(const Expression &expression) {
+  if (expression.kind == ExpressionKind::New) {
+    return true;
+  }
+  if (expression.kind != ExpressionKind::Call) {
+    return false;
+  }
+  return static_cast<const CallExpression &>(expression).isFresh;
+}
+
 bool isThis(const Expression &expression) {
   return expression.kind == ExpressionKind::Identifier &&
          static_cast<const IdentifierExpression &>(expression).name == "this";
@@ -257,44 +369,63 @@ public:
   explicit Checker(Program &program) : program(program) {}
 
   void run() {
-    scope = &root;
-    declareTypes();
-    for (const StatementPointer &statement : program.statements) {
-      if (statement->kind == StatementKind::Function) {
-        auto *function = static_cast<FunctionStatement *>(statement.get());
-        declare(function->span, function->name).function = function;
-        prepareSignature(*function);
-        program.functions.push_back(function);
-      }
+    for (const std::unique_ptr<Module> &module : program.modules) {
+      units.push_back(std::make_unique<Unit>());
+      units.back()->module = module.get();
+      units.back()->self.space = units.back().get();
     }
-    hoistVariables(program.statements);
-    reserveVariables(program.statements);
-    for (const StatementPointer &statement : program.statements) {
-      if (statement->kind != StatementKind::Function) {
+    for (size_t file : program.order) {
+      declareNames(*units[file]);
+    }
+    for (size_t file : program.order) {
+      bindImports(*units[file]);
+    }
+    for (size_t file : program.order) {
+      checkExports(*units[file]);
+    }
+    prepareErrors();
+    completeTypes();
+    for (size_t file : program.order) {
+      scope = &units[file]->root;
+      flow.narrowed.clear();
+      for (const StatementPointer &statement : units[file]->module->statements) {
+        if (statement->kind == StatementKind::Function || finishEarly(*statement)) {
+          continue;
+        }
         checkStatement(*statement);
       }
     }
-    std::vector<FunctionStatement *> declared = program.functions;
-    for (FunctionStatement *function : declared) {
-      checkFunction(*function);
-    }
-    for (ClassStatement *declaration : program.classes) {
-      verifyClass(*declaration);
+    size_t checkedFunctions = 0;
+    size_t checkedClasses = 0;
+    while (checkedFunctions < program.functions.size() || checkedClasses < program.classes.size()) {
+      if (checkedFunctions < program.functions.size()) {
+        checkFunction(*program.functions[checkedFunctions]);
+        checkedFunctions++;
+      } else {
+        verifyClass(*program.classes[checkedClasses]);
+        checkedClasses++;
+      }
     }
     finishClosures();
+    finishThrows();
+    finishBorrows();
     finishShapes();
     checkInitializationOrder();
   }
 
 private:
   Program &program;
-  Scope root;
+  std::vector<std::unique_ptr<Unit>> units;
+  std::unordered_map<const Enumeration *, const EnumStatement *> enumerations;
   Scope *scope = nullptr;
   FunctionStatement *currentFunction = nullptr;
   std::vector<ReturnStatement *> *currentReturns = nullptr;
   std::vector<JumpTarget> jumps;
   std::vector<std::string> pendingLabels;
   bool insideDefer = false;
+  bool isProtected = false;
+  std::vector<DeferredCall> deferredCalls;
+  std::vector<ForwardedText> forwardedTexts;
   Flow flow;
   Flow returnFlow = unreachable;
   const Expression *superCall = nullptr;
@@ -302,60 +433,417 @@ private:
   const ClassStatement *staticClass = nullptr;
   std::vector<Frame> frames;
   size_t nextSequence = 1;
-  std::unordered_map<std::string, TypeStatement *> typeStatements;
-  std::unordered_map<std::string, ClassStatement *> classes;
-  std::unordered_map<std::string, EnumStatement *> enums;
+  Bindings bindings;
+  std::set<const Expression *> checkedArguments;
+  int instanceDepth = 0;
+  const FunctionStatement *chosenOverload = nullptr;
+  bool isConstant = false;
+  std::unordered_map<const Shape *, TypeStatement *> shapeOwners;
   std::unordered_map<const FunctionStatement *, Scope *> homes;
   std::vector<FunctionExpression *> functionExpressions;
   std::vector<IdentifierExpression *> functionReferences;
   std::vector<ClosureSite> closureSites;
   std::vector<KeptSite> keptSites;
   std::vector<std::pair<Shape *, Shape *>> conversions;
+  std::set<std::pair<const Shape *, const Shape *>> comparing;
   size_t declaredGlobals = 0;
   std::vector<TopLevelCall> topLevelCalls;
+  bool isEarly = true;
 
-  void declareTypeName(Span span, const std::string &name) {
+  struct EarlyStatement {
+    std::vector<TopLevelCall> calls;
+    std::vector<std::pair<const Variable *, Span>> uses;
+  };
+
+  std::map<const Statement *, EarlyStatement> earlyStatements;
+  EarlyStatement *currentEarly = nullptr;
+
+  const Unit &targetOf(const Unit &unit, size_t request) const {
+    return *units[unit.module->requests[request].file];
+  }
+
+  Entity findImport(const Unit &unit, const Import &entry, Visits &visits) const {
+    const Unit &target = targetOf(unit, entry.request);
+    Entity result;
+    if (entry.name == "*") {
+      result.symbol = &target.self;
+    } else {
+      result = findExport(target, entry.name, visits);
+    }
+    result.isTypeOnly = result.isTypeOnly || entry.isTypeOnly;
+    return result;
+  }
+
+  static Entity findDeclared(const Unit &unit, const std::string &name) {
+    Entity result;
+    if (auto entry = unit.root.symbols.find(name); entry != unit.root.symbols.end()) {
+      result.symbol = &entry->second;
+      result.isTypeOnly = entry->second.isTypeOnly;
+    }
+    if (auto entry = unit.types.find(name); entry != unit.types.end()) {
+      result.type = entry->second;
+    }
+    if (auto entry = unit.classes.find(name); entry != unit.classes.end()) {
+      result.declaration = entry->second;
+    }
+    if (auto entry = unit.enums.find(name); entry != unit.enums.end()) {
+      result.enumeration = entry->second;
+    }
+    return result;
+  }
+
+  Entity findLocal(const Unit &unit, const std::string &name, Visits &visits) const {
+    for (const Import &entry : unit.module->imports) {
+      if (entry.local == name) {
+        return findImport(unit, entry, visits);
+      }
+    }
+    return findDeclared(unit, name);
+  }
+
+  Entity findExport(const Unit &unit, const std::string &name, Visits &visits) const {
+    if (!visits.insert({&unit, name}).second) {
+      return {};
+    }
+    for (const Export &entry : unit.module->exports) {
+      if (entry.name != name || name == "*") {
+        continue;
+      }
+      Entity result;
+      if (!entry.request) {
+        result = findLocal(unit, entry.local, visits);
+      } else if (entry.local == "*") {
+        result.symbol = &targetOf(unit, *entry.request).self;
+      } else {
+        result = findExport(targetOf(unit, *entry.request), entry.local, visits);
+      }
+      result.isTypeOnly = result.isTypeOnly || entry.isTypeOnly;
+      return result;
+    }
+    Entity result;
+    for (const Export &entry : unit.module->exports) {
+      if (entry.name != "*" || name == "default") {
+        continue;
+      }
+      Entity found = findExport(targetOf(unit, *entry.request), name, visits);
+      found.isTypeOnly = found.isTypeOnly || entry.isTypeOnly;
+      if (result.exists() && found.exists() && !result.isSame(found)) {
+        throw CompileError(entry.span, "'" + name + "' is exported by more than one of these files");
+      }
+      if (found.exists() && (!result.exists() || result.isTypeOnly)) {
+        result = found;
+      }
+    }
+    return result;
+  }
+
+  void declareNames(Unit &unit) {
+    scope = &unit.root;
+    declareTypes(unit);
+    for (const StatementPointer &statement : unit.module->statements) {
+      if (statement->kind == StatementKind::Function) {
+        auto *function = static_cast<FunctionStatement *>(statement.get());
+        declare(function->span, function->name).function = function;
+      }
+    }
+    hoistVariables(unit.module->statements);
+    reserveVariables(unit.module->statements);
+  }
+
+  void bindImports(Unit &unit) {
+    scope = &unit.root;
+    for (const Import &entry : unit.module->imports) {
+      Visits visits;
+      Entity found = findImport(unit, entry, visits);
+      if (!found.exists()) {
+        throw CompileError(entry.span, "'" + unit.module->requests[entry.request].specifier + "' does not export '" +
+                                           entry.name + "'");
+      }
+      if (found.namesType()) {
+        declareTypeName(unit, entry.span, entry.local);
+      }
+      if (found.type != nullptr) {
+        unit.types[entry.local] = found.type;
+      }
+      if (found.declaration != nullptr) {
+        unit.classes[entry.local] = found.declaration;
+      }
+      if (found.enumeration != nullptr) {
+        unit.enums[entry.local] = found.enumeration;
+      }
+      if (found.symbol != nullptr) {
+        Symbol &symbol = declare(entry.span, entry.local);
+        symbol.alias = found.symbol;
+        symbol.isTypeOnly = found.isTypeOnly;
+      }
+    }
+  }
+
+  void checkExports(const Unit &unit) const {
+    std::set<std::string> names;
+    for (const Export &entry : unit.module->exports) {
+      if (entry.name == "*") {
+        continue;
+      }
+      if (!names.insert(entry.name).second) {
+        throw CompileError(entry.span, "'" + entry.name + "' is exported twice");
+      }
+      Visits visits;
+      if (findExport(unit, entry.name, visits).exists()) {
+        continue;
+      }
+      if (entry.request) {
+        throw CompileError(entry.span, "'" + unit.module->requests[*entry.request].specifier + "' does not export '" +
+                                           entry.local + "'");
+      }
+      throw CompileError(entry.span, "cannot find '" + entry.local + "'");
+    }
+  }
+
+  void prepareErrors() {
+    ClassStatement *declaration = units[program.prelude]->classes.at("Error");
+    program.errorClass = declaration;
+    for (const char *name : {"%line", "%column"}) {
+      ClassField field;
+      field.span = declaration->span;
+      field.name = name;
+      field.typeNode = TypeNode();
+      field.typeNode->span = declaration->span;
+      field.typeNode->name = "number32";
+      field.initializer = std::make_unique<NumberExpression>(declaration->span, constantFromDouble(0));
+      field.access = Access::Private;
+      declaration->fields.push_back(std::move(field));
+    }
+  }
+
+  Type errorType() const {
+    return objectOf(program.errorClass->shape);
+  }
+
+  bool isError(Type type) const {
+    return type.kind == TypeKind::Object && type.shape->declaration != nullptr &&
+           derivesFrom(type.shape->declaration, program.errorClass);
+  }
+
+  Entity typeNamed(const std::string &name, Span span) const {
+    const Unit *unit = units[span.file].get();
+    size_t start = 0;
+    for (size_t dot = name.find('.'); dot != std::string::npos; dot = name.find('.', start)) {
+      const Symbol *symbol = nullptr;
+      if (start == 0) {
+        symbol = findDeclared(*unit, name.substr(0, dot)).symbol;
+      } else {
+        Visits visits;
+        symbol = findExport(*unit, name.substr(start, dot - start), visits).symbol;
+      }
+      if (symbol != nullptr && symbol->alias != nullptr) {
+        symbol = symbol->alias;
+      }
+      if (symbol == nullptr || symbol->space == nullptr) {
+        return {};
+      }
+      unit = symbol->space;
+      start = dot + 1;
+    }
+    if (start == 0) {
+      Entity found = findDeclared(*unit, name);
+      if (found.exists()) {
+        return found;
+      }
+      return findDeclared(*units[program.prelude], name);
+    }
+    Visits visits;
+    return findExport(*unit, name.substr(start), visits);
+  }
+
+  static void requireValue(const Entity &entity, const std::string &name, Span span) {
+    if (entity.isTypeOnly) {
+      throw CompileError(span, "'" + name + "' is only imported or exported as a type, so it cannot be used as a value");
+    }
+  }
+
+  void requireValue(const std::string &name, Span span) const {
+    const Symbol *symbol = lookupEntry(name);
+    if (symbol != nullptr && symbol->isTypeOnly) {
+      Entity entity;
+      entity.isTypeOnly = true;
+      requireValue(entity, name, span);
+    }
+  }
+
+  void openNamespace(ExpressionPointer &expression) const {
+    if (expression->kind != ExpressionKind::Member) {
+      return;
+    }
+    auto &member = static_cast<MemberExpression &>(*expression);
+    openNamespace(member.object);
+    if (member.object->kind != ExpressionKind::Identifier) {
+      return;
+    }
+    const std::string name = static_cast<const IdentifierExpression &>(*member.object).name;
+    const Symbol *symbol = lookup(name);
+    if (symbol == nullptr || symbol->space == nullptr) {
+      return;
+    }
+    requireValue(name, member.object->span);
+    Visits visits;
+    Entity found = findExport(*symbol->space, member.property, visits);
+    if (found.symbol == nullptr) {
+      throw CompileError(member.span, "'" + name + "' does not export '" + member.property + "'");
+    }
+    std::string whole = name + "." + member.property;
+    requireValue(found, whole, member.span);
+    expression = std::make_unique<IdentifierExpression>(member.span, whole);
+  }
+
+  static void declareTypeName(const Unit &unit, Span span, const std::string &name) {
     if (typeFromName(name) || name == "Array" || name == "Slice" || name == "FixedArray") {
       throw CompileError(span, "'" + name + "' is a built-in type");
     }
-    if (typeStatements.contains(name) || classes.contains(name) || enums.contains(name)) {
+    if (findDeclared(unit, name).namesType()) {
       throw CompileError(span, "'" + name + "' is already declared in this scope");
     }
   }
 
-  void declareTypes() {
-    for (const StatementPointer &statement : program.statements) {
+  void declareTypes(Unit &unit) {
+    for (const StatementPointer &statement : unit.module->statements) {
       if (statement->kind == StatementKind::TypeDeclaration) {
         auto &type = static_cast<TypeStatement &>(*statement);
-        declareTypeName(type.span, type.name);
-        typeStatements[type.name] = &type;
-        if (type.type.kind == TypeNodeKind::Object) {
+        declareTypeName(unit, type.span, type.name);
+        unit.types[type.name] = &type;
+        if (type.type.kind == TypeNodeKind::Object && !type.generic) {
           type.shape = createShape(type.name);
+          shapeOwners[type.shape] = &type;
         }
       } else if (statement->kind == StatementKind::Class) {
         auto &declaration = static_cast<ClassStatement &>(*statement);
-        declareTypeName(declaration.span, declaration.name);
-        classes[declaration.name] = &declaration;
-        declaration.shape = createShape(declaration.name);
-        declaration.shape->declaration = &declaration;
+        declareTypeName(unit, declaration.span, declaration.name);
+        unit.classes[declaration.name] = &declaration;
         declare(declaration.span, declaration.name).declaration = &declaration;
-        program.classes.push_back(&declaration);
+        if (!declaration.generic) {
+          declaration.shape = createShape(declaration.name);
+          declaration.shape->declaration = &declaration;
+          program.classes.push_back(&declaration);
+        }
       } else if (statement->kind == StatementKind::Enum) {
         auto &enumeration = static_cast<EnumStatement &>(*statement);
-        declareTypeName(enumeration.span, enumeration.name);
-        enums[enumeration.name] = &enumeration;
+        declareTypeName(unit, enumeration.span, enumeration.name);
+        unit.enums[enumeration.name] = &enumeration;
+        enumerations[&enumeration.enumeration] = &enumeration;
         declare(enumeration.span, enumeration.name).enumeration = &enumeration;
         completeEnum(enumeration);
       }
     }
-    for (const StatementPointer &statement : program.statements) {
-      if (statement->kind == StatementKind::TypeDeclaration) {
-        completeType(static_cast<TypeStatement &>(*statement));
+  }
+
+  bool prepareGlobal(const std::string &name, size_t file) {
+    for (const StatementPointer &statement : units[file]->module->statements) {
+      if (statement->kind != StatementKind::Variable) {
+        continue;
+      }
+      auto &variables = static_cast<VariableStatement &>(*statement);
+      bool isMatch = std::any_of(variables.declarators.begin(), variables.declarators.end(),
+                                 [&](const Declarator &declarator) { return declarator.name == name; });
+      if (!isMatch || variables.isHoisted || earlyStatements.contains(statement.get())) {
+        continue;
+      }
+      EarlyStatement *outerEarly = std::exchange(currentEarly, &earlyStatements[statement.get()]);
+      bool wasEarly = std::exchange(isEarly, true);
+      std::vector<TopLevelCall> outerCalls = std::exchange(topLevelCalls, {});
+      size_t outerGlobals = declaredGlobals;
+      FunctionStatement nothing(statement->span);
+      std::vector<ReturnStatement *> returns;
+      enterFunction(nothing, units[file]->root, returns);
+      currentFunction = nullptr;
+      {
+        BindingScope environment(*this, nullptr);
+        checkVariables(variables);
+      }
+      leaveFunction();
+      for (Declarator &declarator : variables.declarators) {
+        declarator.variable->globalIndex = std::numeric_limits<size_t>::max();
+      }
+      declaredGlobals = outerGlobals;
+      currentEarly->calls = std::exchange(topLevelCalls, std::move(outerCalls));
+      isEarly = wasEarly;
+      currentEarly = outerEarly;
+      return true;
+    }
+    return false;
+  }
+
+  bool finishEarly(Statement &statement) {
+    auto entry = earlyStatements.find(&statement);
+    if (entry == earlyStatements.end()) {
+      return false;
+    }
+    for (const auto &[variable, span] : entry->second.uses) {
+      if (variable->globalIndex == std::numeric_limits<size_t>::max()) {
+        throw CompileError(span, "'" + variable->name + "' is used before it is declared");
       }
     }
-    for (ClassStatement *declaration : program.classes) {
-      completeClass(*declaration);
+    for (TopLevelCall call : entry->second.calls) {
+      call.declaredGlobals = declaredGlobals;
+      topLevelCalls.push_back(call);
     }
+    for (Declarator &declarator : static_cast<VariableStatement &>(statement).declarators) {
+      declarator.variable->globalIndex = declaredGlobals;
+      declaredGlobals++;
+    }
+    return true;
+  }
+
+  static bool mentionsValue(const TypeNode &node) {
+    return node.kind == TypeNodeKind::TypeOf ||
+           std::any_of(node.arguments.begin(), node.arguments.end(), mentionsValue) ||
+           std::any_of(node.members.begin(), node.members.end(),
+                       [](const TypeMember &member) { return mentionsValue(member.type); });
+  }
+
+  void completeTypes(bool withValues) {
+    for (size_t file : program.order) {
+      for (const StatementPointer &statement : units[file]->module->statements) {
+        if (statement->kind != StatementKind::TypeDeclaration) {
+          continue;
+        }
+        auto &type = static_cast<TypeStatement &>(*statement);
+        if (!type.generic && mentionsValue(type.type) == withValues) {
+          completeType(type);
+        }
+      }
+    }
+  }
+
+  void completeTypes() {
+    completeTypes(false);
+    for (size_t index = 0; index < program.classes.size(); index++) {
+      completeClass(*program.classes[index]);
+    }
+    for (size_t file : program.order) {
+      for (const StatementPointer &statement : units[file]->module->statements) {
+        if (statement->kind != StatementKind::Function) {
+          continue;
+        }
+        auto &function = static_cast<FunctionStatement &>(*statement);
+        if (!function.generic) {
+          prepareFunction(function);
+          program.functions.push_back(&function);
+        }
+      }
+    }
+    completeTypes(true);
+    isEarly = false;
+  }
+
+  void prepareFunction(FunctionStatement &function) {
+    if (function.isPrepared || function.generic || function.kind != FunctionKind::Declaration ||
+        function.owner != nullptr || function.parent != nullptr) {
+      return;
+    }
+    BindingScope environment(*this, nullptr);
+    Scope *outer = std::exchange(scope, &units[function.span.file]->root);
+    prepareSignature(function);
+    scope = outer;
   }
 
   static const EnumMember *findEnumMember(const EnumStatement &enumeration, const std::string &name) {
@@ -474,6 +962,7 @@ private:
       result.name = member.name;
       result.type = resolveType(member.type);
       result.isReadonly = member.isReadonly;
+      result.isOptional = member.isOptional;
       if (member.isMethod) {
         result.kind = MemberKind::Method;
       }
@@ -489,6 +978,16 @@ private:
     }
   }
 
+  struct ScopeGuard {
+    ScopeGuard(Checker &checker, Scope *scope) : checker(checker), outer(std::exchange(checker.scope, scope)) {}
+    ~ScopeGuard() {
+      checker.scope = outer;
+    }
+
+    Checker &checker;
+    Scope *outer;
+  };
+
   void completeType(TypeStatement &statement) {
     if (statement.state == CheckState::Done) {
       return;
@@ -497,17 +996,24 @@ private:
       throw CompileError(statement.span, "'" + statement.name + "' refers to itself");
     }
     statement.state = CheckState::Active;
+    BindingScope environment(*this, statement.bindings);
+    ScopeGuard home(*this, &units[statement.span.file]->root);
     if (statement.shape == nullptr) {
       statement.resolved = resolveType(statement.type);
+      if (statement.resolved->kind == TypeKind::Object && statement.resolved->shape->name.empty()) {
+        statement.resolved->shape->name = statement.name;
+      }
       statement.state = CheckState::Done;
       return;
     }
     for (const TypeNode &base : statement.bases) {
-      auto entry = typeStatements.find(base.name);
-      if (entry == typeStatements.end() || !base.arguments.empty()) {
+      TypeStatement *found = typeNamed(base.name, base.span).type;
+      if (found == nullptr) {
         throw CompileError(base.span, "cannot find interface '" + base.name + "'");
       }
-      completeType(*entry->second);
+      if (!found->generic) {
+        completeType(*found);
+      }
       Type type = resolveType(base);
       if (type.kind != TypeKind::Object || type.shape->declaration != nullptr) {
         throw CompileError(base.span, "an interface can only extend another interface");
@@ -527,16 +1033,6 @@ private:
     statement.state = CheckState::Done;
   }
 
-  static bool derivesFrom(const ClassStatement *candidate, const ClassStatement *base) {
-    while (candidate != nullptr) {
-      if (candidate == base) {
-        return true;
-      }
-      candidate = candidate->base;
-    }
-    return false;
-  }
-
   void addClassMember(ClassStatement &declaration, Member member, Span span) {
     member.owner = &declaration;
     for (Member &existing : declaration.shape->members) {
@@ -552,6 +1048,9 @@ private:
       if (existing.access == Access::Private) {
         throw CompileError(span, "'" + member.name + "' is private in '" + existing.owner->name + "'");
       }
+      if (member.method != nullptr && (member.method->generic || existing.method->generic)) {
+        throw CompileError(span, "a method with type parameters cannot be overridden");
+      }
       overrideMethod(declaration, existing.method, member.method, span);
       overrideMethod(declaration, existing.setter, member.setter, span);
       existing = std::move(member);
@@ -564,7 +1063,7 @@ private:
 
   static void overrideMethod(ClassStatement &declaration, FunctionStatement *existing, FunctionStatement *method,
                              Span span) {
-    if (method == nullptr) {
+    if (method == nullptr || method->generic) {
       return;
     }
     if (existing == nullptr) {
@@ -588,6 +1087,9 @@ private:
 
   void prepareMethod(ClassStatement &declaration, FunctionStatement &method) {
     method.owner = &declaration;
+    if (method.generic) {
+      return;
+    }
     prepareSignature(method);
     program.functions.push_back(&method);
   }
@@ -600,19 +1102,31 @@ private:
       throw CompileError(declaration.span, "'" + declaration.name + "' cannot extend itself");
     }
     declaration.state = CheckState::Active;
+    BindingScope environment(*this, declaration.bindings);
     if (!declaration.baseName.empty()) {
-      auto entry = classes.find(declaration.baseName);
-      if (entry == classes.end()) {
+      Entity found = typeNamed(declaration.baseName, declaration.baseSpan);
+      ClassStatement *base = found.declaration;
+      if (base == nullptr) {
         throw CompileError(declaration.baseSpan, "cannot find class '" + declaration.baseName + "'");
       }
-      completeClass(*entry->second);
-      declaration.base = entry->second;
+      requireValue(found, declaration.baseName, declaration.baseSpan);
+      if (base->generic) {
+        base = &instantiateClass(*base, resolveArguments(*base->generic, base->name, declaration.baseArguments, declaration.baseSpan));
+      } else if (!declaration.baseArguments.empty()) {
+        throw CompileError(declaration.baseSpan, "'" + declaration.baseName + "' does not take type arguments");
+      }
+      completeClass(*base);
+      declaration.base = base;
       declaration.base->derived.push_back(&declaration);
       declaration.shape->members = declaration.base->shape->members;
       declaration.virtuals = declaration.base->virtuals;
     }
     std::set<std::string> statics;
     for (ClassField &field : declaration.fields) {
+      field.owner = &declaration;
+      if (field.isStatic && declaration.bindings) {
+        throw CompileError(field.span, "static fields in a class with type parameters are not supported yet");
+      }
       field.type = resolveSimpleType(field.typeNode, field.initializer, "field '" + field.name + "'", field.span);
       if (field.type == Type::Void) {
         throw CompileError(field.span, "a field cannot have type 'void'");
@@ -731,12 +1245,13 @@ private:
   }
 
   void verifyClass(ClassStatement &declaration) {
+    BindingScope environment(*this, declaration.bindings);
     for (const Member &member : declaration.shape->members) {
       if (member.owner != &declaration) {
         continue;
       }
       for (const FunctionStatement *method : {member.method, member.setter}) {
-        if (method == nullptr) {
+        if (method == nullptr || method->generic) {
           continue;
         }
         if (method->overridden != nullptr && *method->overridden->returnType != *method->returnType) {
@@ -757,7 +1272,7 @@ private:
     }
     if (!declaration.constructor) {
       for (const ClassField &field : declaration.fields) {
-        if (!field.isStatic && !field.initializer) {
+        if (!field.isStatic && !field.initializer && !field.isOptional) {
           throw CompileError(field.span,
                              "field '" + field.name + "' needs an initial value, or a value in the constructor");
         }
@@ -816,9 +1331,9 @@ private:
     if (value.kind == ExpressionKind::Member) {
       const auto &member = static_cast<const MemberExpression &>(value);
       if (member.object->kind == ExpressionKind::Identifier) {
-        auto entry = enums.find(static_cast<const IdentifierExpression &>(*member.object).name);
-        if (entry != enums.end()) {
-          return enumType(*entry->second);
+        const std::string &name = static_cast<const IdentifierExpression &>(*member.object).name;
+        if (const EnumStatement *enumeration = typeNamed(name, member.object->span).enumeration) {
+          return enumType(*enumeration);
         }
       }
     }
@@ -838,7 +1353,29 @@ private:
     throw CompileError(span, shown + " needs a type");
   }
 
+  void checkOverload(const FunctionStatement &overload, const FunctionStatement &function) {
+    size_t count = overload.parameters.size();
+    for (size_t index = count; index < function.parameters.size(); index++) {
+      if (!function.parameters[index].defaultValue) {
+        throw CompileError(overload.span, "the body needs parameter '" + function.parameters[index].name + "' too");
+      }
+    }
+    if (count > function.parameters.size()) {
+      throw CompileError(overload.span, "the body takes fewer parameters than this signature");
+    }
+    for (size_t index = 0; index < count; index++) {
+      Type given = overload.parameters[index].type;
+      Type wanted = function.parameters[index].type;
+      if (!satisfies(given, wanted) && !isPartOf(given, wanted)) {
+        throw CompileError(overload.parameters[index].span,
+                           "the body takes '" + typeName(wanted) + "' here, not '" + typeName(given) + "'");
+      }
+    }
+  }
+
   void prepareSignature(FunctionStatement &function, const FunctionContext *context = nullptr) {
+    function.bindings = bindings;
+    function.isPrepared = true;
     for (size_t index = 0; index < function.parameters.size(); index++) {
       Parameter &parameter = function.parameters[index];
       if (!parameter.typeNode && context != nullptr && index < context->parameters.size()) {
@@ -865,6 +1402,10 @@ private:
     }
     if (function.returnTypeNode) {
       function.returnType = resolveType(*function.returnTypeNode);
+    }
+    for (const std::unique_ptr<FunctionStatement> &overload : function.overloads) {
+      prepareSignature(*overload);
+      checkOverload(*overload, function);
     }
   }
 
@@ -894,15 +1435,478 @@ private:
     return functionOf(std::move(parameters), resolveType(node.arguments.back()));
   }
 
+  void requireComplete(Type type, Span span) {
+    if (type.kind != TypeKind::Object || type.shape->isComplete) {
+      return;
+    }
+    if (type.shape->declaration != nullptr) {
+      if (type.shape->declaration->state == CheckState::Pending) {
+        completeClass(*type.shape->declaration);
+      }
+    } else if (auto owner = shapeOwners.find(type.shape); owner != shapeOwners.end()) {
+      if (owner->second->state == CheckState::Pending) {
+        completeType(*owner->second);
+      }
+    }
+    if (!type.shape->isComplete) {
+      throw CompileError(span, "'" + typeName(type) + "' is still being declared, so its properties are not known here");
+    }
+  }
+
+  Type keysOf(Type type, Span span) {
+    if (type.kind != TypeKind::Object) {
+      throw CompileError(span, "'keyof' needs an object type, not '" + typeName(type) + "'");
+    }
+    requireComplete(type, span);
+    std::vector<Type> keys;
+    for (const Member &member : type.shape->members) {
+      if (member.access == Access::Public) {
+        keys.push_back(textLiteral(member.name));
+      }
+    }
+    return unionOf(keys);
+  }
+
+  Type propertyType(Type type, Type key, Span span) {
+    if (type.kind == TypeKind::Union) {
+      std::vector<Type> results;
+      for (Type member : type.alternatives->members) {
+        results.push_back(propertyType(member, key, span));
+      }
+      return unionOf(results);
+    }
+    bool isNumber = isNumeric(widenLiteral(key));
+    if (isSequence(type) && isNumber) {
+      return *type.element;
+    }
+    if (type.kind == TypeKind::Tuple && isNumber) {
+      const std::vector<Type> &elements = type.alternatives->members;
+      if (key.kind != TypeKind::Literal) {
+        return unionOf(elements);
+      }
+      double position = key.literal->number;
+      if (position >= 0 && position < static_cast<double>(elements.size()) && std::trunc(position) == position) {
+        return elements[static_cast<size_t>(position)];
+      }
+    }
+    if (key == textLiteral("length") && (isSequence(type) || type.kind == TypeKind::Tuple || type == Type::String)) {
+      return Type::Number;
+    }
+    if (type.kind == TypeKind::Object && key.kind == TypeKind::Literal && key.literal->base == Type::String) {
+      requireComplete(type, span);
+      const Member *found = findMember(*type.shape, key.literal->text);
+      if (found != nullptr && found->access == Access::Public) {
+        return typeOfMember(*found, span);
+      }
+    }
+    throw CompileError(span, "'" + typeName(type) + "' has no property '" + typeName(key) + "'");
+  }
+
+  Type resolveAccess(const TypeNode &node) {
+    Type owner = resolveType(node.arguments[0]);
+    std::vector<Type> results;
+    for (Type key : alternativesOf(resolveType(node.arguments[1]))) {
+      results.push_back(propertyType(owner, key, node.span));
+    }
+    return unionOf(results);
+  }
+
+  static Type withoutUndefined(Type type) {
+    std::vector<Type> kept;
+    for (Type member : alternativesOf(type)) {
+      if (member != Type::Undefined) {
+        kept.push_back(member);
+      }
+    }
+    return unionOf(kept);
+  }
+
+  std::shared_ptr<const std::map<std::string, Type>> bindingsWith(const std::string &name, Type type) const {
+    std::map<std::string, Type> known;
+    if (bindings) {
+      known = *bindings;
+    }
+    known[name] = type;
+    return std::make_shared<const std::map<std::string, Type>>(std::move(known));
+  }
+
+  Type resolveMapped(const TypeNode &node) {
+    const TypeNode &value = node.arguments[1];
+    std::optional<Type> source;
+    bool keepsKey = value.kind == TypeNodeKind::Access && value.arguments[1].kind == TypeNodeKind::Named &&
+                    value.arguments[1].name == node.name;
+    if (keepsKey) {
+      source = resolveType(value.arguments[0]);
+    } else if (node.arguments[0].kind == TypeNodeKind::KeyOf) {
+      source = resolveType(node.arguments[0].arguments[0]);
+    }
+    if (source && node.arguments[0].kind == TypeNodeKind::KeyOf && source->kind != TypeKind::Object) {
+      if (keepsKey && node.readonlyChange >= 0) {
+        if (node.readonlyChange > 0) {
+          return readonlyOf(*source);
+        }
+        return *source;
+      }
+      throw CompileError(node.span, "this kind of type does not work on '" + typeName(*source) + "' yet");
+    }
+    Type keys = resolveType(node.arguments[0]);
+    Shape *shape = createShape("");
+    for (Type key : alternativesOf(keys)) {
+      if (key == Type::String || isNumeric(key)) {
+        throw CompileError(node.span, "objects with any '" + typeName(key) + "' as a key are not supported, use a Map");
+      }
+      if (key.kind != TypeKind::Literal || key.literal->base == Type::Boolean) {
+        throw CompileError(node.span, "'" + typeName(key) + "' cannot be a property name");
+      }
+      BindingScope environment(*this, bindingsWith(node.name, key));
+      std::vector<Type> names = {key};
+      if (node.arguments.size() > 2) {
+        names = alternativesOf(resolveType(node.arguments[2]));
+      }
+      const Member *origin = nullptr;
+      if (source && source->kind == TypeKind::Object) {
+        requireComplete(*source, node.span);
+        origin = findMember(*source->shape, literalText(key));
+      }
+      Member member;
+      member.type = resolveType(value);
+      if (origin != nullptr) {
+        member.isReadonly = origin->isReadonly;
+        member.isOptional = origin->isOptional;
+        if (origin->kind == MemberKind::Method && member.type.kind == TypeKind::Function) {
+          member.kind = MemberKind::Method;
+        }
+      }
+      if (node.readonlyChange != 0) {
+        member.isReadonly = node.readonlyChange > 0;
+      }
+      if (node.optionalChange < 0) {
+        if (member.isOptional) {
+          member.type = withoutUndefined(member.type);
+        }
+        member.isOptional = false;
+      }
+      member.isOptional = member.isOptional || node.optionalChange > 0;
+      if (member.isOptional) {
+        member.type = unionOf({member.type, Type::Undefined});
+      }
+      if (member.type.kind != TypeKind::Function) {
+        member.kind = MemberKind::Field;
+      }
+      if (member.type == Type::Void) {
+        throw CompileError(node.span, "a property cannot have type 'void'");
+      }
+      for (Type name : names) {
+        if (name.kind != TypeKind::Literal) {
+          throw CompileError(node.span, "'" + typeName(name) + "' cannot be a property name");
+        }
+        member.name = literalText(name);
+        if (findMember(*shape, member.name) != nullptr) {
+          throw CompileError(node.span, "'" + member.name + "' appears twice in this type");
+        }
+        shape->members.push_back(member);
+      }
+    }
+    completeShape(*shape);
+    return objectOf(shape);
+  }
+
+  static std::string literalText(Type type) {
+    if (type.literal->base == Type::String) {
+      return type.literal->text;
+    }
+    return typeName(type);
+  }
+
+  Type resolveTemplateType(const TypeNode &node) {
+    std::vector<std::string> texts = {node.texts[0]};
+    for (size_t index = 0; index < node.arguments.size(); index++) {
+      std::vector<std::string> longer;
+      for (Type member : alternativesOf(resolveType(node.arguments[index]))) {
+        if (member == Type::Boolean) {
+          for (const std::string &text : texts) {
+            longer.push_back(text + "true" + node.texts[index + 1]);
+            longer.push_back(text + "false" + node.texts[index + 1]);
+          }
+          continue;
+        }
+        if (member.kind != TypeKind::Literal && !isNullish(member)) {
+          throw CompileError(node.span, "a template type with '" + typeName(member) + "' in it is not supported yet");
+        }
+        std::string part = typeName(member);
+        if (member.kind == TypeKind::Literal) {
+          part = literalText(member);
+        }
+        for (const std::string &text : texts) {
+          longer.push_back(text + part + node.texts[index + 1]);
+        }
+      }
+      if (longer.size() > 10000) {
+        throw CompileError(node.span, "this template type has too many possible values");
+      }
+      texts = std::move(longer);
+    }
+    std::vector<Type> results;
+    for (const std::string &text : texts) {
+      results.push_back(textLiteral(text));
+    }
+    return unionOf(results);
+  }
+
+  Type intersect(Type left, Type right, Span span) {
+    if (left == right) {
+      return left;
+    }
+    if (left.kind == TypeKind::Union || right.kind == TypeKind::Union) {
+      std::vector<Type> results;
+      for (Type first : alternativesOf(left)) {
+        for (Type second : alternativesOf(right)) {
+          results.push_back(intersect(first, second, span));
+        }
+      }
+      return unionOf(results);
+    }
+    if (left.kind == TypeKind::Literal && left.literal->base == right) {
+      return left;
+    }
+    if (right.kind == TypeKind::Literal && right.literal->base == left) {
+      return right;
+    }
+    if (left.kind != TypeKind::Object || right.kind != TypeKind::Object) {
+      bool isObject = left.kind == TypeKind::Object || right.kind == TypeKind::Object;
+      bool isFunction = left.kind == TypeKind::Function || right.kind == TypeKind::Function;
+      if (isFunction || (isObject && left != Type::Never && right != Type::Never && !isNullish(left) && !isNullish(right))) {
+        throw CompileError(span, "'" + typeName(left) + "' and '" + typeName(right) + "' cannot be combined yet");
+      }
+      return Type::Never;
+    }
+    for (Type side : {left, right}) {
+      if (side.shape->declaration != nullptr) {
+        throw CompileError(span, "'" + typeName(side) + "' is a class, so it cannot be combined with '&' yet");
+      }
+      requireComplete(side, span);
+    }
+    Shape *shape = createShape("");
+    shape->members = left.shape->members;
+    for (const Member &member : right.shape->members) {
+      auto existing = std::find_if(shape->members.begin(), shape->members.end(),
+                                   [&](const Member &candidate) { return candidate.name == member.name; });
+      if (existing == shape->members.end()) {
+        shape->members.push_back(member);
+        continue;
+      }
+      existing->type = intersect(existing->type, member.type, span);
+      existing->isOptional = existing->isOptional && member.isOptional;
+      existing->isReadonly = existing->isReadonly && member.isReadonly;
+      if (existing->type == Type::Never || existing->kind != member.kind) {
+        throw CompileError(span, "'" + member.name + "' has different types in '" + typeName(left) + "' and '" +
+                                     typeName(right) + "'");
+      }
+    }
+    completeShape(*shape);
+    return objectOf(shape);
+  }
+
+  static void collectInferred(const TypeNode &node, std::vector<TypeParameter> &parameters) {
+    if (node.kind == TypeNodeKind::Infer) {
+      TypeParameter parameter;
+      parameter.span = node.span;
+      parameter.name = node.name;
+      parameters.push_back(std::move(parameter));
+    }
+    for (const TypeNode &argument : node.arguments) {
+      collectInferred(argument, parameters);
+    }
+    for (const TypeMember &member : node.members) {
+      collectInferred(member.type, parameters);
+    }
+  }
+
+  Type resolveConditional(const TypeNode &node) {
+    const TypeNode &checked = node.arguments[0];
+    Type type = resolveType(checked);
+    bool isParameter = checked.kind == TypeNodeKind::Named && bindings && bindings->contains(checked.name);
+    if (isParameter && (type.kind == TypeKind::Union || type == Type::Never)) {
+      std::vector<Type> results;
+      for (Type member : alternativesOf(type)) {
+        BindingScope environment(*this, bindingsWith(checked.name, member));
+        results.push_back(chooseBranch(node, member));
+      }
+      return unionOf(results);
+    }
+    return chooseBranch(node, type);
+  }
+
+  Type chooseBranch(const TypeNode &node, Type type) {
+    instanceDepth++;
+    if (instanceDepth > 100) {
+      throw CompileError(node.span, "this type never stops referring to itself");
+    }
+    Blueprint blueprint;
+    collectInferred(node.arguments[1], blueprint.parameters);
+    Inference inference{blueprint, {}, {}, 0};
+    if (bindings) {
+      inference.known = *bindings;
+    }
+    for (const TypeParameter &parameter : blueprint.parameters) {
+      inference.known.erase(parameter.name);
+    }
+    infer(inference, node.arguments[1], type, false);
+    bool isMatch = true;
+    for (const TypeParameter &parameter : blueprint.parameters) {
+      isMatch = isMatch && inference.known.contains(parameter.name);
+    }
+    BindingScope environment(*this, std::make_shared<const std::map<std::string, Type>>(inference.known));
+    isMatch = isMatch && satisfies(type, resolveType(node.arguments[1]));
+    Type result = Type::Never;
+    if (isMatch) {
+      result = resolveType(node.arguments[2]);
+    } else {
+      result = resolveType(node.arguments[3]);
+    }
+    instanceDepth--;
+    return result;
+  }
+
+  Type resolveTypeOf(const TypeNode &node) {
+    const Symbol *symbol = lookup(node.name);
+    if (symbol != nullptr && symbol->variable == nullptr && symbol->function == nullptr) {
+      prepareGlobal(node.name, node.span.file);
+      symbol = lookup(node.name);
+    }
+    if (symbol != nullptr && symbol->variable != nullptr && symbol->variable->type != Type::Void) {
+      return symbol->variable->type;
+    }
+    if (symbol != nullptr && symbol->function != nullptr && !symbol->function->generic) {
+      return typeOfFunction(*symbol->function, node.span);
+    }
+    if (symbol == nullptr) {
+      throw CompileError(node.span, "cannot find '" + node.name + "'");
+    }
+    throw CompileError(node.span, "the type of '" + node.name + "' is not known here yet");
+  }
+
+  std::optional<Type> resolveFunctionPart(const TypeNode &node) {
+    bool isResult = node.name == "ReturnType";
+    if ((!isResult && node.name != "Parameters") || node.arguments.size() != 1) {
+      return std::nullopt;
+    }
+    std::vector<Type> results;
+    for (Type member : alternativesOf(resolveType(node.arguments[0]))) {
+      if (member.kind != TypeKind::Function) {
+        throw CompileError(node.span, "'" + node.name + "' needs a function type, not '" + typeName(member) + "'");
+      }
+      if (isResult) {
+        results.push_back(member.signature->result);
+      } else {
+        results.push_back(tupleOf(member.signature->parameters));
+      }
+    }
+    return unionOf(results);
+  }
+
+  Type resolveTuple(const TypeNode &node) {
+    std::vector<Type> elements;
+    for (const TypeNode &argument : node.arguments) {
+      elements.push_back(resolveType(argument));
+      if (elements.back() == Type::Void || elements.back().kind == TypeKind::FixedArray) {
+        throw CompileError(argument.span, "'" + typeName(elements.back()) + "' cannot be part of a tuple yet");
+      }
+    }
+    return tupleOf(std::move(elements));
+  }
+
   Type resolveType(const TypeNode &node) {
+    switch (node.kind) {
+    case TypeNodeKind::Tuple:
+      return resolveTuple(node);
+    case TypeNodeKind::Readonly: {
+      Type type = resolveType(node.arguments[0]);
+      if (type.kind != TypeKind::Array && type.kind != TypeKind::Tuple) {
+        throw CompileError(node.span, "'readonly' here needs an array or a tuple, not '" + typeName(type) + "'");
+      }
+      return readonlyOf(type);
+    }
+    case TypeNodeKind::Intersection: {
+      Type result = resolveType(node.arguments[0]);
+      for (size_t index = 1; index < node.arguments.size(); index++) {
+        result = intersect(result, resolveType(node.arguments[index]), node.arguments[index].span);
+      }
+      return result;
+    }
+    case TypeNodeKind::KeyOf:
+      return keysOf(resolveType(node.arguments[0]), node.span);
+    case TypeNodeKind::Access:
+      return resolveAccess(node);
+    case TypeNodeKind::Mapped:
+      return resolveMapped(node);
+    case TypeNodeKind::Conditional:
+      return resolveConditional(node);
+    case TypeNodeKind::Template:
+      return resolveTemplateType(node);
+    case TypeNodeKind::TypeOf:
+      return resolveTypeOf(node);
+    case TypeNodeKind::Length:
+      return numberLiteral(static_cast<double>(node.length));
+    case TypeNodeKind::Infer:
+      if (bindings) {
+        if (auto bound = bindings->find(node.name); bound != bindings->end()) {
+          return bound->second;
+        }
+      }
+      throw CompileError(node.span, "'infer' is only allowed after 'extends' in a conditional type");
+    default:
+      break;
+    }
     if (node.kind == TypeNodeKind::Object) {
       return resolveObjectType(node);
     }
     if (node.kind == TypeNodeKind::Function) {
       return resolveFunctionType(node);
     }
-    if (node.kind == TypeNodeKind::Length) {
-      throw CompileError(node.span, "this kind of type is not supported yet");
+    if (node.kind == TypeNodeKind::Literal) {
+      return node.literal;
+    }
+    if (node.kind == TypeNodeKind::Union) {
+      std::vector<Type> members;
+      for (const TypeNode &argument : node.arguments) {
+        members.push_back(resolveType(argument));
+        if (members.back() == Type::Void || members.back().kind == TypeKind::FixedArray) {
+          throw CompileError(argument.span, "'" + typeName(members.back()) + "' cannot be part of a union yet");
+        }
+      }
+      return unionOf(members);
+    }
+    if (bindings && node.kind == TypeNodeKind::Named) {
+      if (auto bound = bindings->find(node.name); bound != bindings->end()) {
+        if (!node.arguments.empty()) {
+          throw CompileError(node.span, "'" + node.name + "' does not take type arguments");
+        }
+        return bound->second;
+      }
+    }
+    if (node.name == "undefined") {
+      return Type::Undefined;
+    }
+    if (node.name == "never") {
+      return Type::Never;
+    }
+    if (node.name == "IteratorResult" && !node.arguments.empty() && node.arguments.size() <= 2) {
+      Type value = resolveType(node.arguments[0]);
+      Type result = Type::Undefined;
+      if (node.arguments.size() == 2) {
+        result = resolveType(node.arguments[1]);
+      }
+      if (value == Type::Void) {
+        value = Type::Undefined;
+      }
+      if (result == Type::Void) {
+        result = Type::Undefined;
+      }
+      return stepOf(value, result);
+    }
+    if (node.name == "ReadonlyArray" && node.arguments.size() == 1) {
+      return readonlyOf(sequenceOf(TypeKind::Array, resolveElement(node.arguments[0])));
     }
     if (node.name == "Array" || node.name == "Slice") {
       if (node.arguments.size() != 1) {
@@ -924,17 +1928,26 @@ private:
       }
       return type;
     }
+    if (std::optional<Type> instance = resolveInstance(node)) {
+      return *instance;
+    }
     std::optional<Type> type = typeFromName(node.name);
-    if (auto entry = classes.find(node.name); entry != classes.end()) {
-      type = objectOf(entry->second->shape);
-    } else if (auto entry = enums.find(node.name); entry != enums.end()) {
-      type = enumType(*entry->second);
-    } else if (auto entry = typeStatements.find(node.name); entry != typeStatements.end()) {
-      if (entry->second->shape != nullptr) {
-        type = objectOf(entry->second->shape);
+    Entity found = typeNamed(node.name, node.span);
+    if (!found.namesType()) {
+      if (std::optional<Type> part = resolveFunctionPart(node)) {
+        return *part;
+      }
+    }
+    if (found.declaration != nullptr) {
+      type = objectOf(found.declaration->shape);
+    } else if (found.enumeration != nullptr) {
+      type = enumType(*found.enumeration);
+    } else if (found.type != nullptr) {
+      if (found.type->shape != nullptr) {
+        type = objectOf(found.type->shape);
       } else {
-        completeType(*entry->second);
-        type = entry->second->resolved;
+        completeType(*found.type);
+        type = found.type->resolved;
       }
     }
     if (!type) {
@@ -949,6 +1962,624 @@ private:
       throw CompileError(node.span, "'" + node.name + "' does not take type arguments");
     }
     return *type;
+  }
+
+  struct BindingScope {
+    BindingScope(Checker &checker, Bindings inner) : checker(checker), outer(std::exchange(checker.bindings, inner)) {}
+
+    ~BindingScope() {
+      checker.bindings = std::move(outer);
+    }
+
+    BindingScope(const BindingScope &) = delete;
+    BindingScope &operator=(const BindingScope &) = delete;
+
+    Checker &checker;
+    Bindings outer;
+  };
+
+  static std::string instanceName(const std::string &name, const std::vector<Type> &arguments) {
+    std::string text = name + "<";
+    for (size_t index = 0; index < arguments.size(); index++) {
+      if (index > 0) {
+        text += ", ";
+      }
+      text += typeName(arguments[index]);
+    }
+    return text + ">";
+  }
+
+  bool satisfies(Type type, Type wanted) {
+    if (isPartOf(type, wanted) || widensTo(type, wanted)) {
+      return true;
+    }
+    for (Type member : alternativesOf(type)) {
+      bool isFound = false;
+      for (Type candidate : alternativesOf(wanted)) {
+        bool isShape = member.kind == TypeKind::Object && candidate.kind == TypeKind::Object &&
+                       !conversionProblem(*member.shape, *candidate.shape);
+        isFound = isFound || isShape || isPartOf(member, candidate) || widensTo(member, candidate);
+      }
+      if (!isFound) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  std::vector<Type> finishArguments(const Blueprint &blueprint, const std::string &name,
+                                    std::map<std::string, Type> known, Span span) {
+    std::vector<Type> result;
+    for (const TypeParameter &parameter : blueprint.parameters) {
+      BindingScope environment(*this, std::make_shared<const std::map<std::string, Type>>(known));
+      if (!known.contains(parameter.name)) {
+        if (!parameter.fallback) {
+          throw CompileError(span, "cannot tell what '" + parameter.name + "' is here, write it as " + name + "<...>");
+        }
+        known[parameter.name] = resolveType(*parameter.fallback);
+      }
+      result.push_back(known[parameter.name]);
+    }
+    BindingScope environment(*this, std::make_shared<const std::map<std::string, Type>>(known));
+    for (const TypeParameter &parameter : blueprint.parameters) {
+      Type type = known[parameter.name];
+      if (type == Type::Void) {
+        throw CompileError(span, "'" + parameter.name + "' cannot be 'void'");
+      }
+      if (parameter.constraint) {
+        Type wanted = resolveType(*parameter.constraint);
+        if (!satisfies(type, wanted)) {
+          throw CompileError(span, "'" + typeName(type) + "' cannot be used for '" + parameter.name + "', which needs '" +
+                                       typeName(wanted) + "'");
+        }
+      }
+    }
+    for (const char *collection : {"Map", "Set"}) {
+      if (units[program.prelude]->classes.at(collection)->generic.get() == &blueprint) {
+        requireKey(result[0], span);
+      }
+    }
+    return result;
+  }
+
+  std::vector<Type> resolveArguments(const Blueprint &blueprint, const std::string &name,
+                                     const std::vector<TypeNode> &nodes, Span span) {
+    if (nodes.size() > blueprint.parameters.size()) {
+      throw CompileError(span, "'" + name + "' takes " + std::to_string(blueprint.parameters.size()) +
+                                   " type arguments but got " + std::to_string(nodes.size()));
+    }
+    std::map<std::string, Type> known;
+    for (size_t index = 0; index < nodes.size(); index++) {
+      known[blueprint.parameters[index].name] = resolveType(nodes[index]);
+    }
+    return finishArguments(blueprint, name, std::move(known), span);
+  }
+
+  static Statement *findInstance(const Blueprint &blueprint, const std::vector<Type> &arguments) {
+    for (const auto &[known, statement] : blueprint.instances) {
+      if (known == arguments) {
+        return statement;
+      }
+    }
+    return nullptr;
+  }
+
+  template <typename Result>
+  Result &createInstance(Blueprint &blueprint, const std::string &name, const std::vector<Type> &arguments,
+                         const Bindings &outer, Span span) {
+    std::string shown = instanceName(name, arguments);
+    auto nesting = std::count_if(shown.begin(), shown.end(), [](char character) {
+      return character == '<' || character == '[';
+    });
+    if (instanceDepth > 100 || nesting > 200 || shown.size() > 5000) {
+      throw CompileError(span, "'" + blueprint.parameters[0].name + "' keeps growing here, so '" + name +
+                                   "' would need endless versions");
+    }
+    program.instances.push_back(blueprint.create());
+    auto &result = static_cast<Result &>(*program.instances.back());
+    std::map<std::string, Type> known;
+    if (outer) {
+      known = *outer;
+    }
+    for (size_t index = 0; index < arguments.size(); index++) {
+      known[blueprint.parameters[index].name] = arguments[index];
+    }
+    result.generic = nullptr;
+    result.name = shown;
+    result.bindings = std::make_shared<const std::map<std::string, Type>>(std::move(known));
+    blueprint.instances.emplace_back(arguments, &result);
+    return result;
+  }
+
+  template <typename Action> void placeErrors(Span span, Action action) const {
+    try {
+      action();
+    } catch (const CompileError &error) {
+      if (error.span.file != program.prelude || span.file == program.prelude) {
+        throw;
+      }
+      throw CompileError(span, error.what());
+    }
+  }
+
+  ClassStatement &instantiateClass(ClassStatement &declaration, const std::vector<Type> &arguments, Span span) {
+    ClassStatement *result = nullptr;
+    placeErrors(span, [&]() { result = &instantiateClass(declaration, arguments); });
+    return *result;
+  }
+
+  ClassStatement &instantiateClass(ClassStatement &declaration, const std::vector<Type> &arguments) {
+    if (Statement *known = findInstance(*declaration.generic, arguments)) {
+      return static_cast<ClassStatement &>(*known);
+    }
+    auto &result = createInstance<ClassStatement>(*declaration.generic, declaration.name, arguments, nullptr,
+                                                  declaration.span);
+    result.shape = createShape(result.name);
+    result.shape->declaration = &result;
+    result.shape->origin = declaration.generic.get();
+    result.shape->arguments = arguments;
+    program.classes.push_back(&result);
+    instanceDepth++;
+    completeClass(result);
+    instanceDepth--;
+    return result;
+  }
+
+  FunctionStatement &instantiateFunction(FunctionStatement &function, const std::vector<Type> &arguments, Span span) {
+    if (Statement *known = findInstance(*function.generic, arguments)) {
+      return static_cast<FunctionStatement &>(*known);
+    }
+    Bindings outer;
+    if (function.owner != nullptr) {
+      outer = function.owner->bindings;
+    }
+    auto &result = createInstance<FunctionStatement>(*function.generic, function.name, arguments, outer, span);
+    result.owner = function.owner;
+    BindingScope environment(*this, result.bindings);
+    prepareSignature(result);
+    program.functions.push_back(&result);
+    return result;
+  }
+
+  std::optional<Type> resolveInstance(const TypeNode &node) {
+    Entity found = typeNamed(node.name, node.span);
+    if (found.declaration != nullptr && found.declaration == &generatorClass()) {
+      TypeNode plain = node;
+      for (TypeNode &argument : plain.arguments) {
+        bool isOpen = argument.name == "void" || argument.name == "unknown" || argument.name == "any";
+        if (argument.kind == TypeNodeKind::Named && isOpen) {
+          argument.name = "undefined";
+        }
+      }
+      return objectOf(
+          instantiateClass(*found.declaration,
+                           resolveArguments(*found.declaration->generic, node.name, plain.arguments, node.span)).shape);
+    }
+    if (found.declaration != nullptr && found.declaration->generic) {
+      ClassStatement &declaration = *found.declaration;
+      return objectOf(
+          instantiateClass(declaration, resolveArguments(*declaration.generic, node.name, node.arguments, node.span),
+                           node.span).shape);
+    }
+    if (found.type == nullptr || !found.type->generic) {
+      return std::nullopt;
+    }
+    Blueprint &blueprint = *found.type->generic;
+    std::vector<Type> arguments = resolveArguments(blueprint, node.name, node.arguments, node.span);
+    auto *instance = static_cast<TypeStatement *>(findInstance(blueprint, arguments));
+    if (instance == nullptr) {
+      instance = &createInstance<TypeStatement>(blueprint, node.name, arguments, nullptr, node.span);
+      if (instance->type.kind == TypeNodeKind::Object) {
+        instance->shape = createShape(instance->name);
+        shapeOwners[instance->shape] = instance;
+        instance->shape->origin = &blueprint;
+        instance->shape->arguments = arguments;
+      }
+    }
+    bool isNew = instance->shape == nullptr || instance->state == CheckState::Pending;
+    if (isNew) {
+      instanceDepth++;
+      placeErrors(node.span, [&]() { completeType(*instance); });
+      instanceDepth--;
+    }
+    if (instance->shape != nullptr) {
+      return objectOf(instance->shape);
+    }
+    return instance->resolved;
+  }
+
+  struct Inference {
+    const Blueprint &blueprint;
+    std::map<std::string, Type> known;
+    std::set<std::string> adaptable;
+    int depth = 0;
+  };
+
+  static bool isParameter(const Inference &inference, const std::string &name) {
+    for (const TypeParameter &parameter : inference.blueprint.parameters) {
+      if (parameter.name == name) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool mentions(const Inference &inference, const TypeNode &node, bool onlyUnknown) {
+    if (node.kind == TypeNodeKind::Named && node.arguments.empty() && isParameter(inference, node.name)) {
+      return !onlyUnknown || !inference.known.contains(node.name);
+    }
+    for (const TypeNode &argument : node.arguments) {
+      if (mentions(inference, argument, onlyUnknown)) {
+        return true;
+      }
+    }
+    for (const TypeMember &member : node.members) {
+      if (mentions(inference, member.type, onlyUnknown)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static const void *originOf(const Entity &entity) {
+    if (entity.declaration != nullptr) {
+      return entity.declaration->generic.get();
+    }
+    if (entity.type != nullptr) {
+      return entity.type->generic.get();
+    }
+    return nullptr;
+  }
+
+  static TypeNode substitute(const TypeNode &node, const std::map<std::string, TypeNode> &replacements) {
+    if (node.kind == TypeNodeKind::Named && node.arguments.empty()) {
+      auto found = replacements.find(node.name);
+      if (found != replacements.end()) {
+        return found->second;
+      }
+    }
+    TypeNode result = node;
+    if (node.kind == TypeNodeKind::Mapped && replacements.contains(node.name)) {
+      std::map<std::string, TypeNode> visible = replacements;
+      visible.erase(node.name);
+      return substitute(node, visible);
+    }
+    for (TypeNode &argument : result.arguments) {
+      argument = substitute(argument, replacements);
+    }
+    for (TypeMember &member : result.members) {
+      member.type = substitute(member.type, replacements);
+    }
+    return result;
+  }
+
+  std::optional<TypeNode> expandAlias(const TypeNode &node) const {
+    if (node.kind != TypeNodeKind::Named || node.arguments.empty()) {
+      return std::nullopt;
+    }
+    const TypeStatement *alias = typeNamed(node.name, node.span).type;
+    if (alias == nullptr || !alias->generic) {
+      return std::nullopt;
+    }
+    const std::vector<TypeParameter> &parameters = alias->generic->parameters;
+    std::map<std::string, TypeNode> replacements;
+    for (size_t index = 0; index < parameters.size(); index++) {
+      if (index < node.arguments.size()) {
+        replacements[parameters[index].name] = node.arguments[index];
+      } else if (parameters[index].fallback) {
+        replacements[parameters[index].name] = *parameters[index].fallback;
+      }
+    }
+    return substitute(alias->type, replacements);
+  }
+
+  void inferUnion(Inference &inference, const TypeNode &node, Type type) {
+    std::vector<Type> rest = alternativesOf(type);
+    std::vector<const TypeNode *> open;
+    BindingScope environment(*this, std::make_shared<const std::map<std::string, Type>>(inference.known));
+    for (const TypeNode &argument : node.arguments) {
+      if (mentions(inference, argument, true)) {
+        open.push_back(&argument);
+        continue;
+      }
+      Type known = resolveType(argument);
+      std::erase_if(rest, [&](Type member) { return isPartOf(member, known); });
+    }
+    if (rest.empty()) {
+      return;
+    }
+    for (const TypeNode *argument : open) {
+      infer(inference, *argument, unionOf(rest), false);
+    }
+  }
+
+  void infer(Inference &inference, const TypeNode &node, Type type, bool adapts) {
+    if (type == Type::Void || isEmptyArray(sequenceOf(TypeKind::Array, type))) {
+      return;
+    }
+    if (node.kind == TypeNodeKind::Union) {
+      inferUnion(inference, node, type);
+      return;
+    }
+    if (node.kind == TypeNodeKind::Infer) {
+      auto [entry, isNew] = inference.known.try_emplace(node.name, type);
+      if (!isNew) {
+        entry->second = unionOf({entry->second, type});
+      }
+      return;
+    }
+    if (node.kind == TypeNodeKind::Readonly) {
+      infer(inference, node.arguments[0], type, false);
+      return;
+    }
+    if (node.kind == TypeNodeKind::Tuple) {
+      if (type.kind == TypeKind::Tuple && type.alternatives->members.size() == node.arguments.size()) {
+        for (size_t index = 0; index < node.arguments.size(); index++) {
+          infer(inference, node.arguments[index], type.alternatives->members[index], false);
+        }
+      }
+      return;
+    }
+    if (node.kind == TypeNodeKind::Function) {
+      if (type.kind != TypeKind::Function) {
+        return;
+      }
+      for (size_t index = 0; index + 1 < node.arguments.size(); index++) {
+        if (index < type.signature->parameters.size()) {
+          infer(inference, node.arguments[index], type.signature->parameters[index], false);
+        }
+      }
+      infer(inference, node.arguments.back(), type.signature->result, false);
+      return;
+    }
+    if (node.kind == TypeNodeKind::Object) {
+      for (const TypeMember &member : node.members) {
+        const Member *found = nullptr;
+        if (type.kind == TypeKind::Object) {
+          found = findMember(*type.shape, member.name);
+        }
+        if (found == nullptr || found->kind == MemberKind::Accessor) {
+          continue;
+        }
+        if (found->method == nullptr) {
+          infer(inference, member.type, found->type, false);
+        } else if (!found->method->generic) {
+          infer(inference, member.type, typeOfMember(*found, member.span), false);
+        }
+      }
+      return;
+    }
+    if (node.kind != TypeNodeKind::Named) {
+      return;
+    }
+    if (node.arguments.empty() && isParameter(inference, node.name)) {
+      auto known = inference.known.find(node.name);
+      bool replaces = known != inference.known.end() && inference.adaptable.contains(node.name) && isNumeric(type);
+      if (known != inference.known.end() && !replaces) {
+        if (!adapts && widensTo(known->second, type)) {
+          known->second = type;
+        }
+        return;
+      }
+      inference.known[node.name] = type;
+      if (adapts) {
+        inference.adaptable.insert(node.name);
+      } else {
+        inference.adaptable.erase(node.name);
+      }
+      return;
+    }
+    if (type.isStep && node.name == "IteratorResult") {
+      for (size_t index = 0; index < node.arguments.size(); index++) {
+        infer(inference, node.arguments[index], type.element->alternatives->members[index], false);
+      }
+      return;
+    }
+    if (isSequence(type) && (node.name == "Array" || node.name == "ReadonlyArray" || node.name == "Slice" ||
+                             node.name == "FixedArray")) {
+      infer(inference, node.arguments[0], *type.element, false);
+      return;
+    }
+    Entity named = typeNamed(node.name, node.span);
+    const void *origin = originOf(named);
+    bool isInstance = type.kind == TypeKind::Object &&
+                      (type.shape->origin == origin || named.declaration != nullptr);
+    if (origin != nullptr && !isInstance && inference.depth < 16) {
+      if (std::optional<TypeNode> expanded = expandAlias(node)) {
+        inference.depth++;
+        infer(inference, *expanded, type, adapts);
+        inference.depth--;
+      }
+      return;
+    }
+    if (origin == nullptr || !isInstance) {
+      return;
+    }
+    const Shape *shape = type.shape;
+    while (shape->origin != origin && shape->declaration != nullptr && shape->declaration->base != nullptr) {
+      shape = shape->declaration->base->shape;
+    }
+    for (size_t index = 0; shape->origin == origin && index < node.arguments.size(); index++) {
+      infer(inference, node.arguments[index], shape->arguments[index], false);
+    }
+  }
+
+  std::optional<TypeNode> functionNode(const TypeNode &node, int depth = 0) const {
+    if (node.kind == TypeNodeKind::Function) {
+      return node;
+    }
+    if (depth > 16) {
+      return std::nullopt;
+    }
+    if (std::optional<TypeNode> expanded = expandAlias(node)) {
+      return functionNode(*expanded, depth + 1);
+    }
+    if (node.kind == TypeNodeKind::Union) {
+      for (const TypeNode &argument : node.arguments) {
+        if (std::optional<TypeNode> found = functionNode(argument, depth + 1)) {
+          return found;
+        }
+      }
+    }
+    return std::nullopt;
+  }
+
+  void inferClosure(Inference &inference, const TypeNode &signature, ExpressionPointer &argument) {
+    FunctionContext context;
+    {
+      BindingScope environment(*this, std::make_shared<const std::map<std::string, Type>>(inference.known));
+      for (size_t index = 0; index + 1 < signature.arguments.size(); index++) {
+        if (mentions(inference, signature.arguments[index], true)) {
+          break;
+        }
+        context.parameters.push_back(resolveType(signature.arguments[index]));
+      }
+      if (!mentions(inference, signature.arguments.back(), true)) {
+        context.result = resolveType(signature.arguments.back());
+      }
+    }
+    bool pads = context.parameters.size() + 1 == signature.arguments.size();
+    static_cast<FunctionExpression &>(*argument).function->isValue = true;
+    argument->type = resolveClosure(static_cast<FunctionExpression &>(*argument), &context, pads);
+    checkedArguments.insert(argument.get());
+    infer(inference, signature, argument->type, false);
+  }
+
+  bool wantsLiteral(const Inference &inference, const TypeNode &node) {
+    for (const TypeParameter &parameter : inference.blueprint.parameters) {
+      if (node.kind != TypeNodeKind::Named || parameter.name != node.name || !parameter.constraint) {
+        continue;
+      }
+      if (parameter.constraint->kind == TypeNodeKind::KeyOf) {
+        return true;
+      }
+      if (mentions(inference, *parameter.constraint, true)) {
+        return false;
+      }
+      BindingScope environment(*this, std::make_shared<const std::map<std::string, Type>>(inference.known));
+      return literalBase(resolveType(*parameter.constraint)).has_value();
+    }
+    return false;
+  }
+
+  static bool isTupleNode(const TypeNode &node) {
+    return node.kind == TypeNodeKind::Tuple ||
+           (node.kind == TypeNodeKind::Readonly && isTupleNode(node.arguments[0]));
+  }
+
+  Type checkAgainst(ExpressionPointer &expression, const TypeNode &node) {
+    if (checkedArguments.contains(expression.get())) {
+      return expression->type;
+    }
+    if (node.kind == TypeNodeKind::Union) {
+      for (const TypeNode &argument : node.arguments) {
+        bool isList = argument.name == "Array" || argument.name == "ReadonlyArray";
+        if (argument.kind == TypeNodeKind::Tuple || argument.kind == TypeNodeKind::Readonly || isList) {
+          return checkAgainst(expression, argument);
+        }
+      }
+    }
+    if (expression->kind != ExpressionKind::Array) {
+      return checkExpression(expression);
+    }
+    std::vector<ExpressionPointer> &elements = static_cast<ArrayExpression &>(*expression).elements;
+    const TypeNode *list = &node;
+    if (node.kind == TypeNodeKind::Readonly) {
+      list = &node.arguments[0];
+    }
+    if (list->kind == TypeNodeKind::Tuple && list->arguments.size() == elements.size()) {
+      std::vector<Type> types;
+      for (size_t index = 0; index < elements.size(); index++) {
+        if (elements[index]->kind == ExpressionKind::Spread) {
+          return checkExpression(expression);
+        }
+        types.push_back(checkAgainst(elements[index], list->arguments[index]));
+      }
+      expression->type = tupleOf(std::move(types));
+      return expression->type;
+    }
+    if (list->kind == TypeNodeKind::Named && (list->name == "Array" || list->name == "ReadonlyArray") &&
+        list->arguments.size() == 1 && isTupleNode(list->arguments[0])) {
+      for (ExpressionPointer &element : elements) {
+        if (element->kind == ExpressionKind::Array) {
+          checkAgainst(element, list->arguments[0]);
+          checkedArguments.insert(element.get());
+        }
+      }
+    }
+    return checkExpression(expression);
+  }
+
+  std::vector<Type> inferArguments(const Blueprint &blueprint, const std::vector<Parameter> &parameters,
+                                   std::vector<ExpressionPointer> &arguments, const std::string &name,
+                                   const Bindings &outer, Span span) {
+    Inference inference{blueprint, {}, {}, 0};
+    if (outer) {
+      inference.known = *outer;
+      for (const TypeParameter &parameter : blueprint.parameters) {
+        inference.known.erase(parameter.name);
+      }
+    }
+    auto nodeOf = [&](size_t index) -> const TypeNode * {
+      if (parameters.empty()) {
+        return nullptr;
+      }
+      const Parameter &parameter = parameters[std::min(index, parameters.size() - 1)];
+      if (!parameter.typeNode || (index >= parameters.size() && !parameter.isRest)) {
+        return nullptr;
+      }
+      if (parameter.isRest && !parameter.typeNode->arguments.empty()) {
+        return &parameter.typeNode->arguments[0];
+      }
+      return &*parameter.typeNode;
+    };
+    for (bool isClosure : {false, true}) {
+      for (size_t index = 0; index < arguments.size(); index++) {
+        const TypeNode *node = nodeOf(index);
+        ExpressionPointer &argument = arguments[index];
+        bool isFunction = argument->kind == ExpressionKind::Function;
+        if (node == nullptr || isFunction != isClosure || argument->kind == ExpressionKind::Spread ||
+            !mentions(inference, *node, false)) {
+          continue;
+        }
+        if (isFunction) {
+          if (std::optional<TypeNode> signature = functionNode(*node)) {
+            inferClosure(inference, *signature, argument);
+          }
+          continue;
+        }
+        if (!mentions(inference, *node, true) && (argument->kind == ExpressionKind::Object || argument->kind == ExpressionKind::Array)) {
+          continue;
+        }
+        Type type = checkAgainst(argument, *node);
+        checkedArguments.insert(argument.get());
+        if (std::optional<Type> literal = literalOf(*argument); literal && wantsLiteral(inference, *node)) {
+          type = *literal;
+        }
+        infer(inference, *node, type, isAdaptable(*argument));
+      }
+    }
+    return finishArguments(blueprint, name, std::move(inference.known), span);
+  }
+
+  FunctionStatement &chooseFunction(CallExpression &call, FunctionStatement &function) {
+    if (!function.generic) {
+      if (!call.typeArguments.empty()) {
+        throw CompileError(call.span, "'" + function.name + "' does not take type arguments");
+      }
+      return function;
+    }
+    std::vector<Type> arguments;
+    if (!call.typeArguments.empty()) {
+      arguments = resolveArguments(*function.generic, function.name, call.typeArguments, call.span);
+    } else {
+      Bindings outer;
+      if (function.owner != nullptr) {
+        outer = function.owner->bindings;
+      }
+      arguments = inferArguments(*function.generic, function.parameters, call.arguments, function.name, outer, call.span);
+    }
+    return instantiateFunction(function, arguments, call.span);
   }
 
   Type resolveElement(const TypeNode &node) {
@@ -1004,6 +2635,13 @@ private:
     case StatementKind::Block:
       hoistVariables(static_cast<const BlockStatement &>(*statement).statements);
       return;
+    case StatementKind::Try: {
+      const auto &attempt = static_cast<const TryStatement &>(*statement);
+      hoistFrom(attempt.body.get());
+      hoistFrom(attempt.handler.get());
+      hoistFrom(attempt.finalizer.get());
+      return;
+    }
     case StatementKind::If:
       hoistFrom(static_cast<const IfStatement &>(*statement).whenTrue.get());
       hoistFrom(static_cast<const IfStatement &>(*statement).whenFalse.get());
@@ -1041,7 +2679,7 @@ private:
     variable->isHoisted = true;
     variable->isMutated = true;
     variable->lacksInitializer = true;
-    if (scope == &root) {
+    if (scope->parent == nullptr) {
       variable->isGlobal = true;
       variable->globalIndex = std::numeric_limits<size_t>::max();
     } else {
@@ -1055,6 +2693,9 @@ private:
     for (const StatementPointer &statement : statements) {
       if (statement->kind == StatementKind::Function) {
         auto &function = static_cast<FunctionStatement &>(*statement);
+        if (function.generic) {
+          throw CompileError(function.span, "a function with type parameters must be at the top level of the file");
+        }
         function.kind = FunctionKind::Closure;
         function.parent = currentFunction;
         prepareSignature(function);
@@ -1088,11 +2729,31 @@ private:
   }
 
   const Symbol *lookup(const std::string &name) const {
+    const Symbol *symbol = lookupEntry(name);
+    if (symbol != nullptr && symbol->alias != nullptr) {
+      return symbol->alias;
+    }
+    return symbol;
+  }
+
+  const Symbol *lookupEntry(const std::string &name) const {
+    if (size_t dot = name.rfind('.'); dot != std::string::npos) {
+      const Symbol *owner = lookup(name.substr(0, dot));
+      if (owner == nullptr || owner->space == nullptr) {
+        return nullptr;
+      }
+      Visits visits;
+      return findExport(*owner->space, name.substr(dot + 1), visits).symbol;
+    }
     for (const Scope *candidate = scope; candidate != nullptr; candidate = candidate->parent) {
       auto entry = candidate->symbols.find(name);
       if (entry != candidate->symbols.end()) {
         return &entry->second;
       }
+    }
+    const std::unordered_map<std::string, Symbol> &builtIns = units[program.prelude]->root.symbols;
+    if (auto entry = builtIns.find(name); entry != builtIns.end()) {
+      return &entry->second;
     }
     return nullptr;
   }
@@ -1111,7 +2772,7 @@ private:
 
   void enterFunction(FunctionStatement &function, Scope &functionScope, std::vector<ReturnStatement *> &returns) {
     frames.push_back({scope, currentFunction, currentReturns, std::move(jumps), insideDefer, std::move(flow),
-                      std::move(returnFlow), superCall});
+                      std::move(returnFlow), superCall, isProtected});
     scope = &functionScope;
     currentFunction = &function;
     currentReturns = &returns;
@@ -1120,6 +2781,7 @@ private:
     flow = Flow();
     returnFlow = unreachable;
     superCall = nullptr;
+    isProtected = false;
   }
 
   void leaveFunction() {
@@ -1132,6 +2794,7 @@ private:
     flow = std::move(frame.flow);
     returnFlow = std::move(frame.returnFlow);
     superCall = frame.superCall;
+    isProtected = frame.isProtected;
     frames.pop_back();
   }
 
@@ -1142,14 +2805,43 @@ private:
     return "'" + function.name + "'";
   }
 
+  static std::string instanceOf(const FunctionStatement &function) {
+    if (function.owner != nullptr && function.owner->bindings) {
+      return function.owner->name;
+    }
+    return function.name;
+  }
+
   void checkFunction(FunctionStatement &function) {
     if (function.state != CheckState::Pending) {
       return;
     }
+    try {
+      checkFunctionBody(function);
+    } catch (CompileError &error) {
+      if (error.isPlaced || function.kind == FunctionKind::Closure) {
+        throw;
+      }
+      std::string message = error.what();
+      if (function.bindings && !function.bindings->empty()) {
+        std::string shown = instanceOf(function);
+        if (shown.size() > 80) {
+          shown = shown.substr(0, shown.find('<')) + "<...>";
+        }
+        message += " (in " + shown + ")";
+      }
+      CompileError placed(error.span, message);
+      placed.isPlaced = true;
+      throw placed;
+    }
+  }
+
+  void checkFunctionBody(FunctionStatement &function) {
     function.state = CheckState::Active;
+    BindingScope environment(*this, function.bindings);
 
     Scope selfScope;
-    selfScope.parent = &root;
+    selfScope.parent = &units[function.span.file]->root;
     auto home = homes.find(&function);
     if (home != homes.end()) {
       selfScope.parent = home->second;
@@ -1160,6 +2852,9 @@ private:
     Scope functionScope;
     functionScope.parent = &selfScope;
     std::vector<ReturnStatement *> returns;
+    if (function.isGenerator && function.returnType) {
+      openGenerator(function);
+    }
     enterFunction(function, functionScope, returns);
 
     if (function.isInstance()) {
@@ -1172,8 +2867,11 @@ private:
         coerce(parameter.defaultValue, parameter.type);
       }
       parameter.variable = createVariable(parameter.name, parameter.type, false);
-      if (parameter.isProperty) {
+      if (parameter.isProperty || function.isGenerator) {
         parameter.variable->keptUses++;
+      }
+      if (parameter.isRest && function.isGenerator) {
+        throw CompileError(parameter.span, "a generator cannot have a rest parameter yet, pass an array instead");
       }
       declare(parameter.span, parameter.name).variable = parameter.variable;
     }
@@ -1191,6 +2889,11 @@ private:
     bool completes = flow.isReachable && !function.isAbstract;
     leaveFunction();
 
+    if (function.isGenerator) {
+      finishGenerator(function, returns, completes);
+      function.state = CheckState::Done;
+      return;
+    }
     if (!function.returnType) {
       function.returnType = inferReturnType(returns);
     }
@@ -1202,6 +2905,134 @@ private:
                                             typeName(*function.returnType) + " on every path");
     }
     function.state = CheckState::Done;
+  }
+
+  ClassStatement &generatorClass() const {
+    return *units[program.prelude]->classes.at("Generator");
+  }
+
+  void openGenerator(FunctionStatement &function) {
+    Type type = *function.returnType;
+    std::vector<Type> parts;
+    if (type.kind == TypeKind::Object) {
+      if (type.shape->origin == generatorClass().generic.get()) {
+        parts = type.shape->arguments;
+      }
+      for (const char *name : {"Iterator", "Iterable", "IterableIterator"}) {
+        if (type.shape->origin == units[program.prelude]->types.at(name)->generic.get()) {
+          parts = type.shape->arguments;
+        }
+      }
+    }
+    if (parts.empty()) {
+      throw CompileError(function.span, "a generator returns a Generator, such as Generator<number>, not '" +
+                                            typeName(type) + "'");
+    }
+    parts.resize(3, Type::Undefined);
+    function.yieldType = parts[0];
+    function.resultType = parts[1];
+    function.sentType = parts[2];
+    createGenerator(function);
+  }
+
+  void createGenerator(FunctionStatement &function) {
+    ClassStatement &declaration =
+        instantiateClass(generatorClass(), {function.yieldType, function.resultType, function.sentType});
+    function.generatorType = objectOf(declaration.shape);
+    if (!function.returnType) {
+      function.returnType = function.generatorType;
+    } else if (*function.returnType != function.generatorType) {
+      noteConversion(*declaration.shape, *function.returnType->shape, function.span);
+    }
+  }
+
+  static bool isAdaptableNumber(const Expression &expression) {
+    return expression.type == Type::Number && isAdaptable(expression);
+  }
+
+  void finishGenerator(FunctionStatement &function, const std::vector<ReturnStatement *> &returns, bool completes) {
+    if (!function.returnType) {
+      std::vector<Type> given;
+      bool hasExact = std::any_of(function.yields.begin(), function.yields.end(), [](const YieldExpression *yield) {
+        return isNumeric(yield->operand->type) && !isAdaptable(*yield->operand);
+      });
+      for (const YieldExpression *yield : function.yields) {
+        requireElementType(*yield->operand);
+        if (!hasExact || !isAdaptableNumber(*yield->operand)) {
+          given.push_back(yield->operand->type);
+        }
+      }
+      function.yieldType = unionOf(given);
+      if (given.empty()) {
+        function.yieldType = Type::Undefined;
+      }
+      function.resultType = inferReturnType(returns);
+      if (function.resultType == Type::Void) {
+        function.resultType = Type::Undefined;
+      }
+      createGenerator(function);
+      for (YieldExpression *yield : function.yields) {
+        finishYield(function, *yield);
+      }
+    }
+    bool isOptional = hasAlternative(function.resultType, Type::Undefined);
+    for (ReturnStatement *statement : returns) {
+      if (statement->value) {
+        coerce(statement->value, function.resultType);
+        coerce(statement->value, unionOf({function.resultType, Type::Undefined}));
+      } else if (!isOptional) {
+        throw CompileError(statement->span, "this return needs a " + typeName(function.resultType));
+      }
+    }
+    if (completes && !isOptional) {
+      throw CompileError(function.span, describeFunction(function) + " must return a " + typeName(function.resultType) +
+                                            " on every path");
+    }
+  }
+
+  void finishYield(const FunctionStatement &function, YieldExpression &yield) {
+    coerce(yield.operand, function.yieldType);
+    coerce(yield.operand, unionOf({function.yieldType, Type::Undefined}));
+  }
+
+  Type resolveYield(YieldExpression &yield) {
+    FunctionStatement &function = *currentFunction;
+    if (insideDefer) {
+      throw CompileError(yield.span, "'yield' cannot be used inside 'defer' or 'finally'");
+    }
+    if (yield.isDelegate) {
+      return resolveDelegate(yield);
+    }
+    if (function.returnType) {
+      checkExpression(yield.operand, &function.yieldType);
+      finishYield(function, yield);
+    } else {
+      if (checkExpression(yield.operand) == Type::Void) {
+        throw CompileError(yield.span, "a void value cannot be yielded");
+      }
+      function.yields.push_back(&yield);
+    }
+    return function.sentType;
+  }
+
+  Type resolveDelegate(YieldExpression &yield) {
+    Span span = yield.span;
+    auto loop = std::make_shared<ForOfStatement>(span);
+    loop->isConst = true;
+    loop->nameSpan = span;
+    loop->name = "%delegated";
+    loop->iterable = std::move(yield.operand);
+    auto inner = std::make_unique<YieldExpression>(span, std::make_unique<IdentifierExpression>(span, "%delegated"));
+    inner->isUsed = false;
+    loop->body = std::make_unique<ExpressionStatement>(span, std::move(inner));
+    checkForOf(*loop);
+    yield.loop = loop;
+    Type result = Type::Undefined;
+    if (loop->step) {
+      result = loop->step->type.element->alternatives->members[1];
+    }
+    loop->result = createVariable("%result", result, false);
+    return result;
   }
 
   void checkFieldInitializers(ClassStatement &declaration) {
@@ -1216,8 +3047,9 @@ private:
   void startConstructor(FunctionStatement &function) {
     ClassStatement &declaration = *function.owner;
     noteCall(*declaration.initializer, function.span);
+    noteThrow(*declaration.initializer, function.span);
     for (const ClassField &field : declaration.fields) {
-      if (!field.isStatic && !field.initializer) {
+      if (!field.isStatic && !field.initializer && !field.isOptional) {
         flow.unassigned.insert(&field);
       }
     }
@@ -1274,6 +3106,112 @@ private:
     }
   }
 
+  void noteThrow(FunctionStatement &function, Span span) {
+    if (isProtected || function.isGenerator) {
+      return;
+    }
+    if (insideDefer) {
+      deferredCalls.push_back({&function, span});
+    } else if (currentFunction != nullptr) {
+      currentFunction->throwingCalls.insert(&function);
+    }
+  }
+
+  void noteValueCall(Span span) {
+    if (isProtected) {
+      return;
+    }
+    if (insideDefer) {
+      deferredCalls.push_back({nullptr, span});
+    } else if (currentFunction != nullptr) {
+      currentFunction->callsValues = true;
+    }
+  }
+
+  static bool canThrow(const FunctionStatement &function, bool valuesThrow) {
+    if (function.throws || (function.callsValues && valuesThrow)) {
+      return true;
+    }
+    auto isThrowing = [](const FunctionStatement *other) { return other->throws && !other->isGenerator; };
+    if (function.overridden != nullptr && isThrowing(function.overridden)) {
+      return true;
+    }
+    return std::any_of(function.throwingCalls.begin(), function.throwingCalls.end(), isThrowing) ||
+           std::any_of(function.overriders.begin(), function.overriders.end(), isThrowing);
+  }
+
+  void finishThrows() {
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (FunctionStatement *function : program.functions) {
+        if (!function->throws && canThrow(*function, program.valuesThrow)) {
+          function->throws = true;
+          changed = true;
+        }
+        if (function->throws && (function->isValue || function->isGenerator) && !program.valuesThrow) {
+          program.valuesThrow = true;
+          changed = true;
+        }
+      }
+    }
+    for (FunctionStatement *function : program.functions) {
+      function->throws = function->throws && !function->isGenerator;
+    }
+    for (const FunctionStatement *function : program.functions) {
+      if (function->throws && function->kind == FunctionKind::Method && function->name == "dispose") {
+        throw CompileError(function->span, "'dispose' cannot throw, so catch the error inside it");
+      }
+    }
+    for (const DeferredCall &call : deferredCalls) {
+      bool throws = program.valuesThrow;
+      if (call.function != nullptr) {
+        throws = call.function->throws;
+      }
+      if (throws) {
+        throw CompileError(call.span, "this call can throw, so it needs a 'try' and 'catch' inside this block");
+      }
+    }
+  }
+
+  static void noteBorrowed(const Expression &expression) {
+    if (expression.kind == ExpressionKind::Identifier) {
+      Variable *variable = static_cast<const IdentifierExpression &>(expression).variable;
+      if (variable != nullptr) {
+        variable->borrowedUses++;
+      }
+    }
+  }
+
+  void finishBorrows() {
+    std::unordered_map<const Variable *, Parameter *> owners;
+    for (FunctionStatement *function : program.functions) {
+      if (function->kind != FunctionKind::Constructor || !derivesFrom(function->owner, program.errorClass)) {
+        continue;
+      }
+      for (Parameter &parameter : function->parameters) {
+        const Variable &variable = *parameter.variable;
+        if (parameter.type == Type::String && !parameter.isProperty && !variable.isMutated &&
+            variable.uses == variable.borrowedUses) {
+          parameter.isBorrowed = true;
+          owners[&variable] = &parameter;
+        }
+      }
+    }
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (const ForwardedText &text : forwardedTexts) {
+        auto owner = owners.find(text.variable);
+        if (owner != owners.end() && owner->second->isBorrowed &&
+            !text.constructor->parameters[text.index].isBorrowed) {
+          owner->second->isBorrowed = false;
+          changed = true;
+        }
+      }
+    }
+  }
+
   void noteMethodCall(FunctionStatement &method, Span span) {
     noteCall(method, span);
     for (FunctionStatement *overrider : method.overriders) {
@@ -1303,6 +3241,9 @@ private:
   }
 
   Type typeOfFunction(FunctionStatement &function, Span span) {
+    if (isEarly) {
+      prepareFunction(function);
+    }
     ensureReturnType(function, span);
     std::vector<Type> parameters;
     for (const Parameter &parameter : function.parameters) {
@@ -1372,6 +3313,12 @@ private:
             changed = changed || function->captures.size() != count;
           }
         }
+      }
+    }
+    for (const FunctionStatement *function : program.functions) {
+      if (function->isGenerator && !function->captures.empty()) {
+        throw CompileError(function->span, "a generator cannot use '" + function->captures[0]->name +
+                                               "' from the function around it yet, so pass it as a parameter");
       }
     }
     for (const FunctionExpression *expression : functionExpressions) {
@@ -1457,6 +3404,57 @@ private:
     return member.type;
   }
 
+  static Type withoutExtras(const Member &found, Type type, Type wanted) {
+    if (found.method == nullptr || type.kind != TypeKind::Function || wanted.kind != TypeKind::Function) {
+      return type;
+    }
+    std::vector<Type> parameters = type.signature->parameters;
+    while (parameters.size() > wanted.signature->parameters.size() &&
+           found.method->parameters[parameters.size() - 1].defaultValue) {
+      parameters.pop_back();
+    }
+    return functionOf(std::move(parameters), type.signature->result);
+  }
+
+  bool opensResult(const Member &found, Type type, Type wanted) {
+    if (found.method == nullptr || type.kind != TypeKind::Function || wanted.kind != TypeKind::Function ||
+        type.signature->parameters != wanted.signature->parameters) {
+      return false;
+    }
+    Type given = type.signature->result;
+    Type expected = wanted.signature->result;
+    if (given.kind != TypeKind::Object || expected.kind != TypeKind::Object ||
+        expected.shape->declaration != nullptr) {
+      return false;
+    }
+    if (!comparing.insert({given.shape, expected.shape}).second) {
+      return true;
+    }
+    bool fits = !conversionProblem(*given.shape, *expected.shape);
+    comparing.erase({given.shape, expected.shape});
+    return fits;
+  }
+
+  void noteConversion(Shape &source, Shape &target, Span span) {
+    target.isDynamic = true;
+    if (std::find(conversions.begin(), conversions.end(), std::make_pair(&source, &target)) != conversions.end()) {
+      return;
+    }
+    conversions.emplace_back(&source, &target);
+    for (const Member &wanted : target.members) {
+      const Member *found = findMember(source, wanted.name);
+      if (found->method == nullptr) {
+        continue;
+      }
+      noteMethodCall(*found->method, span);
+      found->method->isValue = true;
+      Type given = *found->method->returnType;
+      if (given != wanted.type.signature->result) {
+        noteConversion(*given.shape, *wanted.type.signature->result.shape, span);
+      }
+    }
+  }
+
   std::optional<std::string> conversionProblem(const Shape &source, const Shape &target) {
     if (target.declaration != nullptr) {
       if (derivesFrom(source.declaration, target.declaration)) {
@@ -1475,6 +3473,9 @@ private:
       if (found->kind == MemberKind::Accessor) {
         return "'" + wanted.name + "' is a getter or setter, which is not supported here yet";
       }
+      if (found->method != nullptr && found->method->generic) {
+        return "'" + wanted.name + "' has type parameters";
+      }
       if (found->kind == MemberKind::Method && wanted.kind == MemberKind::Field) {
         return "'" + wanted.name + "' is a method, not a property";
       }
@@ -1482,8 +3483,8 @@ private:
       if (source.declaration != nullptr) {
         span = source.declaration->span;
       }
-      Type type = typeOfMember(*found, span);
-      if (type != wanted.type) {
+      Type type = withoutExtras(*found, typeOfMember(*found, span), wanted.type);
+      if (type != wanted.type && !opensResult(*found, type, wanted.type)) {
         return "'" + wanted.name + "' has type '" + typeName(type) + "' instead of '" + typeName(wanted.type) + "'";
       }
     }
@@ -1497,19 +3498,16 @@ private:
                                                typeName(target) + "': " + *problem);
     }
     if (target.shape->declaration == nullptr) {
-      target.shape->isDynamic = true;
-      conversions.emplace_back(&source, target.shape);
-      for (const Member &wanted : target.shape->members) {
-        const Member *found = findMember(source, wanted.name);
-        if (found->method != nullptr) {
-          noteMethodCall(*found->method, expression->span);
-        }
-      }
+      noteConversion(source, *target.shape, expression->span);
     }
     insertCast(expression, target);
   }
 
   static void decay(ExpressionPointer &expression) {
+    if (std::optional<Type> base = literalBase(expression->type)) {
+      insertCast(expression, *base);
+      return;
+    }
     if (expression->type.kind != TypeKind::Enum) {
       return;
     }
@@ -1550,9 +3548,256 @@ private:
     array.type = target;
   }
 
+  bool fitsAny(const Expression &expression, Type target) {
+    if (isPartOf(expression.type, target) || widensUnion(expression.type, target)) {
+      return true;
+    }
+    std::optional<Type> literal = literalOf(expression);
+    if (literal && hasAlternative(target, *literal)) {
+      return true;
+    }
+    std::vector<Type> members = alternativesOf(target);
+    return std::any_of(members.begin(), members.end(),
+                       [&](Type member) { return !isMixed(member) && fitsAlternative(expression, member); });
+  }
+
+  bool fitsShape(const Expression &expression, Type target) {
+    if (target.kind == TypeKind::Union) {
+      std::vector<Type> members = alternativesOf(target);
+      return fitsAny(expression, target) ||
+             std::any_of(members.begin(), members.end(), [&](Type member) { return fitsShape(expression, member); });
+    }
+    if (expression.kind == ExpressionKind::Array) {
+      const std::vector<ExpressionPointer> &elements = static_cast<const ArrayExpression &>(expression).elements;
+      if (isSequence(target)) {
+        return std::all_of(elements.begin(), elements.end(), [&](const ExpressionPointer &element) {
+          return element->kind != ExpressionKind::Spread && fitsShape(withoutCasts(*element), *target.element);
+        });
+      }
+      bool fits = target.kind == TypeKind::Tuple && elements.size() == target.alternatives->members.size();
+      for (size_t index = 0; fits && index < elements.size(); index++) {
+        fits = elements[index]->kind != ExpressionKind::Spread &&
+               fitsShape(withoutCasts(*elements[index]), target.alternatives->members[index]);
+      }
+      return fits;
+    }
+    if (expression.kind != ExpressionKind::Object || target.kind != TypeKind::Object ||
+        target.shape->declaration != nullptr) {
+      return fitsAny(expression, target);
+    }
+    const auto &object = static_cast<const ObjectExpression &>(expression);
+    for (const Member &wanted : target.shape->members) {
+      if (findMember(*expression.type.shape, wanted.name) == nullptr && !wanted.isOptional) {
+        return false;
+      }
+    }
+    for (const ObjectEntry &entry : object.entries) {
+      if (entry.isSpread) {
+        continue;
+      }
+      const Member *wanted = findMember(*target.shape, entry.name);
+      if (wanted == nullptr || !fitsShape(withoutCasts(*entry.value), wanted->type)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool canAssert(Type source, Type target) const {
+    for (Type wanted : alternativesOf(target)) {
+      for (Type member : alternativesOf(source)) {
+        if (wanted == member || widenLiteral(wanted) == member || widenLiteral(member) == wanted) {
+          return true;
+        }
+        if (member.kind == TypeKind::Array && wanted.kind == TypeKind::Array && member.isReadonly &&
+            *member.element == *wanted.element) {
+          return source == member && target == wanted;
+        }
+        if (member.kind != TypeKind::Object || wanted.kind != TypeKind::Object ||
+            wanted.shape->declaration == nullptr) {
+          continue;
+        }
+        if (member.shape->declaration != nullptr &&
+            derivesFrom(wanted.shape->declaration, member.shape->declaration)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool canOpen(Type source, Type target, Span span) {
+    if (source.kind != TypeKind::Object || source.shape->declaration != nullptr || target.kind != TypeKind::Object ||
+        target.shape->declaration == nullptr || conversionProblem(*target.shape, *source.shape)) {
+      return false;
+    }
+    source.shape->isDynamic = true;
+    for (const Member &wanted : source.shape->members) {
+      const Member *found = findMember(*target.shape, wanted.name);
+      if (found->method != nullptr) {
+        noteMethodCall(*found->method, span);
+        found->method->isValue = true;
+      }
+    }
+    return true;
+  }
+
+  Type resolveAs(ExpressionPointer &expression) {
+    auto &conversion = static_cast<AsExpression &>(*expression);
+    ExpressionPointer operand = std::move(conversion.operand);
+    if (conversion.isConst) {
+      isConstant = true;
+      checkExpression(operand);
+      isConstant = false;
+      std::optional<Type> literal = literalOf(*operand);
+      if (operand->kind != ExpressionKind::Array && operand->kind != ExpressionKind::Object && !literal) {
+        throw CompileError(conversion.span, "'as const' only works on values written out in place");
+      }
+      if (literal && operand->type != *literal) {
+        insertCast(operand, *literal);
+      }
+      expression = std::move(operand);
+      return expression->type;
+    }
+    Type target = resolveType(conversion.target);
+    if (target == Type::Void) {
+      throw CompileError(conversion.span, "a value cannot become 'void'");
+    }
+    Span span = conversion.span;
+    if (conversion.isSatisfies) {
+      const Type *expected = nullptr;
+      if (operand->kind == ExpressionKind::Function) {
+        expected = &target;
+      }
+      Type type = checkExpression(operand, expected);
+      requireElementType(*operand);
+      if (!satisfies(type, target) && !fitsShape(*operand, target)) {
+        throw CompileError(span, "'" + typeName(type) + "' does not satisfy '" + typeName(target) + "'");
+      }
+      expression = std::move(operand);
+      return type;
+    }
+    Type source = checkExpression(operand, &target);
+    try {
+      coerce(operand, target);
+    } catch (const CompileError &) {
+      if (!canAssert(source, target) && !canOpen(source, target, span)) {
+        throw;
+      }
+      auto cast = std::make_unique<CastExpression>(span, target, std::move(operand));
+      cast->isAssertion = true;
+      operand = std::move(cast);
+    }
+    expression = std::move(operand);
+    return target;
+  }
+
+  bool fitsAlternative(const Expression &expression, Type target) {
+    Type source = expression.type;
+    if (source.kind == TypeKind::Object && target.kind == TypeKind::Object) {
+      return !conversionProblem(*source.shape, *target.shape);
+    }
+    if (expression.kind == ExpressionKind::Array && isSequence(target) && source.kind != TypeKind::Tuple) {
+      return true;
+    }
+    if (expression.kind == ExpressionKind::Array && target.kind == TypeKind::Tuple) {
+      const std::vector<ExpressionPointer> &elements = static_cast<const ArrayExpression &>(expression).elements;
+      const std::vector<Type> &wanted = target.alternatives->members;
+      bool fits = elements.size() == wanted.size();
+      for (size_t index = 0; fits && index < wanted.size(); index++) {
+        fits = elements[index]->kind != ExpressionKind::Spread && fitsAny(*elements[index], wanted[index]);
+      }
+      return fits;
+    }
+    if (isNumeric(target) && isNumeric(source)) {
+      return isAdaptable(expression) || rangeFits(expression, target) || widensTo(source, target);
+    }
+    return widensTo(source, target);
+  }
+
+  static bool isPartOf(Type source, Type target) {
+    for (Type member : alternativesOf(source)) {
+      bool isBase = member.kind == TypeKind::Literal && hasAlternative(target, member.literal->base);
+      if (!hasAlternative(target, member) && !isBase) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static bool widensUnion(Type source, Type target) {
+    if (source.kind != TypeKind::Union) {
+      return false;
+    }
+    std::vector<Type> wanted = alternativesOf(target);
+    for (Type member : alternativesOf(source)) {
+      bool isKnown = isPartOf(member, target);
+      for (Type candidate : wanted) {
+        isKnown = isKnown || (member.kind == TypeKind::Object && candidate.kind == TypeKind::Object &&
+                              member.shape->declaration != nullptr && candidate.shape->declaration != nullptr &&
+                              derivesFrom(member.shape->declaration, candidate.shape->declaration));
+      }
+      if (!isKnown) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool coerceMixed(ExpressionPointer &expression, Type target) {
+    Type source = expression->type;
+    if (source == Type::Void || (!isMixed(source) && !isMixed(target))) {
+      return false;
+    }
+    if (isPartOf(source, target) || widensUnion(source, target)) {
+      insertCast(expression, target);
+      return true;
+    }
+    std::optional<Type> literal = literalOf(*expression);
+    if (literal && hasAlternative(target, *literal)) {
+      insertCast(expression, target);
+      return true;
+    }
+    if (literalBase(source) && !isMixed(target)) {
+      decay(expression);
+      coerce(expression, target);
+      return true;
+    }
+    if (target.kind != TypeKind::Union || isMixed(source)) {
+      return false;
+    }
+    for (Type member : target.alternatives->members) {
+      if (!isMixed(member) && fitsAlternative(*expression, member)) {
+        coerce(expression, member);
+        insertCast(expression, target);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void coerceTuple(ArrayExpression &array, Type target) {
+    const std::vector<Type> &wanted = target.alternatives->members;
+    if (array.elements.size() != wanted.size()) {
+      throw CompileError(array.span, "'" + typeName(target) + "' needs exactly " + std::to_string(wanted.size()) +
+                                         " values but got " + std::to_string(array.elements.size()));
+    }
+    for (size_t index = 0; index < wanted.size(); index++) {
+      if (array.elements[index]->kind == ExpressionKind::Spread) {
+        throw CompileError(array.elements[index]->span, "a tuple needs its values listed one by one");
+      }
+      coerce(array.elements[index], wanted[index]);
+    }
+    array.type = target;
+  }
+
   void coerce(ExpressionPointer &expression, Type target) {
     Type source = expression->type;
-    if (source == target) {
+    if (source == target || coerceMixed(expression, target)) {
+      return;
+    }
+    if (expression->kind == ExpressionKind::Array && target.kind == TypeKind::Tuple) {
+      coerceTuple(static_cast<ArrayExpression &>(*expression), target);
       return;
     }
     if (source.kind == TypeKind::Enum && (target == Type::String || isNumeric(target))) {
@@ -1602,6 +3847,14 @@ private:
     if (left->type == right->type) {
       return left->type;
     }
+    if ((isMixed(left->type) || isMixed(right->type)) && left->type != Type::Void && right->type != Type::Void) {
+      requireElementType(*left);
+      requireElementType(*right);
+      Type type = unionOf({left->type, right->type});
+      coerce(left, type);
+      coerce(right, type);
+      return type;
+    }
     decay(left);
     decay(right);
     if (left->type == right->type) {
@@ -1645,6 +3898,17 @@ private:
   }
 
   static Type inferReturnType(const std::vector<ReturnStatement *> &returns) {
+    std::vector<Type> given;
+    bool hasMixed = false;
+    for (const ReturnStatement *statement : returns) {
+      if (statement->value && statement->value->type != Type::Void && !isEmptyArray(statement->value->type)) {
+        given.push_back(statement->value->type);
+        hasMixed = hasMixed || isMixed(statement->value->type);
+      }
+    }
+    if (hasMixed) {
+      return unionOf(given);
+    }
     std::optional<Type> result;
     bool resultAdapts = false;
     for (const ReturnStatement *statement : returns) {
@@ -1728,7 +3992,8 @@ private:
 
   void checkSwitch(SwitchStatement &statement) {
     Type type = checkExpression(statement.value);
-    if (!isText(type) && type.kind != TypeKind::Enum) {
+    Type remaining = type;
+    if (!isText(type) && !literalBase(type) && type.kind != TypeKind::Enum) {
       throw CompileError(statement.value->span, "'switch' does not work on '" + typeName(type) + "' yet");
     }
     Flow start = flow;
@@ -1747,6 +4012,11 @@ private:
           covered.insert(std::to_string(static_cast<int64_t>(clause.test->constant->integer)));
         }
         start = flow;
+        if (std::optional<Type> literal = literalOf(*clause.test)) {
+          narrowEqual(flow, *statement.value, *literal, true);
+          narrowEqual(start, *statement.value, *literal, false);
+          remaining = without(remaining, *literal);
+        }
       } else {
         hasDefault = true;
       }
@@ -1755,7 +4025,7 @@ private:
     }
     if (type.kind == TypeKind::Enum && !hasDefault) {
       hasDefault = true;
-      for (const EnumMember &member : enums.at(type.enumeration->name)->members) {
+      for (const EnumMember &member : enumerations.at(type.enumeration)->members) {
         std::string value = member.text;
         if (!type.enumeration->isText) {
           value = std::to_string(member.number);
@@ -1763,6 +4033,7 @@ private:
         hasDefault = hasDefault && covered.contains(value);
       }
     }
+    hasDefault = hasDefault || remaining == Type::Never;
     flow = merge(flow, leaveJump().breakFlow);
     if (!hasDefault) {
       flow = merge(flow, start);
@@ -1787,13 +4058,104 @@ private:
     flow = merge(flow, leaveJump().breakFlow);
   }
 
+  void checkDeferred(Statement &body) {
+    std::vector<JumpTarget> outerJumps = std::exchange(jumps, {});
+    Flow start = flow;
+    bool wasInsideDefer = std::exchange(insideDefer, true);
+    bool wasProtected = std::exchange(isProtected, false);
+    checkStatement(body);
+    jumps = std::move(outerJumps);
+    flow = start;
+    insideDefer = wasInsideDefer;
+    isProtected = wasProtected;
+  }
+
+  void checkThrow(ThrowStatement &statement) {
+    checkExpression(statement.value);
+    Type type = statement.value->type;
+    for (Type member : alternativesOf(type)) {
+      if (!isError(member)) {
+        throw CompileError(statement.value->span, "only Error and classes that extend it can be thrown, not '" +
+                                                      typeName(type) + "'");
+      }
+    }
+    if (statement.value->kind == ExpressionKind::Identifier) {
+      const Variable *variable = static_cast<const IdentifierExpression &>(*statement.value).variable;
+      if (variable != nullptr && variable->isUsing && !variable->isCaught) {
+        throw CompileError(statement.value->span,
+                           "'" + variable->name + "' is freed when this block ends, so it cannot be thrown");
+      }
+    }
+    coerce(statement.value, errorType());
+    if (!isProtected) {
+      if (insideDefer) {
+        throw CompileError(statement.span, "an error cannot leave this block, so catch it here");
+      }
+      if (currentFunction != nullptr) {
+        currentFunction->throws = true;
+      }
+    }
+    flow = unreachable;
+  }
+
+  void checkTry(TryStatement &statement) {
+    forget(statement.assigned);
+    if (statement.finalizer) {
+      checkDeferred(*statement.finalizer);
+    }
+    if (!statement.handler) {
+      checkBlock(*statement.body);
+      forget(statement.assigned);
+      return;
+    }
+    if (statement.annotation) {
+      const std::string &name = statement.annotation->name;
+      if (name != "unknown" && name != "any" && resolveType(*statement.annotation) != errorType()) {
+        throw CompileError(statement.nameSpan, "a caught error has type 'Error', so check it with instanceof");
+      }
+    }
+    Flow start = flow;
+    bool wasProtected = std::exchange(isProtected, true);
+    checkBlock(*statement.body);
+    isProtected = wasProtected;
+    Flow completed = std::exchange(flow, start);
+    Scope handlerScope;
+    handlerScope.parent = scope;
+    scope = &handlerScope;
+    statement.variable = createVariable(statement.name, errorType(), true);
+    statement.variable->isUsing = true;
+    statement.variable->isCaught = true;
+    declare(statement.nameSpan, statement.name).variable = statement.variable;
+    checkBlock(*statement.handler);
+    scope = handlerScope.parent;
+    flow = merge(flow, completed);
+    if (statement.finalizer) {
+      forget(statement.assigned);
+    }
+  }
+
+  static void markUnused(Expression &expression) {
+    if (expression.kind == ExpressionKind::Yield) {
+      static_cast<YieldExpression &>(expression).isUsed = false;
+    }
+  }
+
   void checkStatement(Statement &statement) {
     switch (statement.kind) {
     case StatementKind::Empty:
     case StatementKind::Function:
       return;
     case StatementKind::Expression:
-      checkExpression(static_cast<ExpressionStatement &>(statement).expression);
+      markUnused(*static_cast<ExpressionStatement &>(statement).expression);
+      if (checkExpression(static_cast<ExpressionStatement &>(statement).expression) == Type::Never) {
+        flow = unreachable;
+      }
+      return;
+    case StatementKind::Throw:
+      checkThrow(static_cast<ThrowStatement &>(statement));
+      return;
+    case StatementKind::Try:
+      checkTry(static_cast<TryStatement &>(statement));
       return;
     case StatementKind::Variable:
       checkVariables(static_cast<VariableStatement &>(statement));
@@ -1804,10 +4166,10 @@ private:
     case StatementKind::Class:
     case StatementKind::Enum:
     case StatementKind::TypeDeclaration:
-      if (scope != &root) {
+      if (scope->parent != nullptr) {
         throw CompileError(statement.span, "classes, enums and types inside functions or blocks are not supported yet");
       }
-      if (statement.kind == StatementKind::Class) {
+      if (statement.kind == StatementKind::Class && !static_cast<ClassStatement &>(statement).generic) {
         checkClass(static_cast<ClassStatement &>(statement));
       }
       return;
@@ -1821,6 +4183,8 @@ private:
       auto &branch = static_cast<IfStatement &>(statement);
       checkCondition(branch.condition);
       Flow start = flow;
+      narrow(flow, *branch.condition, true);
+      narrow(start, *branch.condition, false);
       checkStatement(*branch.whenTrue);
       Flow whenTrue = std::exchange(flow, start);
       if (branch.whenFalse) {
@@ -1832,17 +4196,21 @@ private:
     case StatementKind::While:
     case StatementKind::DoWhile: {
       auto &loop = static_cast<WhileStatement &>(statement);
+      forget(loop.assigned);
       enterJump(true);
       Flow exit;
       if (statement.kind == StatementKind::While) {
         checkCondition(loop.condition);
         exit = flow;
+        narrow(exit, *loop.condition, false);
+        narrow(flow, *loop.condition, true);
         checkStatement(*loop.body);
       } else {
         checkStatement(*loop.body);
         flow = merge(flow, jumps.back().continueFlow);
         checkCondition(loop.condition);
         exit = flow;
+        narrow(exit, *loop.condition, false);
       }
       if (isAlwaysTrue(*loop.condition)) {
         exit = unreachable;
@@ -1856,17 +4224,9 @@ private:
     case StatementKind::ForOf:
       checkForOf(static_cast<ForOfStatement &>(statement));
       return;
-    case StatementKind::Defer: {
-      std::vector<JumpTarget> outerJumps = std::exchange(jumps, {});
-      Flow start = flow;
-      bool wasInsideDefer = insideDefer;
-      insideDefer = true;
-      checkStatement(*static_cast<DeferStatement &>(statement).body);
-      jumps = std::move(outerJumps);
-      flow = start;
-      insideDefer = wasInsideDefer;
+    case StatementKind::Defer:
+      checkDeferred(*static_cast<DeferStatement &>(statement).body);
       return;
-    }
     case StatementKind::Return: {
       auto &result = static_cast<ReturnStatement &>(statement);
       if (insideDefer) {
@@ -1921,11 +4281,87 @@ private:
     if (isBorrowed(expression)) {
       throw CompileError(expression.span, "this does not own any memory, so it cannot be freed");
     }
+    if (type.kind == TypeKind::Union) {
+      bool isOwned = true;
+      for (Type member : type.alternatives->members) {
+        isOwned = isOwned && (isNullish(member) || member == Type::String || member == Type::Allocator ||
+                              member.kind == TypeKind::Array || member.kind == TypeKind::Object ||
+                              member.kind == TypeKind::Function);
+      }
+      if (isOwned) {
+        return;
+      }
+    }
     if (type != Type::String && type != Type::Allocator && type.kind != TypeKind::Array &&
         type.kind != TypeKind::Object && type.kind != TypeKind::Function) {
       throw CompileError(expression.span, "only strings, arrays, objects, functions and arenas can be freed, not '" +
                                               typeName(type) + "'");
     }
+  }
+
+  static bool isIterable(Type type) {
+    if (type.kind != TypeKind::Object) {
+      return false;
+    }
+    const Member *found = findMember(*type.shape, iteratorName);
+    return found != nullptr && found->kind == MemberKind::Method;
+  }
+
+  Type iteratorOf(Type type, Span span) {
+    requireComplete(type, span);
+    Type iterator = typeOfMember(*findMember(*type.shape, iteratorName), span).signature->result;
+    const Member *next = nullptr;
+    if (iterator.kind == TypeKind::Object) {
+      requireComplete(iterator, span);
+      next = findMember(*iterator.shape, "next");
+    }
+    if (next == nullptr || next->kind != MemberKind::Method || !typeOfMember(*next, span).signature->result.isStep) {
+      throw CompileError(span, "the iterator of '" + typeName(type) +
+                                   "' needs a method next() that returns an IteratorResult");
+    }
+    return iterator;
+  }
+
+  Type iterationType(Type type, Span span) {
+    Type iterator = iteratorOf(type, span);
+    Type step = typeOfMember(*findMember(*iterator.shape, "next"), span).signature->result;
+    return step.element->alternatives->members[0];
+  }
+
+  ExpressionPointer callMember(const std::string &object, const std::string &method, Span span) {
+    auto callee = std::make_unique<MemberExpression>(span, std::make_unique<IdentifierExpression>(span, object), method);
+    return std::make_unique<CallExpression>(span, std::move(callee), std::vector<ExpressionPointer>());
+  }
+
+  Type prepareIteration(ForOfStatement &loop, Type type) {
+    Span span = loop.iterable->span;
+    Type element = iterationType(type, span);
+    loop.source = createVariable("%iterable", type, true);
+    scope->symbols["%iterable"].variable = loop.source;
+    loop.start = callMember("%iterable", iteratorName, span);
+    loop.iterator = createVariable("%iterator", checkExpression(loop.start), true);
+    scope->symbols["%iterator"].variable = loop.iterator;
+    loop.step = callMember("%iterator", "next", span);
+    checkExpression(loop.step);
+    return element;
+  }
+
+  ExpressionPointer collectValues(ExpressionPointer source, Type type) {
+    Span span = source->span;
+    std::string name = "collectValues";
+    if (isFresh(*source)) {
+      name = "consumeValues";
+    }
+    FunctionStatement &function = instantiateFunction(*units[program.prelude]->root.symbols.at(name).function,
+                                                      {type, iterationType(type, span)}, span);
+    checkedArguments.insert(source.get());
+    std::vector<ExpressionPointer> arguments;
+    arguments.push_back(std::move(source));
+    auto call = std::make_unique<CallExpression>(span, std::make_unique<IdentifierExpression>(span, name),
+                                                 std::move(arguments));
+    call->isFresh = true;
+    call->type = resolveFunctionCall(*call, function);
+    return call;
   }
 
   void checkForOf(ForOfStatement &loop) {
@@ -1934,15 +4370,23 @@ private:
     scope = &loopScope;
     declare(loop.nameSpan, loop.name);
     Type type = checkExpression(loop.iterable);
+    if (type.kind == TypeKind::Tuple && !type.isStep) {
+      openTuple(loop.iterable);
+      type = loop.iterable->type;
+    }
     requireElementType(*loop.iterable);
     Type element = Type::String;
     if (isSequence(type)) {
       element = *type.element;
+    } else if (isIterable(type)) {
+      element = prepareIteration(loop, type);
     } else if (type != Type::String) {
-      throw CompileError(loop.iterable->span, "'for...of' needs an array or a string, not '" + typeName(type) + "'");
+      throw CompileError(loop.iterable->span, "'for...of' needs an array, a string or something with [Symbol.iterator], not '" +
+                                                  typeName(type) + "'");
     }
     loop.variable = createVariable(loop.name, element, loop.isConst);
     loopScope.symbols[loop.name].variable = loop.variable;
+    forget(loop.assigned);
     Flow start = flow;
     enterJump(true);
     checkStatement(*loop.body);
@@ -1967,6 +4411,9 @@ private:
         }
       }
       Type type = Type::Void;
+      if (!declarator.initializer && annotation && hoisted == nullptr && hasAlternative(*annotation, Type::Undefined)) {
+        declarator.initializer = std::make_unique<IdentifierExpression>(declarator.span, "undefined");
+      }
       if (declarator.initializer) {
         type = checkInitializer(statement, declarator, annotation);
       } else {
@@ -1988,13 +4435,16 @@ private:
           variable->function = static_cast<const FunctionExpression &>(*declarator.initializer).function.get();
         }
       }
-      if (scope == &root) {
+      if (scope->parent == nullptr) {
         variable->isGlobal = true;
         variable->globalIndex = declaredGlobals;
         declaredGlobals++;
       }
       declarator.variable = variable;
       scope->symbols[declarator.name].variable = variable;
+      if (declarator.initializer) {
+        narrowAssigned({variable, ""}, type, *declarator.initializer);
+      }
     }
   }
 
@@ -2015,6 +4465,9 @@ private:
       type = *annotation;
     } else {
       requireElementType(*declarator.initializer);
+      if (isNullish(type) || type == Type::Never) {
+        throw CompileError(declarator.span, "'" + declarator.name + "' needs a type, such as string | null");
+      }
     }
     if (type == Type::Void) {
       throw CompileError(declarator.span, "a variable cannot have type 'void'");
@@ -2060,12 +4513,15 @@ private:
       checkStatement(*loop.initializer);
     }
     Flow exit = unreachable;
+    forget(loop.assigned);
     enterJump(true);
     if (loop.condition) {
       checkCondition(loop.condition);
       if (!isAlwaysTrue(*loop.condition)) {
         exit = flow;
+        narrow(exit, *loop.condition, false);
       }
+      narrow(flow, *loop.condition, true);
     }
     checkStatement(*loop.body);
     flow = merge(flow, jumps.back().continueFlow);
@@ -2076,20 +4532,648 @@ private:
     scope = loopScope.parent;
   }
 
-  void checkCondition(ExpressionPointer &condition) {
-    if (checkExpression(condition) == Type::Void) {
+  void checkCondition(ExpressionPointer &condition, const Type *expected = nullptr) {
+    if (checkExpression(condition, expected) == Type::Void) {
       throw CompileError(condition->span, "a void value cannot be used as a condition");
     }
   }
 
   Type checkExpression(ExpressionPointer &expression, const Type *expected = nullptr) {
     bool allowsPartial = std::exchange(allowsPartialThis, false);
+    bool wasConstant = isConstant;
+    bool isWritten = expression->kind == ExpressionKind::Array || expression->kind == ExpressionKind::Object;
+    isConstant = isConstant && isWritten;
     if (allowsPartial && isThis(*expression)) {
       allowsPartialThis = true;
     }
     Type type = resolve(expression, expected);
     allowsPartialThis = false;
+    isConstant = wasConstant;
     expression->type = type;
+    if (wasConstant && !isWritten) {
+      if (std::optional<Type> literal = literalOf(*expression)) {
+        expression->type = *literal;
+      }
+    }
+    return expression->type;
+  }
+
+  static std::optional<Path> pathOf(const Expression &expression) {
+    const Expression &plain = withoutCasts(expression);
+    if (plain.kind == ExpressionKind::Identifier) {
+      const Variable *variable = static_cast<const IdentifierExpression &>(plain).variable;
+      if (variable == nullptr) {
+        return std::nullopt;
+      }
+      return Path{variable, ""};
+    }
+    if (plain.kind == ExpressionKind::Assign) {
+      return pathOf(*static_cast<const AssignExpression &>(plain).target);
+    }
+    if (plain.kind != ExpressionKind::Member) {
+      return std::nullopt;
+    }
+    const auto &member = static_cast<const MemberExpression &>(plain);
+    if (member.getter != nullptr || member.object->type.kind == TypeKind::String || isSequence(member.object->type)) {
+      return std::nullopt;
+    }
+    std::optional<Path> path = pathOf(*member.object);
+    if (path) {
+      path->second += "." + member.property;
+    }
+    return path;
+  }
+
+  static Type without(Type type, Type removed) {
+    std::vector<Type> kept;
+    for (Type member : alternativesOf(type)) {
+      if (member == Type::Boolean && removed.kind == TypeKind::Literal && removed.literal->base == Type::Boolean) {
+        kept.push_back(booleanLiteral(!removed.literal->isTrue));
+      } else if (member != removed) {
+        kept.push_back(member);
+      }
+    }
+    return unionOf(kept);
+  }
+
+  template <typename Keep> static void narrowWith(Flow &target, const Expression &expression, Keep keep) {
+    std::optional<Path> path = pathOf(expression);
+    if (!path) {
+      return;
+    }
+    Type current = withoutCasts(expression).type;
+    auto known = target.narrowed.find(*path);
+    if (known != target.narrowed.end()) {
+      current = known->second;
+    }
+    std::vector<Type> kept;
+    for (Type member : alternativesOf(current)) {
+      Type result = keep(member);
+      if (result != Type::Never) {
+        kept.push_back(result);
+      }
+    }
+    Type type = unionOf(kept);
+    if (type == Type::Never) {
+      target.isReachable = target.isReachable && current == Type::Never;
+    }
+    if (type != current && type != Type::Never) {
+      target.narrowed[*path] = type;
+    }
+  }
+
+  static bool canEqual(Type member, Type literal) {
+    if (member == literal) {
+      return true;
+    }
+    return literal.kind == TypeKind::Literal && (member == literal.literal->base ||
+                                                 (isNumeric(member) && literal.literal->base == Type::Number));
+  }
+
+  static void narrowChain(Flow &target, const Expression &expression) {
+    const Expression &plain = withoutCasts(expression);
+    if (plain.kind == ExpressionKind::Chain) {
+      narrowChain(target, *static_cast<const ChainExpression &>(plain).operand);
+    } else if (plain.kind == ExpressionKind::Member) {
+      narrowChain(target, *static_cast<const MemberExpression &>(plain).object);
+    } else if (plain.kind == ExpressionKind::Index) {
+      narrowChain(target, *static_cast<const IndexExpression &>(plain).object);
+    } else if (plain.kind == ExpressionKind::Call) {
+      const auto &call = static_cast<const CallExpression &>(plain);
+      if (call.callee->kind == ExpressionKind::Member && call.callKind == CallKind::Builtin) {
+        narrowChain(target, *call.arguments[0]);
+      } else {
+        narrowChain(target, *call.callee);
+      }
+    } else if (plain.kind == ExpressionKind::NonNull) {
+      const auto &guard = static_cast<const NonNullExpression &>(plain);
+      if (guard.isGuard) {
+        narrowWith(target, *guard.operand, [](Type member) { return withoutNullish(member); });
+        narrowChain(target, *guard.operand);
+      }
+    }
+  }
+
+  static void narrowStep(Flow &target, const Expression &value, bool isDone) {
+    const Expression &plain = withoutCasts(value);
+    if (plain.kind != ExpressionKind::Member) {
+      return;
+    }
+    const auto &member = static_cast<const MemberExpression &>(plain);
+    if (!member.object->type.isStep || member.property != "done") {
+      return;
+    }
+    std::optional<Path> path = pathOf(*member.object);
+    if (!path) {
+      return;
+    }
+    size_t position = 0;
+    if (isDone) {
+      position = 1;
+    }
+    path->second += ".value";
+    target.narrowed[*path] = member.object->type.element->alternatives->members[position];
+  }
+
+  static void narrowEqual(Flow &target, const Expression &value, Type literal, bool isEqual) {
+    if (literal.kind == TypeKind::Literal && literal.literal->base == Type::Boolean) {
+      narrowStep(target, value, literal.literal->isTrue == isEqual);
+    }
+    if (isEqual != (literal == Type::Undefined)) {
+      narrowChain(target, value);
+    }
+    narrowWith(target, value, [&](Type member) {
+      if (!isEqual) {
+        return without(member, literal);
+      }
+      if (!canEqual(member, literal)) {
+        return Type::Never;
+      }
+      if (member == Type::Boolean) {
+        return literal;
+      }
+      return member;
+    });
+    const Expression &plain = withoutCasts(value);
+    if (plain.kind != ExpressionKind::Member) {
+      return;
+    }
+    const auto &member = static_cast<const MemberExpression &>(plain);
+    if (member.object->type.kind != TypeKind::Union) {
+      return;
+    }
+    narrowWith(target, *member.object, [&](Type owner) {
+      if (owner.kind != TypeKind::Object) {
+        return owner;
+      }
+      const Member *found = findMember(*owner.shape, member.property);
+      if (found == nullptr || found->kind != MemberKind::Field) {
+        return owner;
+      }
+      if (!isEqual) {
+        if (found->type == literal) {
+          return Type::Never;
+        }
+        return owner;
+      }
+      for (Type alternative : alternativesOf(found->type)) {
+        if (canEqual(alternative, literal)) {
+          return owner;
+        }
+      }
+      return Type::Never;
+    });
+  }
+
+  static bool canBeFalse(Type type) {
+    if (type.kind == TypeKind::Literal) {
+      return type == textLiteral("") || type == numberLiteral(0) || type == booleanLiteral(false);
+    }
+    return isText(type) || type.kind == TypeKind::Enum || isNullish(type);
+  }
+
+  static void narrowTruth(Flow &target, const Expression &value, bool isTrue) {
+    narrowStep(target, value, isTrue);
+    if (isTrue) {
+      narrowChain(target, value);
+    }
+    narrowWith(target, value, [&](Type member) {
+      if (member == Type::Boolean) {
+        return booleanLiteral(isTrue);
+      }
+      bool isPossible = canBeFalse(member);
+      if (isTrue) {
+        isPossible = !isNullish(member) && !(member.kind == TypeKind::Literal && canBeFalse(member));
+      }
+      if (isPossible) {
+        return member;
+      }
+      return Type::Never;
+    });
+    const Expression &plain = withoutCasts(value);
+    if (plain.kind != ExpressionKind::Member) {
+      return;
+    }
+    const auto &member = static_cast<const MemberExpression &>(plain);
+    if (member.object->type.kind != TypeKind::Union) {
+      return;
+    }
+    narrowWith(target, *member.object, [&](Type owner) {
+      if (owner.kind != TypeKind::Object) {
+        return owner;
+      }
+      const Member *found = findMember(*owner.shape, member.property);
+      if (found == nullptr || found->kind != MemberKind::Field) {
+        return owner;
+      }
+      for (Type alternative : alternativesOf(found->type)) {
+        bool isAlwaysFalse = isNullish(alternative) || (alternative.kind == TypeKind::Literal && canBeFalse(alternative));
+        if ((isTrue && !isAlwaysFalse) || (!isTrue && canBeFalse(alternative))) {
+          return owner;
+        }
+      }
+      return Type::Never;
+    });
+  }
+
+  static void narrowTest(Flow &target, const TestExpression &test, bool isTrue) {
+    if (test.kind == ExpressionKind::In) {
+      narrowWith(target, *test.right, [&](Type member) {
+        if ((findMember(*member.shape, test.property) != nullptr) == isTrue) {
+          return member;
+        }
+        return Type::Never;
+      });
+      return;
+    }
+    narrowWith(target, *test.left, [&](Type member) {
+      if (test.wantsArray) {
+        if (isSequence(member) == isTrue) {
+          return member;
+        }
+        return Type::Never;
+      }
+      const ClassStatement *declaration = nullptr;
+      if (member.kind == TypeKind::Object) {
+        declaration = member.shape->declaration;
+      }
+      if (derivesFrom(declaration, test.declaration)) {
+        if (isTrue) {
+          return member;
+        }
+        return Type::Never;
+      }
+      if (!isTrue) {
+        return member;
+      }
+      if (declaration != nullptr && derivesFrom(test.declaration, declaration)) {
+        return objectOf(test.declaration->shape);
+      }
+      return Type::Never;
+    });
+  }
+
+  static void narrow(Flow &target, const Expression &condition, bool isTrue) {
+    if (condition.kind == ExpressionKind::Cast) {
+      const Expression &plain = withoutCasts(condition);
+      if (plain.kind == ExpressionKind::Identifier || plain.kind == ExpressionKind::Member) {
+        narrowTruth(target, condition, isTrue);
+      }
+      return;
+    }
+    if (condition.kind == ExpressionKind::Unary) {
+      const auto &unary = static_cast<const UnaryExpression &>(condition);
+      if (unary.operation == UnaryOperator::Not) {
+        narrow(target, *unary.operand, !isTrue);
+      }
+      return;
+    }
+    if (condition.kind == ExpressionKind::Logical) {
+      const auto &logical = static_cast<const LogicalExpression &>(condition);
+      if (logical.operation == LogicalOperator::Coalesce) {
+        return;
+      }
+      bool needsBoth = (logical.operation == LogicalOperator::And) == isTrue;
+      if (needsBoth) {
+        narrow(target, *logical.left, isTrue);
+        narrow(target, *logical.right, isTrue);
+        return;
+      }
+      Flow skipped = target;
+      narrow(skipped, *logical.left, isTrue);
+      narrow(target, *logical.left, !isTrue);
+      narrow(target, *logical.right, isTrue);
+      target = merge(skipped, target);
+      return;
+    }
+    if (condition.kind == ExpressionKind::InstanceOf || condition.kind == ExpressionKind::In) {
+      narrowTest(target, static_cast<const TestExpression &>(condition), isTrue);
+      return;
+    }
+    if (condition.kind != ExpressionKind::Binary) {
+      narrowTruth(target, condition, isTrue);
+      return;
+    }
+    const auto &binary = static_cast<const BinaryExpression &>(condition);
+    if (binary.operation != BinaryOperator::Equal && binary.operation != BinaryOperator::NotEqual) {
+      return;
+    }
+    bool isEqual = (binary.operation == BinaryOperator::Equal) == isTrue;
+    const Expression *value = binary.left.get();
+    const Expression *other = binary.right.get();
+    if (literalOf(*value)) {
+      std::swap(value, other);
+    }
+    std::optional<Type> literal = literalOf(*other);
+    if (!literal) {
+      return;
+    }
+    const Expression &plain = withoutCasts(*value);
+    if (plain.kind == ExpressionKind::TypeOf) {
+      const Expression &tested = *static_cast<const TypeOfExpression &>(plain).operand;
+      narrowWith(target, tested, [&](Type member) {
+        if ((*literal == textLiteral(typeOfName(member))) == isEqual) {
+          return member;
+        }
+        return Type::Never;
+      });
+      return;
+    }
+    if (binary.isLoose && isNullish(*literal)) {
+      narrowWith(target, *value, [&](Type member) {
+        if (isNullish(member) == isEqual) {
+          return member;
+        }
+        return Type::Never;
+      });
+      return;
+    }
+    narrowEqual(target, *value, *literal, isEqual);
+  }
+
+  void forget(const std::set<std::string> &assigned) {
+    std::erase_if(flow.narrowed, [&](const auto &entry) {
+      const auto &[variable, path] = entry.first;
+      if (assigned.contains(variable->name)) {
+        return true;
+      }
+      for (const std::string &name : assigned) {
+        if (name[0] == '.' && (path + ".").find(name + ".") != std::string::npos) {
+          return true;
+        }
+      }
+      return false;
+    });
+  }
+
+  void narrowAssigned(const Path &path, Type declared, const Expression &value) {
+    if (path.second.empty()) {
+      std::erase_if(flow.narrowed, [&](const auto &entry) { return entry.first.first == path.first; });
+    } else {
+      forget({path.second.substr(path.second.rfind('.'))});
+    }
+    if (declared.kind != TypeKind::Union || literalBase(declared) || value.kind != ExpressionKind::Cast) {
+      return;
+    }
+    Type given = static_cast<const CastExpression &>(value).operand->type;
+    if (given != Type::Never && isPartOf(given, declared)) {
+      flow.narrowed[path] = given;
+    }
+  }
+
+  Type useNarrowed(ExpressionPointer &expression, Type declared) {
+    expression->type = declared;
+    std::optional<Path> path = pathOf(*expression);
+    if (!path) {
+      return declared;
+    }
+    auto known = flow.narrowed.find(*path);
+    if (known == flow.narrowed.end() || known->second == declared) {
+      return declared;
+    }
+    Type narrowed = known->second;
+    insertCast(expression, narrowed);
+    return narrowed;
+  }
+
+  static void requirePresent(Type type, const MemberExpression &member) {
+    for (Type alternative : alternativesOf(type)) {
+      if (isNullish(alternative)) {
+        throw CompileError(member.span, "this can be '" + typeName(alternative) + "', check it before using '" +
+                                            member.property + "'");
+      }
+    }
+  }
+
+  Type resolveUnionProperty(const MemberExpression &member, Type type) {
+    std::vector<Type> results;
+    requirePresent(type, member);
+    for (Type alternative : alternativesOf(type)) {
+      alternative = widenLiteral(alternative);
+      bool hasLength = alternative == Type::String || alternative.kind == TypeKind::Tuple || isSequence(alternative);
+      if (hasLength && member.property == "length") {
+        results.push_back(Type::Number);
+        continue;
+      }
+      if (alternative.kind != TypeKind::Object) {
+        throw CompileError(member.span, "narrow '" + typeName(type) + "' to one type before using '" + member.property +
+                                            "'");
+      }
+      const Member &found = requireMember(member, alternative);
+      if (found.kind != MemberKind::Field) {
+        throw CompileError(member.span, "'" + member.property + "' on '" + typeName(type) +
+                                            "' is not supported yet, narrow the value to one type first");
+      }
+      results.push_back(found.type);
+    }
+    return unionOf(results);
+  }
+
+  static bool isComparedByValue(Type type) {
+    for (Type member : alternativesOf(type)) {
+      if (member.kind == TypeKind::Slice || member.kind == TypeKind::Function || member.kind == TypeKind::FixedArray ||
+          member.kind == TypeKind::Tuple) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Type resolveMixedEquality(BinaryExpression &binary) {
+    Type left = binary.left->type;
+    Type right = binary.right->type;
+    if (left == Type::Void || right == Type::Void) {
+      throw CompileError(binary.span, "void values cannot be compared");
+    }
+    if (isNullish(left) || isNullish(right)) {
+      return Type::Boolean;
+    }
+    std::optional<Type> literal = literalOf(*binary.left);
+    ExpressionPointer *value = &binary.right;
+    if (!literal) {
+      literal = literalOf(*binary.right);
+      value = &binary.left;
+    }
+    if (literal) {
+      bool isPossible = false;
+      for (Type member : alternativesOf((*value)->type)) {
+        isPossible = isPossible || canEqual(member, *literal);
+      }
+      if (!isPossible) {
+        throw CompileError(binary.span, "'" + typeName((*value)->type) + "' can never be '" + typeName(*literal) + "'");
+      }
+    }
+    std::optional<Type> leftBase = literalBase(left);
+    std::optional<Type> rightBase = literalBase(right);
+    if ((leftBase || !isMixed(left)) && (rightBase || !isMixed(right))) {
+      decay(binary.left);
+      decay(binary.right);
+      unify(binary.left, binary.right, binary.span);
+      return Type::Boolean;
+    }
+    Type type = unionOf({widenLiteral(left), widenLiteral(right)});
+    if (literal && (*value)->type.kind == TypeKind::Union) {
+      type = widenLiteral((*value)->type);
+    }
+    if (!isComparedByValue(type)) {
+      throw CompileError(binary.span, "'" + typeName(type) + "' values cannot be compared yet");
+    }
+    coerce(binary.left, type);
+    coerce(binary.right, type);
+    return Type::Boolean;
+  }
+
+  static void guardOptional(ExpressionPointer &expression, bool isOptional) {
+    if (!isOptional || !hasNullish(expression->type)) {
+      return;
+    }
+    Type type = withoutNullish(expression->type);
+    if (type == Type::Never) {
+      throw CompileError(expression->span, "this is always '" + typeName(expression->type) + "'");
+    }
+    Span span = expression->span;
+    auto guard = std::make_unique<NonNullExpression>(span, std::move(expression));
+    guard->isGuard = true;
+    guard->type = type;
+    expression = std::move(guard);
+  }
+
+  Type joinTypes(Type kept, ExpressionPointer &right) {
+    if (kept == Type::Never) {
+      return right->type;
+    }
+    if (isPartOf(right->type, kept)) {
+      return kept;
+    }
+    for (Type member : alternativesOf(kept)) {
+      if (!isMixed(right->type) && !isMixed(member) && fitsAlternative(*right, member)) {
+        return kept;
+      }
+    }
+    return unionOf({kept, right->type});
+  }
+
+  Type resolveLogical(LogicalExpression &logical, const Type *expected) {
+    checkCondition(logical.left);
+    Type left = logical.left->type;
+    Flow start = flow;
+    if (logical.operation == LogicalOperator::Coalesce) {
+      Type kept = withoutNullish(left);
+      if (expected == nullptr && kept != Type::Never) {
+        expected = &kept;
+      }
+      checkCondition(logical.right, expected);
+      flow = start;
+      Type type = joinTypes(kept, logical.right);
+      coerce(logical.right, type);
+      requireElementType(*logical.right);
+      return type;
+    }
+    bool isAnd = logical.operation == LogicalOperator::And;
+    narrow(flow, *logical.left, isAnd);
+    checkCondition(logical.right);
+    flow = start;
+    if (!isMixed(left) || literalBase(left)) {
+      return unify(logical.left, logical.right, logical.span);
+    }
+    std::vector<Type> members;
+    for (Type member : alternativesOf(left)) {
+      if ((isAnd && canBeFalse(member)) || (!isAnd && !isNullish(member))) {
+        members.push_back(member);
+      }
+    }
+    Type type = joinTypes(unionOf(members), logical.right);
+    coerce(logical.right, type);
+    return type;
+  }
+
+  Type resolveChain(ChainExpression &chain) {
+    Type type = checkExpression(chain.operand);
+    if (type == Type::Void) {
+      return type;
+    }
+    type = unionOf({type, Type::Undefined});
+    if (type.kind == TypeKind::FixedArray) {
+      throw CompileError(chain.span, "'?.' cannot give a FixedArray yet");
+    }
+    return type;
+  }
+
+  Type resolveTest(TestExpression &test) {
+    if (test.kind == ExpressionKind::In) {
+      if (test.left->kind != ExpressionKind::String) {
+        throw CompileError(test.left->span, "'in' needs a property name written as a string");
+      }
+      checkExpression(test.left);
+      test.property = static_cast<const StringExpression &>(*test.left).value;
+      for (Type member : alternativesOf(checkExpression(test.right))) {
+        if (member.kind != TypeKind::Object) {
+          throw CompileError(test.right->span, "'in' needs an object, not '" + typeName(member) + "'");
+        }
+      }
+      return Type::Boolean;
+    }
+    Type type = checkExpression(test.left);
+    openNamespace(test.right);
+    const Symbol *symbol = symbolOf(*test.right);
+    if (symbol == nullptr || symbol->declaration == nullptr) {
+      throw CompileError(test.right->span, "'instanceof' needs a class name on the right");
+    }
+    test.declaration = symbol->declaration;
+    if (test.declaration->generic) {
+      throw CompileError(test.right->span, "'instanceof' does not work on a class with type parameters yet");
+    }
+    bool isPossible = false;
+    for (Type member : alternativesOf(type)) {
+      if (member.kind != TypeKind::Object) {
+        continue;
+      }
+      const ClassStatement *declaration = member.shape->declaration;
+      if (declaration == nullptr) {
+        throw CompileError(test.left->span, "'instanceof' does not work on '" + typeName(member) +
+                                                "' yet, because it is not a class");
+      }
+      isPossible = isPossible || derivesFrom(declaration, test.declaration) || derivesFrom(test.declaration, declaration);
+    }
+    if (!isPossible) {
+      throw CompileError(test.span, "'" + typeName(type) + "' can never be a '" + test.declaration->name + "'");
+    }
+    return Type::Boolean;
+  }
+
+  std::optional<Type> narrowedTarget(const Expression &target, Type declared) const {
+    if (!isMixed(declared)) {
+      return std::nullopt;
+    }
+    std::optional<Path> path = pathOf(target);
+    if (!path) {
+      return std::nullopt;
+    }
+    auto known = flow.narrowed.find(*path);
+    if (known == flow.narrowed.end() || isMixed(known->second)) {
+      return std::nullopt;
+    }
+    return known->second;
+  }
+
+  Type resolveLogicalAssign(AssignExpression &assign) {
+    Type type = resolveTarget(assign.target, true);
+    assign.target->type = type;
+    Flow start = flow;
+    if (assign.logical != LogicalOperator::Coalesce) {
+      narrowTruth(flow, *assign.target, assign.logical == LogicalOperator::And);
+    }
+    checkExpression(assign.value, &type);
+    bool isMissing = hasNullish(assign.value->type);
+    coerce(assign.value, type);
+    flow = start;
+    std::optional<Path> path = pathOf(*assign.target);
+    if (path) {
+      narrowAssigned(*path, Type::Void, *assign.value);
+      if (assign.logical != LogicalOperator::And && !isMissing && hasNullish(type)) {
+        flow.narrowed[*path] = withoutNullish(type);
+      }
+    }
     return type;
   }
 
@@ -2102,32 +5186,64 @@ private:
       return Type::Boolean;
     case ExpressionKind::String:
       return Type::String;
-    case ExpressionKind::Identifier:
-      return resolveIdentifier(static_cast<IdentifierExpression &>(*expression));
-    case ExpressionKind::Member:
-      return resolveMember(expression);
+    case ExpressionKind::Identifier: {
+      auto &identifier = static_cast<IdentifierExpression &>(*expression);
+      if (identifier.name == "undefined" && lookup("undefined") == nullptr) {
+        expression = std::make_unique<Expression>(ExpressionKind::Null, identifier.span);
+        return Type::Undefined;
+      }
+      Type type = resolveIdentifier(identifier);
+      return useNarrowed(expression, type);
+    }
+    case ExpressionKind::Member: {
+      openNamespace(expression);
+      if (expression->kind == ExpressionKind::Identifier) {
+        return useNarrowed(expression, resolveIdentifier(static_cast<IdentifierExpression &>(*expression)));
+      }
+      Type type = resolveMember(expression);
+      if (expression->kind != ExpressionKind::Member) {
+        return type;
+      }
+      return useNarrowed(expression, type);
+    }
     case ExpressionKind::Index:
+      if (nameIndex(expression)) {
+        return resolve(expression, expected);
+      }
       return resolveIndex(static_cast<IndexExpression &>(*expression));
     case ExpressionKind::Array:
       return resolveArray(static_cast<ArrayExpression &>(*expression), expected);
     case ExpressionKind::New:
-      return resolveNew(static_cast<NewExpression &>(*expression));
+      return resolveNew(static_cast<NewExpression &>(*expression), expected);
     case ExpressionKind::Template:
       for (ExpressionPointer &part : static_cast<TemplateExpression &>(*expression).parts) {
         checkExpression(part);
+        noteBorrowed(*part);
         requireText(part);
       }
       return Type::String;
     case ExpressionKind::Object:
+      if (expected != nullptr && expected->isStep) {
+        return resolveStep(expression, *expected);
+      }
       return resolveObject(static_cast<ObjectExpression &>(*expression), expected);
     case ExpressionKind::Function: {
       FunctionContext context;
       const FunctionContext *given = nullptr;
+      if (expected != nullptr && expected->kind == TypeKind::Union) {
+        const std::vector<Type> &members = expected->alternatives->members;
+        auto found = std::find_if(members.begin(), members.end(),
+                                  [](Type member) { return member.kind == TypeKind::Function; });
+        if (found != members.end()) {
+          expected = &*found;
+        }
+      }
       if (expected != nullptr && expected->kind == TypeKind::Function) {
         context.parameters = expected->signature->parameters;
         context.result = expected->signature->result;
         given = &context;
       }
+      static_cast<FunctionExpression &>(*expression).function->isValue = true;
       return resolveClosure(static_cast<FunctionExpression &>(*expression), given, true);
     }
     case ExpressionKind::Spread:
@@ -2142,22 +5258,19 @@ private:
     case ExpressionKind::Binary:
       return resolveBinary(static_cast<BinaryExpression &>(*expression));
     case ExpressionKind::Logical: {
-      auto &logical = static_cast<LogicalExpression &>(*expression);
-      checkCondition(logical.left);
-      Flow start = flow;
-      checkCondition(logical.right);
-      flow = start;
-      return unify(logical.left, logical.right, logical.span);
+      return resolveLogical(static_cast<LogicalExpression &>(*expression), expected);
     }
     case ExpressionKind::Conditional: {
       auto &conditional = static_cast<ConditionalExpression &>(*expression);
       checkCondition(conditional.condition);
       Flow start = flow;
+      narrow(flow, *conditional.condition, true);
+      narrow(start, *conditional.condition, false);
       checkExpression(conditional.whenTrue, expected);
       Flow whenTrue = std::exchange(flow, start);
       checkExpression(conditional.whenFalse, expected);
       flow = merge(flow, whenTrue);
-      if (expected != nullptr && expected->kind == TypeKind::Object &&
+      if (expected != nullptr && (expected->kind == TypeKind::Object || isMixed(*expected)) &&
           conditional.whenTrue->type != conditional.whenFalse->type) {
         coerce(conditional.whenTrue, *expected);
         coerce(conditional.whenFalse, *expected);
@@ -2170,20 +5283,56 @@ private:
     case ExpressionKind::Update: {
       auto &update = static_cast<UpdateExpression &>(*expression);
       Type type = resolveTarget(update.target, true);
+      update.target->type = type;
+      update.narrowed = narrowedTarget(*update.target, type);
+      type = update.narrowed.value_or(type);
       if (!isNumeric(type)) {
         throw CompileError(update.span, "only numbers can be incremented or decremented");
       }
       return type;
     }
-    case ExpressionKind::Call:
-      return resolveCall(expression);
+    case ExpressionKind::Call: {
+      Type type = resolveCall(expression);
+      if (expression->kind == ExpressionKind::Call && static_cast<CallExpression &>(*expression).overload != nullptr) {
+        return convertOverload(expression, type);
+      }
+      return type;
+    }
+    case ExpressionKind::As:
+      return resolveAs(expression);
+    case ExpressionKind::Yield:
+      return resolveYield(static_cast<YieldExpression &>(*expression));
     case ExpressionKind::Cast:
       return expression->type;
+    case ExpressionKind::Null:
+      if (expression->type == Type::Undefined) {
+        return Type::Undefined;
+      }
+      return Type::Null;
+    case ExpressionKind::TypeOf:
+      if (checkExpression(static_cast<TypeOfExpression &>(*expression).operand) == Type::Void) {
+        throw CompileError(expression->span, "a void value has no type to look at");
+      }
+      return Type::String;
+    case ExpressionKind::InstanceOf:
+    case ExpressionKind::In:
+      return resolveTest(static_cast<TestExpression &>(*expression));
+    case ExpressionKind::NonNull: {
+      auto &assertion = static_cast<NonNullExpression &>(*expression);
+      Type type = withoutNullish(checkExpression(assertion.operand, expected));
+      if (type == Type::Never) {
+        throw CompileError(assertion.span, "this is always '" + typeName(assertion.operand->type) + "'");
+      }
+      return type;
+    }
+    case ExpressionKind::Chain:
+      return resolveChain(static_cast<ChainExpression &>(*expression));
     }
     return Type::Void;
   }
 
   Type resolveIdentifier(IdentifierExpression &identifier) {
+    requireValue(identifier.name, identifier.span);
     const Symbol *symbol = lookup(identifier.name);
     if (symbol == nullptr) {
       if (identifier.name == "NaN" || identifier.name == "Infinity") {
@@ -2202,11 +5351,18 @@ private:
       }
       throw CompileError(identifier.span, "cannot find '" + identifier.name + "'");
     }
+    if (symbol->space != nullptr) {
+      throw CompileError(identifier.span, "'" + identifier.name + "' is a whole file, so use one of its exports, such as " +
+                                              identifier.name + ".name");
+    }
     if (symbol->declaration != nullptr || symbol->enumeration != nullptr) {
       throw CompileError(identifier.span, "'" + identifier.name + "' cannot be used as a value");
     }
     if (symbol->function != nullptr) {
       return resolveFunctionReference(identifier, *symbol->function);
+    }
+    if (symbol->variable == nullptr && isEarly) {
+      prepareGlobal(identifier.name, identifier.span.file);
     }
     if (symbol->variable == nullptr || symbol->variable->type == Type::Void) {
       std::string message = "'" + identifier.name + "' is used before it is declared";
@@ -2228,11 +5384,16 @@ private:
 
   void useVariable(IdentifierExpression &identifier, Variable *variable) {
     identifier.variable = variable;
+    variable->uses++;
     if (variable->isGlobal && currentFunction != nullptr) {
       currentFunction->usedGlobals.insert(variable);
     }
     if (variable->isGlobal && currentFunction == nullptr &&
         variable->globalIndex == std::numeric_limits<size_t>::max() && !variable->isHoisted) {
+      if (currentEarly != nullptr) {
+        currentEarly->uses.emplace_back(variable, identifier.span);
+        return;
+      }
       throw CompileError(identifier.span, "'" + variable->name + "' is used before it is declared");
     }
     if (variable->type.kind == TypeKind::Function) {
@@ -2266,8 +5427,12 @@ private:
   }
 
   Type resolveFunctionReference(IdentifierExpression &identifier, FunctionStatement &function) {
+    if (function.generic) {
+      throw CompileError(identifier.span, "'" + function.name + "' has type parameters, so wrap it in a function first");
+    }
     Type type = typeOfFunction(function, identifier.span);
     identifier.function = &function;
+    function.isValue = true;
     if (function.kind == FunctionKind::Closure) {
       noteClosure(function, identifier.span);
       functionReferences.push_back(&identifier);
@@ -2280,7 +5445,7 @@ private:
   static void requireText(ExpressionPointer &pointer) {
     decay(pointer);
     const Expression &expression = *pointer;
-    if (isText(expression.type)) {
+    if (isText(expression.type) || isPrintable(expression.type)) {
       return;
     }
     std::string message = "'" + typeName(expression.type) + "' cannot be turned into a string yet";
@@ -2316,6 +5481,9 @@ private:
   }
 
   void checkAccess(Access access, const ClassStatement *owner, const std::string &name, Span span) const {
+    if (span.file == program.prelude) {
+      return;
+    }
     if (access == Access::Private && currentClass() != owner) {
       throw CompileError(span, "'" + name + "' is private to '" + owner->name + "'");
     }
@@ -2328,7 +5496,9 @@ private:
     if (expression.kind != ExpressionKind::Identifier) {
       return nullptr;
     }
-    return lookup(static_cast<const IdentifierExpression &>(expression).name);
+    const std::string &name = static_cast<const IdentifierExpression &>(expression).name;
+    requireValue(name, expression.span);
+    return lookup(name);
   }
 
   static ClassField *findStaticField(ClassStatement *declaration, const std::string &name) {
@@ -2385,8 +5555,7 @@ private:
       }
       throw CompileError(span, "'" + name + "' does not exist on '" + symbol->declaration->name + "'");
     }
-    checkAccess(field->access, classes.at(field->variable->name.substr(0, field->variable->name.find('.'))), name,
-                span);
+    checkAccess(field->access, field->owner, name, span);
     auto identifier = std::make_unique<IdentifierExpression>(span, field->variable->name);
     useVariable(*identifier, field->variable);
     expression = std::move(identifier);
@@ -2398,7 +5567,8 @@ private:
                                  "()");
   }
 
-  const Member &requireMember(const MemberExpression &member, Type type) const {
+  const Member &requireMember(const MemberExpression &member, Type type) {
+    requireComplete(type, member.span);
     const Member *found = findMember(*type.shape, member.property);
     if (found == nullptr) {
       throw CompileError(member.span, "'" + member.property + "' does not exist on '" + typeName(type) + "'");
@@ -2434,6 +5604,7 @@ private:
       Type result = typeOfMember(found, member.span);
       member.getter = found.method;
       noteMethodCall(*found.method, member.span);
+      noteThrow(*found.method, member.span);
       return result;
     }
     if (isThis(*member.object)) {
@@ -2462,12 +5633,37 @@ private:
       throw CompileError(member.span, "cannot find '" + static_cast<IdentifierExpression &>(*member.object).name + "'");
     }
     allowsPartialThis = true;
-    Type type = checkExpression(member.object);
+    checkExpression(member.object);
+    guardOptional(member.object, member.isOptional);
+    Type type = member.object->type;
     if (type.kind == TypeKind::Object) {
       return resolveProperty(member, type);
     }
+    if (literalBase(type)) {
+      decay(member.object);
+      type = member.object->type;
+    }
+    if (isMixed(type)) {
+      return resolveUnionProperty(member, type);
+    }
+    if (type.isStep) {
+      if (member.property == "done") {
+        return type.alternatives->members[0];
+      }
+      if (member.property == "value") {
+        return type.alternatives->members[1];
+      }
+      throw CompileError(member.span, "'" + member.property + "' does not exist on '" + typeName(type) + "'");
+    }
+    if (type.kind == TypeKind::Tuple && member.property == "length") {
+      member.constant = constantFromDouble(static_cast<double>(type.alternatives->members.size()));
+      return Type::Number;
+    }
     if (!isSequence(type) && type != Type::String) {
       throw CompileError(member.span, "'" + typeName(type) + "' has no properties");
+    }
+    if (member.indexSpan) {
+      throw CompileError(*member.indexSpan, "an index must be a number, not 'string'");
     }
     if (isMethodName(member.property)) {
       failMethodValue(member.property, member.span);
@@ -2479,7 +5675,91 @@ private:
     return Type::Number;
   }
 
+  Type resolveStep(ExpressionPointer &expression, Type type) {
+    auto &object = static_cast<ObjectExpression &>(*expression);
+    std::vector<ExpressionPointer> values(2);
+    bool isReversed = false;
+    for (ObjectEntry &entry : object.entries) {
+      if (entry.isSpread || (entry.name != "done" && entry.name != "value")) {
+        throw CompileError(entry.span, "'" + typeName(type) + "' only has 'done' and 'value'");
+      }
+      size_t position = 0;
+      if (entry.name == "value") {
+        position = 1;
+        isReversed = values[0] == nullptr;
+      }
+      values[position] = std::move(entry.value);
+    }
+    Span span = object.span;
+    if (values[0] == nullptr) {
+      values[0] = std::make_unique<BooleanExpression>(span, false);
+    }
+    if (values[1] == nullptr) {
+      values[1] = std::make_unique<IdentifierExpression>(span, "undefined");
+    }
+    auto step = std::make_unique<ArrayExpression>(span, std::move(values));
+    step->isReversed = isReversed;
+    for (size_t index = 0; index < 2; index++) {
+      size_t position = index;
+      if (isReversed) {
+        position = 1 - index;
+      }
+      checkArgument(step->elements[position], type.alternatives->members[position]);
+    }
+    expression = std::move(step);
+    return type;
+  }
+
+  static bool matchesShape(const ObjectExpression &object, const Shape &shape) {
+    bool hasSpread = false;
+    std::set<std::string> given;
+    for (const ObjectEntry &entry : object.entries) {
+      if (entry.isSpread) {
+        hasSpread = true;
+        continue;
+      }
+      given.insert(entry.name);
+      const Member *wanted = findMember(shape, entry.name);
+      if (wanted == nullptr) {
+        return false;
+      }
+      std::optional<Type> literal;
+      if (entry.value->kind == ExpressionKind::Number) {
+        literal = numberLiteral(static_cast<const NumberExpression &>(*entry.value).value.value);
+      } else if (entry.value->kind != ExpressionKind::Identifier) {
+        literal = literalOf(*entry.value);
+      }
+      if (literal && literalBase(wanted->type) && !hasAlternative(wanted->type, *literal)) {
+        return false;
+      }
+    }
+    for (const Member &member : shape.members) {
+      if (!hasSpread && !member.isOptional && !given.contains(member.name)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Type resolveObject(ObjectExpression &object, const Type *expected) {
+    Type chosen = Type::Void;
+    if (expected != nullptr && expected->kind == TypeKind::Union) {
+      std::vector<Type> shapes;
+      for (Type member : expected->alternatives->members) {
+        if (member.kind == TypeKind::Object && member.shape->declaration == nullptr) {
+          shapes.push_back(member);
+        }
+      }
+      for (Type member : shapes) {
+        if (chosen == Type::Void && (shapes.size() == 1 || matchesShape(object, *member.shape))) {
+          chosen = member;
+        }
+      }
+      if (chosen == Type::Void && !shapes.empty()) {
+        throw CompileError(object.span, "this object does not match any part of '" + typeName(*expected) + "'");
+      }
+      expected = &chosen;
+    }
     Shape *target = nullptr;
     if (expected != nullptr && expected->kind == TypeKind::Object && expected->shape->declaration == nullptr) {
       target = expected->shape;
@@ -2489,7 +5769,7 @@ private:
     auto provide = [&](const std::string &name, Type type, Span span, bool mustMatch) {
       if (target != nullptr) {
         const Member *wanted = findMember(*target, name);
-        if (mustMatch && wanted != nullptr && !(wanted->type == type) && !widensTo(type, wanted->type)) {
+        if (mustMatch && wanted != nullptr && !isPartOf(type, wanted->type) && !widensTo(type, wanted->type)) {
           throw CompileError(span, "'" + name + "' has type '" + typeName(type) + "' instead of '" +
                                        typeName(wanted->type) + "'");
         }
@@ -2503,6 +5783,7 @@ private:
       Member member;
       member.name = name;
       member.type = type;
+      member.isReadonly = isConstant;
       members.push_back(std::move(member));
     };
     for (ObjectEntry &entry : object.entries) {
@@ -2546,7 +5827,7 @@ private:
       return objectOf(shape);
     }
     for (const Member &wanted : target->members) {
-      bool isGiven = false;
+      bool isGiven = wanted.isOptional;
       for (const Member &member : members) {
         isGiven = isGiven || member.name == wanted.name;
       }
@@ -2558,7 +5839,9 @@ private:
   }
 
   void checkPosition(ExpressionPointer &position, const std::string &purpose, bool mustBeWhole) {
-    checkExpression(position);
+    if (checkedArguments.erase(position.get()) == 0) {
+      checkExpression(position);
+    }
     decay(position);
     Type type = position->type;
     if (!isNumeric(type)) {
@@ -2576,8 +5859,90 @@ private:
     }
   }
 
+  static constexpr const char *iteratorName = "[Symbol.iterator]";
+
+  bool isIteratorName(const Expression &expression) const {
+    if (expression.kind != ExpressionKind::Member) {
+      return false;
+    }
+    const auto &member = static_cast<const MemberExpression &>(expression);
+    return member.property == "iterator" && member.object->kind == ExpressionKind::Identifier &&
+           static_cast<const IdentifierExpression &>(*member.object).name == "Symbol" && lookup("Symbol") == nullptr;
+  }
+
+  bool nameIndex(ExpressionPointer &expression) const {
+    auto &index = static_cast<IndexExpression &>(*expression);
+    std::optional<std::string> name;
+    if (index.index->kind == ExpressionKind::String) {
+      name = static_cast<const StringExpression &>(*index.index).value;
+    } else if (isIteratorName(*index.index)) {
+      name = iteratorName;
+    } else if (index.index->kind == ExpressionKind::Identifier) {
+      const Symbol *symbol = lookup(static_cast<const IdentifierExpression &>(*index.index).name);
+      if (symbol != nullptr && symbol->variable != nullptr) {
+        Type type = symbol->variable->type;
+        if (type.kind == TypeKind::Literal && type.literal->base == Type::String) {
+          name = type.literal->text;
+        }
+      }
+    }
+    if (!name) {
+      return false;
+    }
+    auto member = std::make_unique<MemberExpression>(index.span, std::move(index.object), *name);
+    member->isOptional = index.isOptional;
+    member->indexSpan = index.index->span;
+    expression = std::move(member);
+    return true;
+  }
+
+  static void openTuple(ExpressionPointer &expression) {
+    const std::vector<Type> &elements = expression->type.alternatives->members;
+    if (elements.empty()) {
+      throw CompileError(expression->span, "this tuple is empty");
+    }
+    Type list = sequenceOf(TypeKind::FixedArray, unionOf(elements));
+    list.length = elements.size();
+    insertCast(expression, list);
+  }
+
+  Type resolveTupleIndex(IndexExpression &index, Type type) {
+    checkExpression(index.index);
+    const std::vector<Type> &elements = type.alternatives->members;
+    const std::optional<NumericConstant> &position = index.index->constant;
+    if (!position && isNumeric(index.index->type)) {
+      openTuple(index.object);
+      checkedArguments.insert(index.index.get());
+      checkPosition(index.index, "an index", true);
+      return *index.object->type.element;
+    }
+    if (!position) {
+      throw CompileError(index.index->span, "the position in a tuple must be a number, not '" +
+                                                typeName(index.index->type) + "'");
+    }
+    if (!position->isInteger || position->integer < 0 || position->integer >= static_cast<__int128>(elements.size())) {
+      throw CompileError(index.index->span, "'" + typeName(type) + "' has only " + std::to_string(elements.size()) +
+                                                " values");
+    }
+    return elements[static_cast<size_t>(position->integer)];
+  }
+
   Type resolveIndex(IndexExpression &index) {
-    Type type = checkExpression(index.object);
+    checkExpression(index.object);
+    guardOptional(index.object, index.isOptional);
+    if (literalBase(index.object->type)) {
+      decay(index.object);
+    }
+    Type type = index.object->type;
+    if (hasNullish(type)) {
+      throw CompileError(index.span, "'" + typeName(type) + "' can be missing, check it before using an index");
+    }
+    if (type.kind == TypeKind::Tuple) {
+      return resolveTupleIndex(index, type);
+    }
+    if (type.kind == TypeKind::Object) {
+      throw CompileError(index.span, "the property name in [...] must be known here, use a Map for names that change");
+    }
     if (!isSequence(type) && type != Type::String) {
       throw CompileError(index.span, "'" + typeName(type) + "' cannot be indexed");
     }
@@ -2603,12 +5968,63 @@ private:
     return result;
   }
 
+  static const Type *expectedTuple(const ArrayExpression &array, const Type *expected) {
+    if (expected == nullptr || expected->kind == TypeKind::Tuple) {
+      return expected;
+    }
+    if (expected->kind != TypeKind::Union) {
+      return nullptr;
+    }
+    const Type *found = nullptr;
+    for (const Type &member : expected->alternatives->members) {
+      if (isSequence(member)) {
+        return nullptr;
+      }
+      if (member.kind == TypeKind::Tuple && member.alternatives->members.size() == array.elements.size() &&
+          found == nullptr) {
+        found = &member;
+      }
+    }
+    return found;
+  }
+
   Type resolveArray(ArrayExpression &array, const Type *expected) {
     const Type *element = nullptr;
+    if (isConstant) {
+      std::vector<Type> types;
+      for (ExpressionPointer &value : array.elements) {
+        if (value->kind == ExpressionKind::Spread) {
+          throw CompileError(value->span, "a tuple needs its values listed one by one");
+        }
+        types.push_back(checkExpression(value));
+      }
+      return tupleOf(std::move(types));
+    }
+    if (const Type *tuple = expectedTuple(array, expected)) {
+      for (size_t index = 0; index < array.elements.size(); index++) {
+        ExpressionPointer &value = array.elements[index];
+        if (value->kind != ExpressionKind::Spread && index < tuple->alternatives->members.size() &&
+            checkedArguments.erase(value.get()) == 0) {
+          checkExpression(value, &tuple->alternatives->members[index]);
+        }
+      }
+      coerceTuple(array, *tuple);
+      return *tuple;
+    }
     if (expected != nullptr && isSequence(*expected)) {
       element = expected->element;
     }
+    if (expected != nullptr && expected->kind == TypeKind::Union) {
+      for (const Type &member : expected->alternatives->members) {
+        if (element == nullptr && isSequence(member)) {
+          element = member.element;
+        }
+      }
+    }
     for (ExpressionPointer &value : array.elements) {
+      if (checkedArguments.erase(value.get()) > 0) {
+        continue;
+      }
       if (value->kind == ExpressionKind::Spread) {
         checkSpread(static_cast<SpreadExpression &>(*value));
       } else if (checkExpression(value, element) == Type::Void) {
@@ -2619,6 +6035,15 @@ private:
       return sequenceOf(TypeKind::Array, Type::Void);
     }
     Type common = commonElementType(array.elements);
+    std::vector<Type> given;
+    bool hasMixed = false;
+    for (const ExpressionPointer &value : array.elements) {
+      given.push_back(value->type);
+      hasMixed = hasMixed || isMixed(value->type);
+    }
+    if (hasMixed) {
+      common = unionOf(given);
+    }
     if (element != nullptr) {
       common = *element;
     }
@@ -2629,7 +6054,17 @@ private:
   }
 
   void checkSpread(SpreadExpression &spread) {
-    Type type = checkExpression(spread.operand);
+    if (checkedArguments.erase(spread.operand.get()) == 0) {
+      checkExpression(spread.operand);
+    }
+    if (spread.operand->type.kind == TypeKind::Tuple && !spread.operand->type.isStep) {
+      openTuple(spread.operand);
+    }
+    Type type = spread.operand->type;
+    if (isIterable(type)) {
+      spread.operand = collectValues(std::move(spread.operand), type);
+      type = spread.operand->type;
+    }
     if (type == Type::String) {
       throw CompileError(spread.operand->span, "a string cannot be spread, use split(\"\") first");
     }
@@ -2640,7 +6075,7 @@ private:
   }
 
   static bool hasDefault(Type type) {
-    return isText(type) || (type.kind == TypeKind::FixedArray && hasDefault(*type.element));
+    return hasAlternative(type, Type::Undefined) || isText(type) || (type.kind == TypeKind::FixedArray && hasDefault(*type.element));
   }
 
   static FunctionStatement *findConstructor(const ClassStatement *declaration) {
@@ -2656,8 +6091,10 @@ private:
   void noteConstruct(const ClassStatement *declaration, Span span) {
     while (declaration != nullptr) {
       noteCall(*declaration->initializer, span);
+      noteThrow(*declaration->initializer, span);
       if (declaration->constructor) {
         noteCall(*declaration->constructor, span);
+        noteThrow(*declaration->constructor, span);
       }
       declaration = declaration->base;
     }
@@ -2676,24 +6113,83 @@ private:
     return 0;
   }
 
-  Type resolveNewClass(NewExpression &expression) {
+  Type resolveNewClass(NewExpression &expression, const Type *expected) {
     const std::string &name = expression.typeNode.name;
-    auto entry = classes.find(name);
-    if (entry == classes.end()) {
-      if (typeStatements.contains(name) || enums.contains(name) || typeFromName(name)) {
+    Entity found = typeNamed(name, expression.typeNode.span);
+    if (found.declaration == nullptr) {
+      if (found.namesType() || typeFromName(name)) {
         throw CompileError(expression.span, "'" + name + "' is not a class");
       }
       throw CompileError(expression.span, "cannot find class '" + name + "'");
     }
-    ClassStatement &declaration = *entry->second;
-    if (!expression.typeNode.arguments.empty()) {
-      throw CompileError(expression.span, "'" + name + "' does not take type arguments");
+    requireValue(found, name, expression.span);
+    if (isCollection(*found.declaration) && expression.arguments.size() == 1) {
+      prepareCollection(expression);
     }
+    ClassStatement &declaration = chooseClass(expression, *found.declaration, expected);
     if (declaration.isAbstract) {
       throw CompileError(expression.span, "'" + name + "' is abstract, so it cannot be created directly");
     }
     expression.provided = checkConstruct(declaration, expression.arguments, expression.span);
     return objectOf(declaration.shape);
+  }
+
+  bool isCollection(const ClassStatement &declaration) const {
+    return declaration.span.file == program.prelude && (declaration.name == "Map" || declaration.name == "Set");
+  }
+
+  void prepareCollection(NewExpression &expression) {
+    ExpressionPointer &argument = expression.arguments[0];
+    if (argument->kind == ExpressionKind::Array) {
+      return;
+    }
+    Type type = checkExpression(argument);
+    checkedArguments.insert(argument.get());
+    if (!isIterable(type)) {
+      return;
+    }
+    Span span = argument->span;
+    std::vector<ExpressionPointer> elements;
+    elements.push_back(std::make_unique<SpreadExpression>(span, std::move(argument)));
+    argument = std::make_unique<ArrayExpression>(span, std::move(elements));
+  }
+
+  void requireKey(Type type, Span span) const {
+    for (Type member : alternativesOf(type)) {
+      if (member == Type::Void || member.kind == TypeKind::Tuple || member.kind == TypeKind::Slice ||
+          member.kind == TypeKind::FixedArray || member.kind == TypeKind::Function || member == Type::Allocator) {
+        throw CompileError(span, "'" + typeName(member) + "' values cannot be used as keys in a Map or Set");
+      }
+    }
+  }
+
+  ClassStatement &chooseClass(NewExpression &expression, ClassStatement &declaration, const Type *expected) {
+    const std::vector<TypeNode> &nodes = expression.typeNode.arguments;
+    if (!declaration.generic) {
+      if (!nodes.empty()) {
+        throw CompileError(expression.span, "'" + declaration.name + "' does not take type arguments");
+      }
+      return declaration;
+    }
+    if (!nodes.empty()) {
+      return instantiateClass(declaration, resolveArguments(*declaration.generic, declaration.name, nodes, expression.span),
+                              expression.span);
+    }
+    if (expected != nullptr) {
+      for (Type member : alternativesOf(*expected)) {
+        if (member.kind == TypeKind::Object && member.shape->origin == declaration.generic.get()) {
+          return *member.shape->declaration;
+        }
+      }
+    }
+    static const std::vector<Parameter> none;
+    const std::vector<Parameter> *parameters = &none;
+    if (declaration.constructor) {
+      parameters = &declaration.constructor->parameters;
+    }
+    return instantiateClass(declaration, inferArguments(*declaration.generic, *parameters, expression.arguments,
+                                                        declaration.name, nullptr, expression.span),
+                            expression.span);
   }
 
   void markCallback(Expression &argument) {
@@ -2718,7 +6214,111 @@ private:
     return nullptr;
   }
 
+  Type convertOverload(ExpressionPointer &expression, Type type) {
+    expression->type = type;
+    const FunctionStatement &overload = *static_cast<CallExpression &>(*expression).overload;
+    Type wanted = *overload.returnType;
+    if (wanted == type || wanted == Type::Void || type == Type::Void) {
+      return type;
+    }
+    try {
+      coerce(expression, wanted);
+    } catch (const CompileError &) {
+      if (!canAssert(type, wanted)) {
+        throw CompileError(overload.span, "this signature returns '" + typeName(wanted) + "' but the body returns '" +
+                                              typeName(type) + "'");
+      }
+      auto cast = std::make_unique<CastExpression>(expression->span, wanted, std::move(expression));
+      cast->isAssertion = true;
+      expression = std::move(cast);
+    }
+    return wanted;
+  }
+
+  static bool isUntypedClosure(const Expression &expression) {
+    if (expression.kind != ExpressionKind::Function) {
+      return false;
+    }
+    const std::vector<Parameter> &parameters = static_cast<const FunctionExpression &>(expression).function->parameters;
+    return parameters.empty() || std::any_of(parameters.begin(), parameters.end(),
+                                             [](const Parameter &parameter) { return !parameter.typeNode; });
+  }
+
+  bool acceptsArguments(const FunctionStatement &overload, const std::vector<ExpressionPointer> &arguments) {
+    size_t minimum = 0;
+    for (size_t index = 0; index < overload.parameters.size(); index++) {
+      if (overload.parameters[index].isRest) {
+        return false;
+      }
+      if (!overload.parameters[index].defaultValue) {
+        minimum = index + 1;
+      }
+    }
+    if (arguments.size() < minimum || arguments.size() > overload.parameters.size()) {
+      return false;
+    }
+    for (size_t index = 0; index < arguments.size(); index++) {
+      Type wanted = overload.parameters[index].type;
+      if (isUntypedClosure(*arguments[index])) {
+        std::vector<Type> members = alternativesOf(wanted);
+        if (std::none_of(members.begin(), members.end(), [](Type member) { return member.kind == TypeKind::Function; })) {
+          return false;
+        }
+      } else if (!fitsShape(*arguments[index], wanted) && !satisfies(arguments[index]->type, wanted)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  const FunctionStatement *chooseOverload(std::vector<ExpressionPointer> &arguments, const FunctionStatement &function,
+                                          const std::string &name, Span span) {
+    std::string given;
+    for (ExpressionPointer &argument : arguments) {
+      if (argument->kind == ExpressionKind::Spread) {
+        throw CompileError(argument->span, "spreading into an overloaded function is not supported yet");
+      }
+      if (!given.empty()) {
+        given += ", ";
+      }
+      if (isUntypedClosure(*argument)) {
+        given += "function";
+        continue;
+      }
+      if (!checkedArguments.contains(argument.get())) {
+        checkExpression(argument);
+      }
+      given += typeName(argument->type);
+    }
+    for (const std::unique_ptr<FunctionStatement> &overload : function.overloads) {
+      if (!acceptsArguments(*overload, arguments)) {
+        continue;
+      }
+      for (size_t index = 0; index < arguments.size(); index++) {
+        if (isUntypedClosure(*arguments[index])) {
+          checkExpression(arguments[index], &overload->parameters[index].type);
+        }
+        checkedArguments.erase(arguments[index].get());
+        coerce(arguments[index], overload->parameters[index].type);
+        checkedArguments.insert(arguments[index].get());
+      }
+      return overload.get();
+    }
+    throw CompileError(span, "no version of '" + name + "' takes (" + given + ")");
+  }
+
   size_t checkArguments(std::vector<ExpressionPointer> &arguments, FunctionStatement &function,
+                        const std::string &name, Span span) {
+    const FunctionStatement *overload = nullptr;
+    if (!function.overloads.empty()) {
+      overload = chooseOverload(arguments, function, name, span);
+    }
+    size_t count = matchArguments(arguments, function, name, span);
+    chosenOverload = overload;
+    return count;
+  }
+
+  size_t matchArguments(std::vector<ExpressionPointer> &arguments, FunctionStatement &function,
                         const std::string &name, Span span) {
     std::vector<Parameter> &parameters = function.parameters;
     bool hasRest = !parameters.empty() && parameters.back().isRest;
@@ -2755,7 +6355,9 @@ private:
         position = parameters.size() - 1;
       }
       ExpressionPointer &argument = arguments[index];
-      checkExpression(argument, &parameters[position].type);
+      if (checkedArguments.erase(argument.get()) == 0) {
+        checkExpression(argument, &parameters[position].type);
+      }
       coerce(argument, parameters[position].type);
       markCallback(*argument);
       if (FunctionStatement *closure = closureOf(*argument)) {
@@ -2795,9 +6397,9 @@ private:
     }
   }
 
-  Type resolveNew(NewExpression &expression) {
+  Type resolveNew(NewExpression &expression, const Type *expected) {
     if (expression.typeNode.name != "Array" && expression.typeNode.name != "FixedArray") {
-      return resolveNewClass(expression);
+      return resolveNewClass(expression, expected);
     }
     Type type = resolveType(expression.typeNode);
     if (!hasDefault(*type.element)) {
@@ -2836,12 +6438,19 @@ private:
   }
 
   Type resolveTarget(ExpressionPointer &target, bool isRead) {
+    openNamespace(target);
     if (target->kind == ExpressionKind::Array || target->kind == ExpressionKind::Object) {
       throw CompileError(target->span, "destructuring here is only allowed as its own statement");
     }
-    if (target->kind == ExpressionKind::Index) {
+    if (target->kind == ExpressionKind::Index && !nameIndex(target)) {
       auto &index = static_cast<IndexExpression &>(*target);
       target->type = resolveIndex(index);
+      if (index.object->type.kind == TypeKind::Tuple) {
+        throw CompileError(target->span, "a tuple cannot be changed, so create a new one instead");
+      }
+      if (index.object->type.isReadonly) {
+        throw CompileError(target->span, "'" + typeName(index.object->type) + "' cannot be changed");
+      }
       if (index.object->type == Type::String) {
         throw CompileError(target->span, "the characters of a string cannot be changed");
       }
@@ -2862,6 +6471,11 @@ private:
     }
     auto &identifier = static_cast<IdentifierExpression &>(*target);
     if (identifier.variable == nullptr) {
+      const Symbol *entry = lookupEntry(identifier.name);
+      bool isDotted = identifier.name.find('.') != std::string::npos;
+      if (entry != nullptr && (entry->alias != nullptr || isDotted)) {
+        throw CompileError(target->span, "'" + identifier.name + "' is imported, so only its own file can change it");
+      }
       const Symbol *symbol = lookup(identifier.name);
       if (symbol != nullptr && symbol->function != nullptr) {
         throw CompileError(target->span, "'" + identifier.name + "' is a function and cannot be changed");
@@ -2910,6 +6524,7 @@ private:
       }
       member.setter = found.setter;
       noteMethodCall(*found.setter, member.span);
+      noteThrow(*found.setter, member.span);
       if (isRead) {
         return resolveProperty(member, type);
       }
@@ -2994,6 +6609,9 @@ private:
     checkExpression(binary.left);
     checkExpression(binary.right);
     bool isEquality = binary.operation == BinaryOperator::Equal || binary.operation == BinaryOperator::NotEqual;
+    if (isEquality && (isMixed(binary.left->type) || isMixed(binary.right->type))) {
+      return resolveMixedEquality(binary);
+    }
     if (!isEquality || binary.left->type != binary.right->type) {
       decay(binary.left);
       decay(binary.right);
@@ -3001,6 +6619,8 @@ private:
     bool hasString = binary.left->type == Type::String || binary.right->type == Type::String;
     bool hasVoid = binary.left->type == Type::Void || binary.right->type == Type::Void;
     if (binary.operation == BinaryOperator::Add && hasString && !hasVoid) {
+      noteBorrowed(*binary.left);
+      noteBorrowed(*binary.right);
       requireText(binary.left);
       requireText(binary.right);
       return Type::String;
@@ -3010,7 +6630,8 @@ private:
       if (type == Type::Void) {
         throw CompileError(binary.span, "void values cannot be compared");
       }
-      if (type.kind == TypeKind::Slice || type.kind == TypeKind::FixedArray || type.kind == TypeKind::Function) {
+      if (type.kind == TypeKind::Slice || type.kind == TypeKind::FixedArray || type.kind == TypeKind::Function ||
+          type.kind == TypeKind::Tuple) {
         throw CompileError(binary.span, "'" + typeName(type) + "' values cannot be compared yet");
       }
       return Type::Boolean;
@@ -3026,15 +6647,33 @@ private:
   }
 
   Type resolveAssign(AssignExpression &assign) {
+    if (assign.logical) {
+      return resolveLogicalAssign(assign);
+    }
     Type type = resolveTarget(assign.target, assign.operation.has_value());
+    if (assign.operation) {
+      assign.target->type = type;
+      assign.narrowed = narrowedTarget(*assign.target, type);
+      if (assign.narrowed) {
+        type = *assign.narrowed;
+      }
+    }
     checkExpression(assign.value, &type);
     if (type == Type::String && assign.operation == BinaryOperator::Add && assign.value->type != Type::Void) {
       requireText(assign.value);
+      decay(assign.value);
       return type;
     }
     coerce(assign.value, type);
     if (!assign.operation) {
       markAssigned(*assign.target);
+    }
+    if (!assign.narrowed) {
+      assign.target->type = type;
+    }
+    std::optional<Path> path = pathOf(*assign.target);
+    if (path && !assign.operation) {
+      narrowAssigned(*path, type, *assign.value);
     }
     if (assign.operation) {
       checkOperands(*assign.operation, type, assign.span);
@@ -3051,8 +6690,50 @@ private:
            static_cast<const IdentifierExpression &>(*member.object).name == "console";
   }
 
+  bool isArrayFunction(const Expression &callee, const std::string &name) const {
+    if (callee.kind != ExpressionKind::Member) {
+      return false;
+    }
+    const auto &member = static_cast<const MemberExpression &>(callee);
+    return member.property == name && member.object->kind == ExpressionKind::Identifier &&
+           static_cast<const IdentifierExpression &>(*member.object).name == "Array" && lookup("Array") == nullptr;
+  }
+
+  Type resolveArrayTest(ExpressionPointer &expression) {
+    auto &call = static_cast<CallExpression &>(*expression);
+    if (call.arguments.size() != 1 || call.arguments[0]->kind == ExpressionKind::Spread) {
+      throw CompileError(call.span, "'Array.isArray' takes 1 argument but got " + std::to_string(call.arguments.size()));
+    }
+    if (checkExpression(call.arguments[0]) == Type::Void) {
+      throw CompileError(call.arguments[0]->span, "a void value cannot be tested");
+    }
+    auto test = std::make_unique<TestExpression>(ExpressionKind::InstanceOf, call.span, std::move(call.arguments[0]),
+                                                 std::move(call.callee));
+    test->wantsArray = true;
+    expression = std::move(test);
+    return Type::Boolean;
+  }
+
   Type resolveCall(ExpressionPointer &expression) {
     auto &call = static_cast<CallExpression &>(*expression);
+    if (call.callee->kind == ExpressionKind::Index) {
+      nameIndex(call.callee);
+    }
+    openNamespace(call.callee);
+    if (isArrayFunction(*call.callee, "isArray")) {
+      return resolveArrayTest(expression);
+    }
+    if (isArrayFunction(*call.callee, "from")) {
+      if (call.arguments.size() != 1 || call.arguments[0]->kind == ExpressionKind::Spread) {
+        throw CompileError(call.span, "'Array.from' takes 1 argument here, use map for the rest");
+      }
+      Span span = call.arguments[0]->span;
+      std::vector<ExpressionPointer> elements;
+      elements.push_back(std::make_unique<SpreadExpression>(span, std::move(call.arguments[0])));
+      auto copy = std::make_unique<ArrayExpression>(call.span, std::move(elements));
+      expression = std::move(copy);
+      return resolveArray(static_cast<ArrayExpression &>(*expression), nullptr);
+    }
     if (isConsoleLog(*call.callee) && lookup("console") == nullptr) {
       return resolveConsoleLog(call);
     }
@@ -3064,6 +6745,7 @@ private:
     }
     if (call.callee->kind == ExpressionKind::Identifier) {
       const std::string name = static_cast<IdentifierExpression &>(*call.callee).name;
+      requireValue(name, call.callee->span);
       const Symbol *symbol = lookup(name);
       if (symbol == nullptr) {
         if (std::optional<Type> result = resolveBuiltin(call, name)) {
@@ -3081,8 +6763,25 @@ private:
     return resolveValueCall(call);
   }
 
+  void shareBase(ExpressionPointer &object, const std::string &method) {
+    Type type = object->type;
+    if (type.kind != TypeKind::Union || type.alternatives->members[0].kind != TypeKind::Object) {
+      return;
+    }
+    const ClassStatement *candidate = type.alternatives->members[0].shape->declaration;
+    for (; candidate != nullptr; candidate = candidate->base) {
+      Type shared = objectOf(candidate->shape);
+      if (findMember(*candidate->shape, method) != nullptr && widensUnion(type, shared)) {
+        coerce(object, shared);
+        return;
+      }
+    }
+  }
+
   Type resolveValueCall(CallExpression &call) {
-    Type type = checkExpression(call.callee);
+    checkExpression(call.callee);
+    guardOptional(call.callee, call.isOptional);
+    Type type = call.callee->type;
     std::string shown = "this function";
     Variable *variable = nullptr;
     if (call.callee->kind == ExpressionKind::Identifier) {
@@ -3104,6 +6803,7 @@ private:
     if (variable != nullptr && variable->function != nullptr) {
       call.callKind = CallKind::Function;
       call.function = variable->function;
+      noteThrow(*variable->function, call.span);
       call.provided = checkArguments(call.arguments, *variable->function, variable->name, call.span);
       return *variable->function->returnType;
     }
@@ -3111,10 +6811,12 @@ private:
       markCallback(*call.callee);
       call.callKind = CallKind::Function;
       call.function = static_cast<const FunctionExpression &>(*call.callee).function.get();
+      noteThrow(*call.function, call.span);
       call.provided = checkArguments(call.arguments, *call.function, call.function->name, call.span);
       return type.signature->result;
     }
     call.callKind = CallKind::Value;
+    noteValueCall(call.span);
     checkSignature(call.arguments, *type.signature, shown, call.span);
     return type.signature->result;
   }
@@ -3126,6 +6828,14 @@ private:
     superCall = nullptr;
     call.callKind = CallKind::SuperConstructor;
     call.provided = checkConstruct(*currentFunction->owner->base, call.arguments, call.span);
+    FunctionStatement *constructor = findConstructor(currentFunction->owner->base);
+    for (size_t index = 0; index < call.provided; index++) {
+      if (call.arguments[index]->kind == ExpressionKind::Identifier && call.arguments[index]->type == Type::String) {
+        Variable *variable = static_cast<const IdentifierExpression &>(*call.arguments[index]).variable;
+        noteBorrowed(*call.arguments[index]);
+        forwardedTexts.push_back({variable, constructor, index});
+      }
+    }
     return Type::Void;
   }
 
@@ -3140,12 +6850,17 @@ private:
     if (found.kind != MemberKind::Method || found.method->isAbstract) {
       throw CompileError(member.span, "'" + found.name + "' is not a method that can be called with 'super'");
     }
-    ensureReturnType(*found.method, call.span);
-    noteCall(*found.method, call.span);
+    FunctionStatement &method = chooseFunction(call, *found.method);
+    ensureReturnType(method, call.span);
+    noteCall(method, call.span);
+    noteThrow(method, call.span);
     call.callKind = CallKind::SuperMethod;
-    call.function = found.method;
-    call.provided = checkArguments(call.arguments, *found.method, found.name, call.span);
-    return *found.method->returnType;
+    call.function = &method;
+    call.provided = checkArguments(call.arguments, method, found.name, call.span);
+    static const std::set<std::string> views = {"keys", "values", "entries"};
+    call.isFresh = method.isGenerator || (method.span.file == program.prelude && views.contains(found.name));
+    call.overload = chosenOverload;
+    return *method.returnType;
   }
 
   Type resolveObjectMethod(CallExpression &call, MemberExpression &member) {
@@ -3155,15 +6870,21 @@ private:
     }
     if (found.method == nullptr) {
       call.callKind = CallKind::Interface;
+      noteValueCall(call.span);
       checkSignature(call.arguments, *found.type.signature, "'" + found.name + "'", call.span);
       return found.type.signature->result;
     }
-    ensureReturnType(*found.method, call.span);
-    noteMethodCall(*found.method, call.span);
+    FunctionStatement &method = chooseFunction(call, *found.method);
+    ensureReturnType(method, call.span);
+    noteMethodCall(method, call.span);
+    noteThrow(method, call.span);
     call.callKind = CallKind::Method;
-    call.function = found.method;
-    call.provided = checkArguments(call.arguments, *found.method, found.name, call.span);
-    return *found.method->returnType;
+    call.function = &method;
+    call.provided = checkArguments(call.arguments, method, found.name, call.span);
+    static const std::set<std::string> views = {"keys", "values", "entries"};
+    call.isFresh = method.isGenerator || (method.span.file == program.prelude && views.contains(found.name));
+    call.overload = chosenOverload;
+    return *method.returnType;
   }
 
   Type resolveStaticMethod(CallExpression &call, const MemberExpression &member) {
@@ -3205,6 +6926,18 @@ private:
       }
     }
     markCallback(*argument);
+    FunctionStatement *function = closureOf(*argument);
+    if (function == nullptr && argument->kind == ExpressionKind::Identifier) {
+      const Variable *variable = static_cast<const IdentifierExpression &>(*argument).variable;
+      if (variable != nullptr) {
+        function = variable->function;
+      }
+    }
+    if (function != nullptr) {
+      noteThrow(*function, argument->span);
+    } else {
+      noteValueCall(argument->span);
+    }
     return signature.result;
   }
 
@@ -3316,6 +7049,33 @@ private:
   }
 
   std::optional<Type> resolveBuiltin(CallExpression &call, const std::string &name) {
+    if (name == "copyErrorText" && call.span.file == program.prelude) {
+      checkArgument(call.arguments[0], Type::String);
+      noteBorrowed(*call.arguments[0]);
+      return useBuiltin(call, Builtin::CopyErrorText, Type::String);
+    }
+    if (name == "hashValue" && call.span.file == program.prelude) {
+      requireKey(checkExpression(call.arguments[0]), call.span);
+      return useBuiltin(call, Builtin::HashValue, Type::Unumber32);
+    }
+    static const std::map<std::string, Builtin> generatorCalls = {{"resumeGenerator", Builtin::ResumeGenerator},
+                                                                  {"closeGenerator", Builtin::CloseGenerator},
+                                                                  {"destroyGenerator", Builtin::DestroyGenerator}};
+    if (generatorCalls.contains(name) && call.span.file == program.prelude) {
+      checkExpression(call.arguments[0]);
+      if (name == "resumeGenerator") {
+        noteValueCall(call.span);
+      }
+      return useBuiltin(call, generatorCalls.at(name), Type::Void);
+    }
+    if (name == "plainKey" && call.span.file == program.prelude) {
+      return useBuiltin(call, Builtin::PlainKey, checkExpression(call.arguments[0]));
+    }
+    if (name == "sameValue" && call.span.file == program.prelude) {
+      checkExpression(call.arguments[0]);
+      checkExpression(call.arguments[1]);
+      return useBuiltin(call, Builtin::SameValue, Type::Boolean);
+    }
     if (name == "free") {
       requireCount(call, name, 1, 1);
       checkExpression(call.arguments[0]);
@@ -3364,9 +7124,28 @@ private:
       const Member *found = findMember(*lookup("this")->variable->type.shape, member.property);
       allowsPartialThis = found != nullptr && found->kind == MemberKind::Field;
     }
-    Type type = checkExpression(member.object);
+    checkExpression(member.object);
+    guardOptional(member.object, member.isOptional);
+    shareBase(member.object, member.property);
+    Type type = member.object->type;
     if (type.kind == TypeKind::Object) {
       return resolveObjectMethod(call, member);
+    }
+    if (type.isStep) {
+      return resolveValueCall(call);
+    }
+    if (type.kind == TypeKind::Tuple) {
+      openTuple(member.object);
+      type = member.object->type;
+    }
+    if (literalBase(type)) {
+      decay(member.object);
+      type = member.object->type;
+    }
+    if (isMixed(type)) {
+      requirePresent(type, member);
+      throw CompileError(member.span, "narrow '" + typeName(type) + "' to one type before calling '" + member.property +
+                                          "'");
     }
     if (type.kind == TypeKind::Enum && member.property == "toString") {
       decay(member.object);
@@ -3450,6 +7229,9 @@ private:
     Type type = member.object->type;
     requireElementType(*member.object);
     bool isGrowable = type.kind == TypeKind::Array;
+    if (type.isReadonly && (name == "push" || name == "pop" || name == "sort")) {
+      throw CompileError(call.span, "'" + typeName(type) + "' cannot be changed");
+    }
     if (std::optional<Type> result = resolveCallbackMethod(call, member)) {
       return *result;
     }
@@ -3510,7 +7292,7 @@ private:
         throw CompileError(argument->span, "printing a void value is not supported yet");
       }
       decay(argument);
-      if (!isText(argument->type)) {
+      if (!isText(argument->type) && !isPrintable(argument->type)) {
         std::string message = "printing '" + typeName(argument->type) + "' is not supported yet";
         if (isSequence(argument->type)) {
           message += ", use join(...)";
@@ -3568,10 +7350,17 @@ private:
     return *target;
   }
 
-  Type resolveFunctionCall(CallExpression &call, FunctionStatement &function) {
+  Type resolveFunctionCall(CallExpression &call, FunctionStatement &declared) {
+    if (isEarly) {
+      prepareFunction(declared);
+    }
+    FunctionStatement &function = chooseFunction(call, declared);
     call.callKind = CallKind::Function;
     call.function = &function;
     call.provided = checkArguments(call.arguments, function, function.name, call.span);
+    call.overload = chosenOverload;
+    call.isFresh = call.isFresh || function.isGenerator;
+    noteThrow(function, call.span);
     if (function.kind == FunctionKind::Closure) {
       noteClosure(function, call.span);
     } else {

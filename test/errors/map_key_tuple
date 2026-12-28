@@ -1,0 +1,6 @@
+#write test.ts {
+using map = new Map<[number, number], string>();
+#}
+#check errors {
+test.ts:1:13: error: '[number, number]' values cannot be used as keys in a Map or Set
+#}

@@ -1,0 +1,6 @@
+#write test.ts {
+let value: readonly number = 1;
+#}
+#check errors {
+test.ts:1:12: error: 'readonly' here needs an array or a tuple, not 'number'
+#}

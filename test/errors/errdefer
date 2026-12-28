@@ -1,6 +1,0 @@
-#write test.ts {
-errdefer f();
-#}
-#check errors {
-test.ts:1:1: error: 'errdefer' is not supported yet
-#}
