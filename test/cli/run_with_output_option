@@ -1,0 +1,11 @@
+#write main.ts {
+console.log("hello");
+#}
+#trust run main.ts -o main
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+-o only works with trust build
+#}
+#check missing main

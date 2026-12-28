@@ -5,6 +5,12 @@ LDFLAGS := -L$(LLVM)/lib -lLLVM-22 -Wl,-rpath,$(LLVM)/lib
 ZSTD := /opt/homebrew/opt/zstd
 RUNTIME_FLAGS := -std=c++20 -O3 -Wall -Wextra -fno-exceptions -fno-rtti -mmacosx-version-min=13.3
 
+TRUST_VERSION := $(shell cat VERSION)
+
+ifeq ($(TRUST_VERSION),)
+$(error VERSION is missing or empty)
+endif
+
 ifdef STATIC
 LLVM_LIBRARIES := $(shell $(LLVM)/bin/llvm-config --link-static --libs --system-libs passes aarch64)
 LDFLAGS := -L$(LLVM)/lib $(filter-out -lzstd,$(LLVM_LIBRARIES)) $(ZSTD)/lib/libzstd.a -Wl,-dead_strip
@@ -21,6 +27,9 @@ all: build/trust build/runtime.o
 
 build/trust: $(OBJECTS)
 	$(CXX) $(OBJECTS) $(LDFLAGS) -o $@
+
+build/main.o: VERSION
+build/main.o: CXXFLAGS += -DTRUST_VERSION='"$(TRUST_VERSION)"'
 
 build/%.o: src/%.cpp | build
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@

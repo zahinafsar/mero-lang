@@ -30,14 +30,9 @@ GitHub runs the suite for every pull request and every push to `main`.
 
 ## Publish a release
 
-Pushing a version tag builds the compiler with LLVM included, runs the tests and publishes the download:
+Change the number in the `VERSION` file and push it to `main`. GitHub builds the compiler with LLVM included, runs the tests, creates the tag and publishes the download. Pushes that do not change the version release nothing.
 
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-A tag with a suffix, such as `v0.2.0-beta.1`, is published as a prerelease. The install script skips prereleases unless you name one.
+Before 1.0, raise the last number for fixes (`0.1.1`) and the middle one for new features or breaking changes (`0.2.0`). A version with a suffix, such as `0.2.0-beta.1`, is published as a prerelease. The install script skips prereleases unless you name one.
 
 ## Work on this website
 

@@ -2,18 +2,49 @@ name: Release
 
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Look for a new version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      is_new: ${{ steps.version.outputs.is_new }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: version
+        run: |
+          version="$(cat VERSION)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::VERSION must look like 0.1.0 or 0.2.0-beta.1, not '$version'"
+            exit 1
+          fi
+          tags="$(git ls-remote --tags origin "refs/tags/v$version")"
+          if [[ -z "$tags" ]]; then
+            is_new=true
+          else
+            is_new=false
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "is_new=$is_new" >> "$GITHUB_OUTPUT"
+          echo "v$version is new: $is_new" >> "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Build and test the release
+    needs: version
+    if: needs.version.outputs.is_new == 'true'
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -55,6 +86,8 @@ jobs:
         run: |
           mkdir unpacked
           tar -xzf dist/trust-macos-arm64.tar.gz -C unpacked
+          test "$(./unpacked/trust/bin/trust --version)" = "trust $(cat VERSION)"
+          ./unpacked/trust/bin/trust run examples/hello.ts
           ./unpacked/trust/bin/trust build examples/hello.ts -o hello --release
           ./hello
 
@@ -66,7 +99,7 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -87,9 +120,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          options=(--verify-tag --generate-notes --title "trust $TAG")
+          options=(--target "$GITHUB_SHA" --generate-notes --title "trust $TAG")
           if [[ "$TAG" == *-* ]]; then
             options+=(--prerelease)
           fi

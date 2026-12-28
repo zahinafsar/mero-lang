@@ -1,0 +1,12 @@
+#write main.ts {
+console.log("hello");
+#}
+#trust run main.ts
+#check exit 0
+#check stdout {
+hello
+#}
+#check stderr {
+#}
+#check missing main
+#check missing program

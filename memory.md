@@ -68,8 +68,11 @@ Later on 2026-12-28, after the rest of milestone 4, all 867 cases passed. The co
 
 ```
 make
+./build/trust run examples/hello.ts
 ./build/trust build examples/hello.ts -o hello --release
 ```
+
+`trust run main.ts` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `trust main.ts` form (user's choice). Added 2026-12-28, not built or tested yet.
 
 Options: `-o <path>`, `--release`, `--release-fast`, `--native`. Debug is the default.
 
@@ -91,7 +94,7 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `runtime/runtime.cpp` | Printing, string and array operations, number parsing, power. Both are linked into every program as `build/runtime.o` |
 | `lib/trust.d.ts`, `tsconfig.json` | Editor support for the new number types |
 | `test/` | Test cases and `run.py`, the runner behind `make test` |
-| `.github/workflows/` | `ci.yml` tests, `release.yml` publishes on `v*` tags, `site.yml` deploys the website |
+| `.github/workflows/` | `ci.yml` tests, `release.yml` publishes when `VERSION` on `main` has no tag yet, `site.yml` deploys the website |
 | `site/` | Marketing page, docs and `install.sh`. Astro, hosted on GitHub Pages |
 | `book/` | A simple book about the design and implementation, as of milestone 3 |
 | `examples/`, `benchmarks/` | Sample programs, and matching trust and Rust benchmarks |
@@ -240,7 +243,8 @@ The last three are the median of 11 runs. Why these three and the generic heap a
 - `make STATIC=1` links LLVM and zstd into the compiler, so users do not need Homebrew. They still need Apple's command line tools for linking.
 - Release binaries need macOS 15, because Homebrew's static LLVM is built for the runner's macOS version.
 - Binaries are signed ad hoc, not notarized.
-- The workflows and static build were written on 2026-12-27 and have not been run yet.
+- `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `trust --version` prints it.
+- CI and the website workflow pass. The release workflow and static build have never run (as of 2026-12-28).
 - When a feature lands, update `site/src/content/docs/status.md` and the language pages.
 
 ## Working rules

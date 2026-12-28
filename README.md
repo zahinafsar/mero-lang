@@ -10,6 +10,7 @@ Needs Homebrew `llvm@22` and Apple clang.
 
 ```
 make
+./build/trust run examples/hello.ts
 ./build/trust build examples/hello.ts -o hello --release
 ./hello
 ```
@@ -57,12 +58,17 @@ Median run time in milliseconds on an M3 Pro, trust with `--release` and Rust wi
 
 ## Release
 
-Push a version tag. `.github/workflows/release.yml` builds the compiler with LLVM linked in, runs the tests, and publishes `trust-macos-arm64.tar.gz` with a checksum:
+Change the number in `VERSION` and push it to `main`. `.github/workflows/release.yml` sees that the version has no tag yet, builds the compiler with LLVM linked in, runs the tests, creates the tag, and publishes `trust-macos-arm64.tar.gz` with a checksum. A push that leaves `VERSION` alone releases nothing.
 
-```
-git tag v0.1.0
-git push origin v0.1.0
-```
+There is no public release yet. Until then, versions are `0.1.0-alpha.1`, `0.1.0-alpha.2` and so on. GitHub marks them as prereleases, and the install script skips them unless you name one. The first public release will be `0.1.0`.
+
+Versions follow [semantic versioning](https://semver.org). After that, and before 1.0:
+
+| Change | Example |
+|---|---|
+| Fixes only | `0.1.0` to `0.1.1` |
+| New features, or anything that breaks existing programs | `0.1.1` to `0.2.0` |
+| A test release that the install script skips | `0.2.0-beta.1` |
 
 `make STATIC=1` does the same build locally. Run `make clean` first when switching between the two.
 
@@ -178,7 +184,7 @@ Arrays:
 - [x] `Map` and `Set`
 - [x] Error, map and generator benchmarks
 
-### 5. CLI library and first public release (0.1)
+### 5. CLI library
 
 Library:
 
@@ -192,7 +198,9 @@ Library:
 
 Release:
 
-- [ ] `trust run`, `trust check`, `trust --version`
+- [x] `trust run`
+- [x] `trust --version`
+- [ ] `trust check`
 - [ ] Bundle LLVM, so users do not need Homebrew
 - [ ] Signed macOS download and Homebrew formula
 - [ ] CI that builds and tests every change

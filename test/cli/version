@@ -1,0 +1,4 @@
+#trust --version
+#check exit 0
+#check stderr {
+#}
