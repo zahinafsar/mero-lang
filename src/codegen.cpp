@@ -5278,9 +5278,11 @@ private:
     };
     auto choose = [&](llvm::Value *condition, llvm::Value *whenTrue, llvm::Value *whenFalse) {
       llvm::Value *chosen = builder.CreateSelect(condition, whenTrue, whenFalse);
+#ifndef __EMSCRIPTEN__
       if (auto *select = llvm::dyn_cast<llvm::SelectInst>(chosen)) {
         select->setMetadata(llvm::LLVMContext::MD_unpredictable, llvm::MDNode::get(context, {}));
       }
+#endif
       return chosen;
     };
     const uint64_t run = 8;

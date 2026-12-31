@@ -1,30 +1,16 @@
-import linux from "../data/benchmarks/linux.json";
 import macos from "../data/benchmarks/macos.json";
-import windows from "../data/benchmarks/windows.json";
 
 type Language = "trust" | "rust" | "node";
 type Metric = "run" | "build" | "size";
-type Result = Partial<Record<Metric, number>>;
-type Program = Partial<Record<Language, Result>>;
+type Program = Partial<Record<Language, Partial<Record<Metric, number>>>>;
 
-interface Report {
-  machine: string;
-  date: string;
-  runs: number;
-  programs: Record<string, Program>;
-}
+const results: Record<string, Program> = macos.programs;
+const compared = Object.values(results).filter((program) => program.rust !== undefined);
 
 const languages: { key: Language; label: string }[] = [
   { key: "trust", label: "trust" },
   { key: "rust", label: "Rust" },
   { key: "node", label: "Node" },
-];
-
-const speedPrograms = [
-  { name: "fib", about: "recursive calls" },
-  { name: "primes", about: "integer division" },
-  { name: "collatz", about: "64-bit integers" },
-  { name: "mandelbrot", about: "floating point" },
 ];
 
 const units: Record<Metric, (value: number) => string> = {
@@ -42,63 +28,47 @@ const median = (values: number[]) => {
   return sorted[middle];
 };
 
-const rowsOf = (metric: Metric, valueOf: (language: Language) => number | undefined) => {
+const typical = (language: Language, metric: Metric) => {
+  return median(compared.flatMap((program) => program[language]?.[metric] ?? []));
+};
+
+const rowsOf = (metric: Metric, values: Program) => {
   const found = languages.flatMap(({ key, label }) => {
-    const value = valueOf(key);
+    const value = values[key]?.[metric];
     if (value === undefined) {
       return [];
     }
     return [{ label, value }];
   });
-  const largest = Math.max(0, ...found.map((row) => row.value));
+  const largest = Math.max(...found.map((row) => row.value));
   return found.map((row) => {
     return { label: row.label, width: (row.value / largest) * 100, text: units[metric](row.value) };
   });
 };
 
-const typical = (report: Report, metric: Metric) => {
-  const programs = Object.values(report.programs);
-  const used = programs.filter((program) => program.rust !== undefined);
-  return rowsOf(metric, (language) => {
-    const values = used.flatMap((program) => {
-      const value = program[language]?.[metric];
-      if (value === undefined) {
-        return [];
-      }
-      return [value];
-    });
-    if (values.length === 0) {
-      return undefined;
-    }
-    return median(values);
-  });
-};
-
-const platform = (tab: string, report: Report) => {
-  const count = Object.values(report.programs).filter((program) => program.rust !== undefined).length;
-  const about = `median of ${count} programs`;
-  const trustSizes = Object.values(report.programs).flatMap((program) => {
-    const size = program.trust?.size;
-    if (size === undefined) {
-      return [];
-    }
-    return [size];
-  });
-  const speed = speedPrograms
-    .filter(({ name }) => report.programs[name]?.trust?.run !== undefined)
-    .map(({ name, about }) => {
-      return { name, about, rows: rowsOf("run", (language) => report.programs[name][language]?.run) };
-    });
+const summary = (metric: Metric, name: string, claim: string) => {
+  const trust = typical("trust", metric);
+  const rust = typical("rust", metric);
   return {
-    tab,
-    machine: report.machine,
-    size: units.size(median(trustSizes)),
-    speed,
-    totals: [
-      { name: "Compile time", about, rows: typical(report, "build") },
-      { name: "Program size", about, rows: typical(report, "size") },
-    ].filter((total) => total.rows.length > 0),
+    name,
+    claim,
+    factor: `${(rust / trust).toFixed(1)}x`,
+    rows: rowsOf(metric, { trust: { [metric]: trust }, rust: { [metric]: rust } }),
   };
 };
 
-export const platforms = [platform("macOS", macos), platform("Linux", linux), platform("Windows", windows)];
+export const programCount = compared.length;
+
+export const summaries = [
+  summary("build", "Compile time", "faster to compile than Rust"),
+  summary("size", "Program size", "smaller than Rust"),
+];
+
+export const speeds = [
+  { name: "fib", about: "recursive calls" },
+  { name: "primes", about: "integer division" },
+  { name: "collatz", about: "64-bit integers" },
+  { name: "mandelbrot", about: "floating point" },
+].map(({ name, about }) => {
+  return { name, about, rows: rowsOf("run", results[name]) };
+});

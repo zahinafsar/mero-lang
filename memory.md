@@ -40,8 +40,9 @@ A compiled language that looks like TypeScript. `trust build main.ts` produces a
 | Cross-compilation | Built in: LLD and prebuilt musl-based runtime files ship with trust, Linux programs are fully static (chosen 2026-12-31) |
 | First platform | macOS arm64 only, until milestone 7 added the others |
 | Marketing | Present trust as its own new language. Never brand it as TypeScript on the site, in the docs or in the README intro |
-| Site look | Yellow and black, own layout that must not look like a copy of deno.com |
-| Logo | Same style as the TypeScript logo but with Tr (small r): yellow `#ebcf47` rounded square, black `#1c1a17` letters bottom right, colors swapped on yellow backgrounds and in the favicon, glossy 3D finish (`site/src/components/Mark.astro`, `site/public/favicon.svg`) |
+| Name | Stays trust. On 2026-12-31 the user considered torch (taken by PyTorch) and then other names, and kept trust for now |
+| Site look | Sky blue `#5cb3ff` and neutral black since 2026-12-31 (yellow before; the user tried eight colors and chose it). Everything follows `--brand` in `site/src/styles/global.css`, except `favicon.svg`, own layout that must not look like a copy of deno.com. A redesign with a black opening, a periodic table of features and the Archivo font was rejected on 2026-12-31: keep the layout with the colored opening. The home page shows benchmarks for macOS only and does not say where they ran |
+| Logo | Same style as the TypeScript logo but with Tr (small r): sky blue `#5cb3ff` rounded square, black `#141414` letters bottom right, colors swapped on blue backgrounds and in the favicon, glossy 3D finish (`site/src/components/Mark.astro`, `site/public/favicon.svg`) |
 
 An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not bring it back.
 
@@ -300,7 +301,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 
 ## Benchmarks (2026-12-31, M3 Pro)
 
-`benchmarks/measure.py` measures speed, compile time and stripped size. The results are in `site/src/data/benchmarks/{macos,linux,windows}.json`. The home page reads them through `site/src/lib/benchmarks.ts`; the tables in `site/src/content/docs/benchmarks.md` must be updated by hand.
+`benchmarks/measure.py` measures speed, compile time and stripped size. The results are in `site/src/data/benchmarks/{macos,linux,windows}.json`. The home page reads only `macos.json`, through `site/src/lib/benchmarks.ts`; the tables in `site/src/content/docs/benchmarks.md` must be updated by hand.
 
 - macOS: full speed on power. Linux: Debian 12 ARM64 in Docker on the same Mac.
 - Windows has only sizes. Wine on an ARM Mac would measure the emulator. Run `measure.py` on a real Windows computer for speed and compile time, and use Rust with Microsoft's linker.

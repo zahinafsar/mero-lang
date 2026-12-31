@@ -1,5 +1,7 @@
 ---
 import "../styles/home.css";
+import { Check } from "@lucide/astro";
+import Bars from "../components/Bars.astro";
 import Editor from "../components/Editor.astro";
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
@@ -8,7 +10,7 @@ import Tabs from "../components/Tabs.astro";
 import Terminal from "../components/Terminal.astro";
 import TerminalLines from "../components/TerminalLines.astro";
 import Base from "../layouts/Base.astro";
-import { platforms } from "../lib/benchmarks";
+import { programCount, speeds, summaries } from "../lib/benchmarks";
 import { absolute, link, repository } from "../lib/site";
 import type { TerminalLine } from "../lib/terminal";
 
@@ -40,13 +42,6 @@ const fibonacciRun: TerminalLine[] = [
   command("trust build fibonacci.ts --release"),
   command("./fibonacci"),
   { kind: "accent", text: "fibonacci(30) = 832040" },
-];
-
-const sizes = [
-  { name: "number8", bits: 8, range: "-128 to 127" },
-  { name: "number16", bits: 16, range: "-32,768 to 32,767" },
-  { name: "number32", bits: 32, range: "about 2 billion either way" },
-  { name: "number64", bits: 64, range: "about 9 quintillion either way" },
 ];
 
 const overflow = `let small: number8 = 127;
@@ -117,13 +112,26 @@ const scenarios: {
   },
 ];
 
+const milestones = [
+  { name: "Core", state: "done" },
+  { name: "Memory", state: "done" },
+  { name: "Types", state: "done" },
+  { name: "Full typing", state: "done" },
+  { name: "Command line", state: "started" },
+  { name: "Developer tools", state: "open" },
+  { name: "Platforms", state: "done" },
+  { name: "Servers", state: "done" },
+  { name: "Packages", state: "open" },
+  { name: "Version 1.0", state: "open" },
+];
+
 const ready = [
-  "Sized integers and floats", "Type inference", "Functions and recursion",
-  "Strings and arrays", "Objects and interfaces", "Classes and closures", "Unions and generics", "Map, Set and generators", "Error handling", "Programs with several files", "Files and JSON", "Async and threads", "HTTP servers", "Memory and overflow checks", "macOS, Linux and Windows", "Building for any platform", "C libraries", "WebAssembly",
+  { title: "Language", items: ["Sized integers and floats", "Classes and interfaces", "Unions and generics", "Map, Set and generators", "Error handling"] },
+  { title: "Library", items: ["Files and processes", "JSON and patterns", "Dates and math", "HTTP servers and TLS", "Cryptography"] },
+  { title: "Memory and tasks", items: ["using, defer and arenas", "Leak and overflow checks", "Async and timers", "Threads and channels", "Data race detection"] },
+  { title: "Platforms", items: ["macOS and Linux", "Windows", "WebAssembly", "Building for any platform", "C libraries"] },
 ];
-const missing = [
-  "Packages", "Debugger support", "Language server",
-];
+const missing = ["Packages", "Debugger support", "Language server"];
 ---
 
 <Base
@@ -170,22 +178,6 @@ const missing = [
       </div>
     </section>
 
-    <section class="band container">
-      <div class="heading">
-        <h2>Numbers that say how big they are</h2>
-        <p>Pick the width you need. Safe conversions happen for you, and anything that could lose data has to be written out.</p>
-      </div>
-      <dl class="sizes">
-        {sizes.map((size) => (
-          <div>
-            <dt>{size.name}</dt>
-            <dd><i style={`width: ${(size.bits / 64) * 100}%`}></i><span>{size.range}</span></dd>
-          </div>
-        ))}
-      </dl>
-      <a class="text-link" href={link("/docs/number-types/")}>See every number type</a>
-    </section>
-
     <section class="band band-dark">
       <div class="container">
         <div class="heading">
@@ -214,48 +206,56 @@ const missing = [
     <section class="band container">
       <div class="heading">
         <h2>About as fast as Rust</h2>
-        <p>Run time, compile time and size of the same small programs. On Linux, trust programs include the C library, so they are larger but run on any distribution.</p>
+        <p>The same small programs, written in each language. Shorter bars are better.</p>
       </div>
-      <Tabs id="platform" label="Benchmark platforms" tabs={platforms.map((platform) => platform.tab)} class="platforms">
-        {platforms.map((platform, index) => (
-          <div role="tabpanel" id={`platform-panel-${index}`} aria-labelledby={`platform-tab-${index}`} hidden={index !== 0}>
-            <p>{platform.machine}</p>
-            {platform.speed.length === 0 && <p>The programs are about {platform.size} each. Speed and compile time on Windows are not measured yet.</p>}
-            <div class="benchmarks">
-              {[...platform.speed, ...platform.totals].map((benchmark) => (
-                <section class="benchmark" aria-label={benchmark.name}>
-                  <div>
-                    <h3>{benchmark.name}</h3>
-                    <p>{benchmark.about}</p>
-                  </div>
-                  <dl>
-                    {benchmark.rows.map((row) => (
-                      <div class:list={["bar", { "bar-trust": row.label === "trust" }]}>
-                        <dt>{row.label}</dt>
-                        <dd><span><i style={`width: ${row.width}%`}></i></span>{row.text}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              ))}
-            </div>
+      <div class="benchmarks">
+        <div class="benchmark-summaries">
+          {summaries.map((summary) => (
+            <section aria-label={summary.name}>
+              <h3>{summary.name}</h3>
+              <p class="benchmark-claim"><strong>{summary.factor}</strong> {summary.claim}</p>
+              <Bars rows={summary.rows} />
+              <p>Median of {programCount} programs</p>
+            </section>
+          ))}
+        </div>
+        <section class="benchmark-speeds" aria-label="Run time">
+          <h3>Run time</h3>
+          <div>
+            {speeds.map((speed) => (
+              <div>
+                <h4>{speed.name} <span>{speed.about}</span></h4>
+                <Bars rows={speed.rows} />
+              </div>
+            ))}
           </div>
-        ))}
-      </Tabs>
-      <a class="text-link" href={link("/docs/benchmarks/")}>How these were measured</a>
+        </section>
+      </div>
+      <a class="text-link" href={link("/docs/benchmarks/")}>See all benchmarks</a>
     </section>
 
-    <section class="band container progress">
-      <div class="heading">
-        <h2>Young, and open about it</h2>
-        <p>trust has finished six of ten milestones, and the library of another. It is ready to play with, not to run your business on.</p>
+    <section class="band container">
+      <div class="progress-heading">
+        <div class="heading">
+          <h2>Young, and open about it</h2>
+          <p>trust has finished six of ten milestones, and the library of another. It is ready to play with, not to run your business on.</p>
+        </div>
         <a class="text-link" href={link("/docs/status/")}>Status and roadmap</a>
       </div>
-      <div>
-        <h3>Works today</h3>
-        <ul>{ready.map((item) => <li>{item}</li>)}</ul>
+      <ol class="milestones" aria-label="Milestones">
+        {milestones.map((milestone) => (
+          <li data-state={milestone.state}>{milestone.name}<span class="visually-hidden">, {milestone.state}</span></li>
+        ))}
+      </ol>
+      <div class="features">
+        {ready.map((group) => (
+          <section>
+            <h3>{group.title}</h3>
+            <ul>{group.items.map((item) => <li><Check size={17} aria-hidden="true" />{item}</li>)}</ul>
+          </section>
+        ))}
       </div>
-      <div class="progress-missing">
+      <div class="features-missing">
         <h3>Not yet</h3>
         <ul>{missing.map((item) => <li>{item}</li>)}</ul>
       </div>

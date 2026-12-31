@@ -1,30 +1,37 @@
 :root {
-  --brand: #ebcf47;
-  --brand-soft: #faf3d3;
-  --ink: #1c1a17;
-  --panel: #1c1a17;
+  --brand: #5cb3ff;
+  --brand-hover: color-mix(in srgb, var(--brand) 80%, #ffffff);
+  --brand-soft: color-mix(in srgb, var(--brand) 20%, #ffffff);
+  --ink: #141414;
+  --panel: #141414;
   --font: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --mono: "Geist Mono Variable", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   --background: #ffffff;
-  --background-soft: #f7f6f2;
+  --background-soft: #f6f6f6;
   --surface: #ffffff;
-  --text: #1c1a17;
-  --text-soft: #615c51;
-  --line: #d8d4c8;
-  --code: #f1efe8;
+  --text: #141414;
+  --text-soft: #5c5c5c;
+  --line: #dedede;
+  --code: #eeeeee;
+  --button: #141414;
+  --button-hover: #363636;
+  --button-text: #ffffff;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --brand-soft: #38321a;
-  --panel: #0f0e0c;
-  --background: #181612;
-  --background-soft: #201e19;
-  --surface: #201e19;
-  --text: #f3efe3;
-  --text-soft: #b8b1a0;
-  --line: #45413a;
-  --code: #2d2a24;
+  --brand-soft: color-mix(in srgb, var(--brand) 18%, #111111);
+  --panel: #0a0a0a;
+  --background: #111111;
+  --background-soft: #191919;
+  --surface: #1c1c1c;
+  --text: #f5f5f5;
+  --text-soft: #ababab;
+  --line: #333333;
+  --code: #262626;
+  --button: var(--brand);
+  --button-hover: var(--brand-hover);
+  --button-text: #141414;
   color-scheme: dark;
 }
 
@@ -138,27 +145,33 @@ main:focus {
   display: inline-flex;
   align-items: center;
   padding: 0.85rem 1.4rem;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--button);
   border-radius: 0.5rem;
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--button);
+  color: var(--button-text);
   font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
 }
 
 .button:hover {
-  background: #3b372f;
+  border-color: var(--button-hover);
+  background: var(--button-hover);
+}
+
+.button:focus-visible {
+  outline-color: var(--button);
 }
 
 .button-outline {
   background: transparent;
-  color: var(--ink);
+  color: var(--button);
 }
 
 .button-outline:hover {
-  background: var(--ink);
-  color: #ffffff;
+  border-color: var(--button);
+  background: var(--button);
+  color: var(--button-text);
 }
 
 .logo {
@@ -247,12 +260,12 @@ main:focus {
 
 .header-brand .search-button,
 .header-brand .search-button kbd {
-  border-color: rgb(28 26 23 / 45%);
+  border-color: rgb(20 20 20 / 45%);
   color: var(--ink);
 }
 
 .header-brand .theme-button:hover {
-  background: rgb(28 26 23 / 12%);
+  background: rgb(20 20 20 / 12%);
 }
 
 .header-wide .header-inner {
@@ -321,7 +334,7 @@ html:not([data-theme="dark"]) .theme-sun {
 }
 
 .search::backdrop {
-  background: rgb(28 26 23 / 60%);
+  background: rgb(20 20 20 / 60%);
 }
 
 .search-bar {
@@ -382,7 +395,7 @@ html:not([data-theme="dark"]) .theme-sun {
   width: 2.25rem;
   height: 2.25rem;
   padding: 0;
-  border: 1px solid #6b665a;
+  border: 1px solid #666666;
   border-radius: 0.25rem;
   background: transparent;
 }

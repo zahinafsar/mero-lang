@@ -5,11 +5,11 @@ body:has(.ide) {
 }
 
 .ide {
-  --ide: #1e1c18;
-  --ide-side: #25221d;
-  --ide-bar: #2b2823;
-  --ide-line: #3a362f;
-  --ide-soft: #b8b1a0;
+  --ide: #181818;
+  --ide-side: #1f1f1f;
+  --ide-bar: #262626;
+  --ide-line: #363636;
+  --ide-soft: #ababab;
   --side: 15rem;
   --terminal: 38%;
   display: flex;
@@ -17,7 +17,7 @@ body:has(.ide) {
   flex-direction: column;
   min-height: 0;
   background: var(--ide);
-  color: #ece7da;
+  color: #e8e8e8;
   color-scheme: dark;
   font-size: 0.8125rem;
 }
@@ -112,7 +112,7 @@ body:has(.ide) {
   padding: 0 2rem 0 calc(1rem + var(--depth, 0) * 0.9rem);
   border: 0;
   background: transparent;
-  color: #d5cfbf;
+  color: #d0d0d0;
   text-align: left;
 }
 
@@ -136,7 +136,7 @@ body:has(.ide) {
 }
 
 .ide-row[aria-current] {
-  background: rgb(235 207 71 / 14%);
+  background: rgb(from var(--brand) r g b / 14%);
   color: #ffffff;
 }
 
@@ -265,7 +265,7 @@ body:has(.ide) {
   min-width: 7.25rem;
   height: 1.6rem;
   padding: 0 0.45rem 0 0.65rem;
-  border: 1px solid #5a5548;
+  border: 1px solid #555555;
   border-radius: 0.3rem;
   background: var(--ide-bar);
 }
@@ -290,7 +290,7 @@ body:has(.ide) {
   z-index: 10;
   min-width: 100%;
   padding: 0.25rem;
-  border: 1px solid #5a5548;
+  border: 1px solid #555555;
   border-radius: 0.4rem;
   outline: none;
   background: var(--ide-bar);
@@ -332,7 +332,7 @@ body:has(.ide) {
 }
 
 .ide-run:hover {
-  background: #f4dc63;
+  background: var(--brand-hover);
 }
 
 .ide-run:disabled {
@@ -371,7 +371,7 @@ body:has(.ide) {
   display: inline-block;
   width: var(--code-numbers);
   margin-right: calc(var(--code-fold) + 6px);
-  color: #8f8878;
+  color: #8c8c8c;
   text-align: right;
   counter-increment: line;
 }
@@ -421,7 +421,7 @@ body:has(.ide) {
 }
 
 .ide-terminal-body [data-kind="stderr"] {
-  color: #ff8a80;
+  color: #ff7d8f;
 }
 
 .ide-terminal-body form {
