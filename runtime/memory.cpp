@@ -1,19 +1,26 @@
+#include "lock.hpp"
 #include "memory.hpp"
 
+#include "windows.hpp"
+
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
-#ifndef __wasm__
+#if !defined(__wasm__) && !defined(_WIN32)
 #include <pthread.h>
 #include <signal.h>
+#endif
+#ifdef __linux__
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #endif
 #include <unistd.h>
 
@@ -53,9 +60,17 @@ Allocator general;
 Context mainContext = {&general, {}, 0};
 bool isThreaded = false;
 
+#ifdef _WIN32
+static const DWORD mainThread = GetCurrentThreadId();
+#endif
+
 bool isMainThread() {
 #ifdef __wasm__
   return true;
+#elif defined(_WIN32)
+  return GetCurrentThreadId() == mainThread;
+#elif defined(__linux__)
+  return syscall(SYS_gettid) == getpid();
 #else
   return pthread_main_np() != 0;
 #endif
@@ -144,7 +159,7 @@ void printSite(const char *detail, Site site) {
   std::fprintf(stderr, "%s:%d:%d\n", sourcePaths[file], site.line - sourceLines[file] + 1, site.column);
 }
 Tracker *tracker = nullptr;
-std::recursive_mutex trackerGuard;
+RecursiveLock trackerGuard;
 uint64_t blockIds = 0;
 
 class TrackerLock {
@@ -425,6 +440,45 @@ void emptyArena(Allocator &arena, bool keepsChunk, Site site) {
 
 void watchFaults() {}
 
+#elif defined(_WIN32)
+
+HANDLE faultEvent = nullptr;
+const char *volatile faultMessage = nullptr;
+
+LONG CALLBACK onFault(EXCEPTION_POINTERS *information) {
+  DWORD code = information->ExceptionRecord->ExceptionCode;
+  const char *message = nullptr;
+  if (code == EXCEPTION_STACK_OVERFLOW) {
+    message = "panic: stack overflow\n";
+  } else if (code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR) {
+    message = "panic: invalid memory access\n";
+  }
+  if (message == nullptr) {
+    return EXCEPTION_CONTINUE_SEARCH;
+  }
+  faultMessage = message;
+  SetEvent(faultEvent);
+  Sleep(INFINITE);
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+
+DWORD WINAPI reportFault(void *) {
+  WaitForSingleObject(faultEvent, INFINITE);
+  std::fflush(stdout);
+  DWORD written = 0;
+  WriteFile(GetStdHandle(STD_ERROR_HANDLE), faultMessage, static_cast<DWORD>(std::strlen(faultMessage)), &written,
+            nullptr);
+  TerminateProcess(GetCurrentProcess(), 1);
+  return 0;
+}
+
+void watchFaults() {
+  openConsole();
+  faultEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  CloseHandle(CreateThread(nullptr, 65536, reportFault, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr));
+  AddVectoredExceptionHandler(1, onFault);
+}
+
 #else
 
 thread_local uintptr_t stackLow = 0;
@@ -469,14 +523,54 @@ void endProcess(int code) {
   _exit(code);
 }
 
-#ifndef __wasm__
+#ifdef _WIN32
+
+void watchStack() {
+  ULONG size = 65536;
+  SetThreadStackGuarantee(&size);
+}
+
+void unwatchStack() {}
+
+#elif !defined(__wasm__)
+
+#ifdef __linux__
+
+void measureStack() {
+  pthread_attr_t attributes;
+  void *start = nullptr;
+  size_t size = 0;
+  if (pthread_getattr_np(pthread_self(), &attributes) != 0) {
+    return;
+  }
+  pthread_attr_getstack(&attributes, &start, &size);
+  pthread_attr_destroy(&attributes);
+  stackHigh = reinterpret_cast<uintptr_t>(start) + size;
+  if (isMainThread()) {
+    rlimit limit = {};
+    constexpr size_t largestStack = size_t(1) << 30;
+    size = largestStack;
+    if (getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur < largestStack) {
+      size = limit.rlim_cur;
+    }
+  }
+  stackLow = stackHigh - size - (size_t(2) << 20);
+}
+
+#else
+
+void measureStack() {
+  pthread_t thread = pthread_self();
+  stackHigh = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(thread));
+  stackLow = stackHigh - pthread_get_stacksize_np(thread) - (size_t(2) << 20);
+}
+
+#endif
 
 void watchStack() {
   constexpr size_t handlerSize = 64 * 1024;
   thread_local std::unique_ptr<char[]> handlerStack = std::make_unique<char[]>(handlerSize);
-  pthread_t thread = pthread_self();
-  stackHigh = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(thread));
-  stackLow = stackHigh - pthread_get_stacksize_np(thread) - (size_t(2) << 20);
+  measureStack();
   stack_t stack = {};
   stack.ss_sp = handlerStack.get();
   stack.ss_size = handlerSize;
@@ -571,17 +665,37 @@ using namespace trust;
 
 extern "C" {
 
-void trust_start(int32_t isDebug, const char *const *paths, const int32_t *lines, int32_t count) {
+void trust_start(int32_t flags, const char *const *paths, const int32_t *lines, int32_t count) {
   sourcePaths = paths;
   sourceLines = lines;
   sourceCount = count;
-  if (isDebug != 0) {
+  if ((flags & 1) != 0) {
     tracker = new Tracker();
+  }
+  if ((flags & 2) != 0) {
+    isThreaded = true;
+    return;
   }
   watchFaults();
 #ifndef __wasm__
   watchStack();
 #endif
+}
+
+void trust_open_library(int32_t (*initialize)()) {
+  static std::atomic<bool> isOpen = false;
+  static RecursiveLock guard;
+  static bool isOpening = false;
+  if (isOpen.load(std::memory_order_acquire)) {
+    return;
+  }
+  std::lock_guard<RecursiveLock> lock(guard);
+  if (isOpening) {
+    return;
+  }
+  isOpening = true;
+  initialize();
+  isOpen.store(true, std::memory_order_release);
 }
 
 void trust_finish() {
@@ -843,6 +957,60 @@ void trust_free_error_text(char *data, int64_t length, int32_t line, int32_t col
 
 void trust_check_owned(const void *object, int32_t line, int32_t column) {
   requireOwned(object, 0, {line, column});
+}
+
+void *trust_create_pointer(int64_t count, int64_t size, int32_t line, int32_t column) {
+  Site site = {line, column};
+  if (count < 0 || count > maximumLength) {
+    fail("a count must be between 0 and 1073741823", site);
+  }
+  size_t total = static_cast<size_t>(count) * static_cast<size_t>(size);
+  void *memory = allocateCurrent(total + (total == 0), site);
+  std::memset(memory, 0, total);
+  return memory;
+}
+
+char *trust_open_text(const char *data, int64_t length, int32_t line, int32_t column) {
+  Site site = {line, column};
+  size_t size = static_cast<size_t>(length);
+  if (std::memchr(data, 0, size) != nullptr) {
+    fail("this string holds a zero character, where C would end it", site);
+  }
+  auto *text = static_cast<char *>(std::malloc(size + 1));
+  if (text == nullptr) {
+    fail("out of memory", site);
+  }
+  std::memcpy(text, data, size);
+  text[size] = 0;
+  return text;
+}
+
+char *trust_create_text(const char *data, int64_t length, int32_t line, int32_t column) {
+  Site site = {line, column};
+  size_t size = static_cast<size_t>(length);
+  if (std::memchr(data, 0, size) != nullptr) {
+    fail("this string holds a zero character, where C would end it", site);
+  }
+  auto *text = static_cast<char *>(allocateCurrent(size + 1, site));
+  std::memcpy(text, data, size);
+  text[size] = 0;
+  return text;
+}
+
+void trust_close_text(char *text) {
+  std::free(text);
+}
+
+Text trust_text_at(const char *data, int64_t length, int32_t line, int32_t column) {
+  if (length < 0) {
+    length = static_cast<int64_t>(std::strlen(data));
+  }
+  if (length == 0) {
+    return {"", 0};
+  }
+  auto *text = static_cast<char *>(allocateCurrent(static_cast<size_t>(length), {line, column}));
+  std::memcpy(text, data, static_cast<size_t>(length));
+  return {text, length};
 }
 
 void trust_free_object(void *object, int32_t line, int32_t column) {

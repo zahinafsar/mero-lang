@@ -98,6 +98,8 @@ struct Stream {
 
 Stream &streamOf(uint64_t handle);
 uint64_t handleOf(Stream *stream);
+int64_t receiveBytes(int descriptor, char *data, size_t size);
+int64_t sendBytes(int descriptor, const char *data, size_t size);
 int64_t readSocket(Stream &stream, char *data, size_t size);
 int64_t writeSocket(Stream &stream, const char *data, size_t size);
 int64_t fillInput(Stream &stream);

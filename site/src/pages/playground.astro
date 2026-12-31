@@ -42,12 +42,7 @@ if (existsSync("public/playground/compiler.wasm")) {
           <ul class="ide-tree" data-tree>
             {folders.map((folder) => (
               <li>
-                <div class="ide-row" aria-expanded="true"><FolderOpen size={15} aria-hidden="true" /><span>{folder}</span></div>
-                <ul>
-                  {paths.filter((path) => path.startsWith(`${folder}/`)).map((path) => (
-                    <li><div class="ide-row" style="--depth: 1"><FileCode size={15} aria-hidden="true" /><span>{path.slice(folder.length + 1)}</span></div></li>
-                  ))}
-                </ul>
+                <div class="ide-row" aria-expanded="false"><Folder size={15} aria-hidden="true" /><span>{folder}</span></div>
               </li>
             ))}
             {topFiles.map((path) => (

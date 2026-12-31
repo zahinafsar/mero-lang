@@ -33,18 +33,36 @@ greet("world");
 - **Statically typed.** Type inference, generics, unions and narrowing.
 - **Built-in library.** Files, processes, typed JSON, regular expressions and dates.
 - **Ready for servers.** Async, threads, HTTP, TLS and cryptography.
+- **Every platform.** Builds for macOS, Linux, Windows and WebAssembly from any of them.
+- **C libraries.** Call them directly, or build one from trust.
 - **Checked.** Debug builds catch integer overflow, use after free, double frees and leaks.
 
 > [!WARNING]
-> trust is in early development and not ready for production. It currently runs only on macOS with Apple silicon.
+> trust is in early development and not ready for production.
 
-## Getting started
+## Install
 
-Building the compiler requires Apple's command line tools, LLVM 22 and OpenSSL 3:
+On macOS and Linux:
+
+```sh
+curl -fsSL https://zahinafsar.github.io/trust-lang/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://zahinafsar.github.io/trust-lang/install.ps1 | iex
+```
+
+The [installation page](https://zahinafsar.github.io/trust-lang/docs/installation/) lists the requirements and all downloads.
+
+## Build from source
+
+On a Mac, building the compiler requires Apple's command line tools, LLVM 22 and OpenSSL 3:
 
 ```sh
 xcode-select --install
-brew install llvm@22 openssl@3
+brew install llvm@22 lld@22 openssl@3
 git clone https://github.com/zahinafsar/trust-lang.git
 cd trust-lang
 make

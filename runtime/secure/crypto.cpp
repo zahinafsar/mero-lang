@@ -1,6 +1,7 @@
 #include "../memory.hpp"
 #include "../system.hpp"
 
+#include <cerrno>
 #include <climits>
 #include <cstring>
 #include <string>

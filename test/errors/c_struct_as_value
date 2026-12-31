@@ -1,0 +1,15 @@
+#write test.ts {
+import { pair } from "c:c";
+
+declare module "c:c" {
+  interface pair {
+    left: number32;
+  }
+}
+
+using slot = new Pointer<pair>();
+const copy = slot.value;
+#}
+#check errors {
+test.ts:10:19: error: a C struct cannot be used as a value, use its fields or its pointer
+#}

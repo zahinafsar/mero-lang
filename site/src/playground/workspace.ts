@@ -47,8 +47,25 @@ export const createWorkspace = (editor: Editor, tree: HTMLElement, tabList: HTML
   let tabs: string[] = [];
   let current = "";
 
+  const closeFolders = () => {
+    for (const name of models.keys()) {
+      for (let end = name.indexOf("/"); end !== -1; end = name.indexOf("/", end + 1)) {
+        closedFolders.add(name.slice(0, end + 1));
+      }
+    }
+  };
+
+  const openFoldersOf = (name: string) => {
+    for (const folder of closedFolders) {
+      if (name.startsWith(folder)) {
+        closedFolders.delete(folder);
+      }
+    }
+  };
+
   const show = (name: string) => {
     current = name;
+    openFoldersOf(name);
     if (!tabs.includes(name)) {
       tabs.push(name);
     }
@@ -174,6 +191,7 @@ export const createWorkspace = (editor: Editor, tree: HTMLElement, tabList: HTML
     for (const [name, content] of Object.entries(files)) {
       models.set(name, editor.createModel(content));
     }
+    closeFolders();
     tabs = [];
     show(first);
   };

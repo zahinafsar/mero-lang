@@ -19,14 +19,18 @@ trust --version
 | `--release` | Optimize for speed |
 | `--release-fast` | Optimize for speed and drop array bounds checks |
 | `--native` | Tune for the CPU of this machine |
+| `--target <name>` | Build for another [platform](../platforms/) |
+| `--library <kind>` | Build a [C library](../c-libraries/#call-trust-from-c), `static` or `shared`. Only for `trust build` |
+| `--library-path <folder>` | Also look for C libraries in this folder |
+| `--link <file>` | Add a C object file or library |
 
-Without `-o`, `trust build` writes to the current folder and names the program after the source file, so `src/main.ts` becomes `main`.
+Without `-o`, `trust build` writes to the current folder and names the program after the source file, so `src/main.ts` becomes `main`, or `main.exe` for Windows.
 
 If you pass more than one of the release options, the last one counts.
 
 ## Portable programs
 
-Programs run on macOS 13.3 or later, on any Mac with Apple silicon. With `--native`, they may only run on a Mac with the same CPU or a newer one.
+Programs run on any computer of their [platform](../platforms/), on Intel and AMD processors from about 2009 on. With `--native`, they may only run on the same CPU or a newer one.
 
 ## Exit codes
 

@@ -101,7 +101,7 @@ async function main(): Promise<void> {
 }
 ```
 
-The certificate and the host name are always checked, against the certificates that come with macOS. For a private authority, pass its file as `authorities`.
+The certificate and the host name are always checked, against the certificates of the system. For a private authority, pass its file as `authorities`.
 
 `listenSecure({ port, certificate, key })` takes the paths of two PEM files and works like `listen`.
 

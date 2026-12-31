@@ -49,7 +49,8 @@ bool isSameShape(const Shape *left, const Shape *right) {
   if (left == right) {
     return true;
   }
-  if (left->declaration != nullptr || right->declaration != nullptr || !left->isComplete || !right->isComplete ||
+  if (left->declaration != nullptr || right->declaration != nullptr || left->isForeign || right->isForeign ||
+      !left->isComplete || !right->isComplete ||
       left->members.size() != right->members.size()) {
     return false;
   }
@@ -469,6 +470,9 @@ std::string typeName(Type type) {
     }
     return typeName(*type.element) + "[]";
   }
+  if (type.kind == TypeKind::Pointer) {
+    return "Pointer<" + typeName(*type.element) + ">";
+  }
   if (type.kind == TypeKind::Slice) {
     return "Slice<" + typeName(*type.element) + ">";
   }
@@ -509,6 +513,14 @@ bool isSequence(Type type) {
   return type.kind == TypeKind::Array || type.kind == TypeKind::Slice || type.kind == TypeKind::FixedArray;
 }
 
+bool isStruct(Type type) {
+  return type.kind == TypeKind::Object && type.shape->isForeign;
+}
+
+bool isInline(Type type) {
+  return type.kind == TypeKind::FixedArray || isStruct(type);
+}
+
 uint64_t storageSize(Type type) {
   if (type.kind == TypeKind::Literal) {
     return storageSize(type.literal->base);
@@ -534,7 +546,7 @@ uint64_t storageSize(Type type) {
       type.kind == TypeKind::Function || type.kind == TypeKind::Enum) {
     return 16;
   }
-  if (type.kind == TypeKind::Array || type.kind == TypeKind::Allocator) {
+  if (type.kind == TypeKind::Array || type.kind == TypeKind::Allocator || type.kind == TypeKind::Pointer) {
     return 8;
   }
   return static_cast<uint64_t>(bitWidth(type) + 7) / 8;
@@ -557,6 +569,7 @@ int bitWidth(Type type) {
   case TypeKind::Literal:
   case TypeKind::Union:
   case TypeKind::Tuple:
+  case TypeKind::Pointer:
     return 0;
   case TypeKind::Boolean:
     return 1;

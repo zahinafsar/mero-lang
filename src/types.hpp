@@ -35,6 +35,7 @@ enum class TypeKind {
   Literal,
   Union,
   Tuple,
+  Pointer,
 };
 
 struct Shape;
@@ -153,6 +154,7 @@ struct Shape {
   ClassStatement *declaration = nullptr;
   bool isComplete = false;
   bool isDynamic = false;
+  bool isForeign = false;
   Shape *canonical = nullptr;
   std::vector<Shape *> upcasts;
 };
@@ -194,6 +196,8 @@ bool isInteger(Type type);
 bool isSigned(Type type);
 bool isNumeric(Type type);
 bool isSequence(Type type);
+bool isStruct(Type type);
+bool isInline(Type type);
 uint64_t storageSize(Type type);
 int bitWidth(Type type);
 bool widensTo(Type from, Type to);

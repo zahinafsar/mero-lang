@@ -560,6 +560,7 @@ public:
   Value *CreateStructGEP(Type *type, Value *address, unsigned index);
   Value *CreateConstInBoundsGEP1_64(Type *type, Value *address, uint64_t index);
   Value *CreateInBoundsGEP(Type *type, Value *address, Value *index);
+  Value *CreateGEP(Type *type, Value *address, Value *index) { return CreateInBoundsGEP(type, address, index); }
 
   AllocaInst *CreateAlloca(Type *type, Value *, const std::string & = "");
   LoadInst *CreateLoad(Type *type, Value *address) { return insert<LoadInst>(type, Op::Load, {address}); }

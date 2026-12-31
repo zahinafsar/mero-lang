@@ -3,7 +3,7 @@ title: Status and roadmap
 description: What works in trust today, what does not, and the order it will be built in.
 ---
 
-trust has finished 5 of 10 milestones: the first four and the eighth. The library of the fifth is done too. It is ready to try, but not to build real software with.
+trust has finished 6 of 10 milestones: the first four, the seventh and the eighth. The library of the fifth is done too. It is ready to try, but not to build real software with.
 
 ## Works today
 
@@ -36,7 +36,9 @@ trust has finished 5 of 10 milestones: the first four and the eighth. The librar
 - `async`, `await`, promises and timers
 - Threads, locks, atomics and channels, with data race detection in debug builds
 - TCP, UDP, TLS, HTTP servers and requests, and cryptography
-- Debug and release builds for macOS on Apple silicon
+- C libraries: calling them, and building static and shared libraries from trust
+- Debug and release builds for macOS, Linux and Windows, from any of them to any other
+- WebAssembly for hosts with WASI
 
 ## Not supported yet
 
@@ -44,7 +46,8 @@ trust has finished 5 of 10 milestones: the first four and the eighth. The librar
 - `any` and `unknown`
 - Packages
 - HTTP/2, WebSockets and streamed bodies
-- Linux and Windows
+- C structs passed by value, unions and bit fields
+- Windows on ARM
 
 ## Roadmap
 
@@ -56,7 +59,7 @@ trust has finished 5 of 10 milestones: the first four and the eighth. The librar
 | 4. Full typing | Done |
 | 5. Command line tools | The library is done. `trust check`, a signed download and Homebrew are left |
 | 6. Developer tools | Debug info, language server, formatter and test runner |
-| 7. Platforms | C interop, Linux and Windows |
+| 7. Platforms | Done |
 | 8. Servers | Done |
 | 9. Ecosystem | Packages and the remaining language features |
 | 10. Production ready | Version 1.0 |

@@ -1,0 +1,12 @@
+#write test.ts {
+import { abs } from "c:c";
+
+declare module "c:c" {
+  function abs(value: number32): number32;
+}
+
+const same = abs;
+#}
+#check errors {
+test.ts:7:14: error: 'abs' is a C function, so it can only be called
+#}

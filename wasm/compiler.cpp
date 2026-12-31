@@ -11,7 +11,7 @@ namespace {
 bool compile(const char *input, trust::BuildMode mode) {
   std::vector<trust::SourceFile> sources;
   try {
-    trust::Program program = trust::load(input, sources);
+    trust::Program program = trust::load(input, sources, true);
     trust::check(program);
     trust::CodegenOptions options;
     options.mode = mode;

@@ -1,0 +1,25 @@
+#write extra.d.ts {
+declare module "c:extra" {
+  interface point {
+    x: number32;
+    y: number32;
+  }
+  function twice(value: number32): number32;
+  function add(target: Pointer<point>, by: number32): void;
+}
+#}
+#write extra.c {
+struct point { int x, y; };
+int twice(int value) { return value * 2; }
+void add(struct point *target, int by) { target->x += by; target->y -= by; }
+#}
+#write main.ts {
+import { add, type point, twice } from "c:extra";
+
+using spot = new Pointer<point>();
+add(spot, 5);
+console.log(twice(21), spot.value.x, spot.value.y);
+#}
+#cc-shared extra.c extra
+#trust build main.ts --library-path .
+#check exit 0

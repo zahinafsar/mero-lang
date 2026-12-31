@@ -1,0 +1,6 @@
+#write test.ts {
+declare function abs(value: number32): number32;
+#}
+#check errors {
+test.ts:1:1: error: 'declare function' only works inside declare module "c:name" { ... }
+#}

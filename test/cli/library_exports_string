@@ -1,0 +1,8 @@
+#write a.ts {
+export function a(text: string): void {}
+#}
+#trust build a.ts --library static
+#check exit 1
+#check stderr-contains "a.ts:1:19: error: 'string' cannot be passed from C, use CString"
+#check missing liba.a
+#check missing a.h

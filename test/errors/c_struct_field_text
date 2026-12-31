@@ -1,0 +1,14 @@
+#write test.ts {
+import { pair } from "c:c";
+
+declare module "c:c" {
+  interface pair {
+    left: string;
+  }
+}
+
+let slot: Pointer<pair>;
+#}
+#check errors {
+test.ts:4:13: error: 'left' has a type that a C struct cannot hold
+#}

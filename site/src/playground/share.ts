@@ -1,10 +1,38 @@
-import type { Files } from "./examples";
+import { examples, type Files } from "./examples";
 
 export interface Shared {
   files: Files;
   current: string;
   mode: string;
 }
+
+const importsOf = (name: string, files: Files) => {
+  const folder = name.split("/").slice(0, -1);
+  return Array.from(files[name].matchAll(/["'](\.{1,2}\/[^"'\n]+)["']/g), ([, path]) => {
+    const parts = [...folder];
+    for (const part of path.split("/")) {
+      if (part === "..") {
+        parts.pop();
+      } else if (part !== ".") {
+        parts.push(part);
+      }
+    }
+    return `${parts.join("/").replace(/\.ts$/, "")}.ts`;
+  });
+};
+
+export const selectShared = (files: Files, current: string): Files => {
+  const names = Object.keys(files).filter((name) => name === current || files[name] !== examples[name]);
+  const selected = new Set(names);
+  for (const name of selected) {
+    for (const imported of importsOf(name, files)) {
+      if (Object.hasOwn(files, imported)) {
+        selected.add(imported);
+      }
+    }
+  }
+  return Object.fromEntries([...selected].map((name) => [name, files[name]]));
+};
 
 const transform = async (bytes: Uint8Array<ArrayBuffer>, stream: GenericTransformStream) => {
   const response = new Response(new Blob([bytes]).stream().pipeThrough(stream));

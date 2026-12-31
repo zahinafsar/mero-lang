@@ -1,0 +1,12 @@
+#write test.ts {
+import { labs } from "c:c";
+
+declare module "c:c" {
+  function abs(value: number32): number32;
+}
+
+labs(1);
+#}
+#check errors {
+test.ts:1:10: error: 'c:c' does not export 'labs'
+#}

@@ -97,11 +97,32 @@ public:
         parseImport(module);
       } else if (isKeyword("export")) {
         parseExport(module);
+      } else if (startsForeignModule()) {
+        module.foreignModules.insert(parseForeignName());
+        skipBlock();
       } else {
         module.statements.push_back(parseStatement());
       }
     }
     module.hasPattern = hasPattern;
+    return module;
+  }
+
+  Module runForeign(const std::string &name) {
+    Module module;
+    while (current().kind != TokenKind::End) {
+      if (startsForeignModule()) {
+        if (parseForeignName() == name) {
+          parseForeignBlock(module);
+        } else {
+          skipBlock();
+        }
+      } else if (isPunctuator("{")) {
+        skipBlock();
+      } else {
+        take();
+      }
+    }
     return module;
   }
 
@@ -114,6 +135,129 @@ private:
   std::vector<std::unique_ptr<FunctionStatement>> pendingOverloads;
   bool isInGenerator = false;
   std::map<size_t, Token> splitTokens;
+
+  bool startsForeignModule() const {
+    return isWord("declare") && following().text == "module" && index + 2 < tokens.size() &&
+           tokens[index + 2].kind == TokenKind::String;
+  }
+
+  std::string parseForeignName() {
+    take();
+    take();
+    Token name = take();
+    bool isValid = name.text.starts_with("c:") && name.text.size() > 2 &&
+                   std::all_of(name.text.begin() + 2, name.text.end(), [](unsigned char character) {
+                     return std::isalnum(character) || character == '_' || character == '-' || character == '.' ||
+                            character == '+';
+                   });
+    if (!isValid) {
+      throw CompileError(name.span, "a declared module needs the name of a C library, such as \"c:sqlite3\"");
+    }
+    if (!isPunctuator("{")) {
+      fail("expected '{' but found " + describe(current()));
+    }
+    return name.text;
+  }
+
+  void skipBlock() {
+    Span span = current().span;
+    size_t depth = 0;
+    do {
+      if (current().kind == TokenKind::End) {
+        throw CompileError(span, "this '{' is never closed");
+      }
+      if (isPunctuator("{")) {
+        depth++;
+      } else if (isPunctuator("}")) {
+        depth--;
+      }
+      take();
+    } while (depth > 0);
+  }
+
+  void parseForeignBlock(Module &module) {
+    expectPunctuator("{");
+    while (!isPunctuator("}")) {
+      if (current().kind == TokenKind::End) {
+        fail("expected '}' but found " + describe(current()));
+      }
+      if (isKeyword("import")) {
+        parseImport(module);
+        continue;
+      }
+      if (isKeyword("export")) {
+        take();
+      }
+      parseForeignDeclaration(module);
+    }
+    take();
+  }
+
+  void parseForeignDeclaration(Module &module) {
+    if (isKeyword("function")) {
+      module.statements.push_back(parseForeignFunction());
+    } else if (isWord("interface") || isWord("type")) {
+      bool isInterface = isWord("interface");
+      StatementPointer statement = parseTypeDeclaration();
+      auto &type = static_cast<TypeStatement &>(*statement);
+      if (isInterface && type.generic) {
+        throw CompileError(type.span, "a C struct cannot have type parameters");
+      }
+      type.isForeign = isInterface;
+      module.statements.push_back(std::move(statement));
+    } else if (isKeyword("enum")) {
+      module.statements.push_back(parseEnum());
+    } else if (isKeyword("const")) {
+      StatementPointer statement = parseVariables();
+      endStatement();
+      for (const Declarator &declarator : static_cast<const VariableStatement &>(*statement).declarators) {
+        const Expression *value = declarator.initializer.get();
+        if (value->kind == ExpressionKind::Unary) {
+          value = static_cast<const UnaryExpression &>(*value).operand.get();
+        }
+        if (value->kind != ExpressionKind::Number && value->kind != ExpressionKind::String) {
+          throw CompileError(value->span, "a constant of a C library needs a number or a string");
+        }
+        module.exports.push_back({declarator.span, declarator.name, declarator.name, false, std::nullopt});
+      }
+      module.statements.push_back(std::move(statement));
+      return;
+    } else {
+      fail("expected a function, interface, type, enum or const but found " + describe(current()));
+    }
+    const Statement &statement = *module.statements.back();
+    std::string name = declaredName(statement);
+    module.exports.push_back({statement.span, name, name, false, std::nullopt});
+  }
+
+  StatementPointer parseForeignFunction() {
+    take();
+    Token name = expectIdentifier("a function name");
+    auto function = std::make_unique<FunctionStatement>(name.span);
+    function->name = name.text;
+    function->isNative = true;
+    function->isForeign = true;
+    parseFunctionRest(*function);
+    if (!function->isSignature || !function->returnTypeNode) {
+      throw CompileError(name.span, "a C function needs a return type and no body");
+    }
+    if (!function->parameters.empty() && function->parameters.back().isRest) {
+      const Parameter &rest = function->parameters.back();
+      bool isPlain = rest.typeNode && rest.typeNode->name == "Array" && rest.typeNode->arguments.size() == 1 &&
+                     rest.typeNode->arguments[0].name == "CValue";
+      if (!isPlain) {
+        throw CompileError(rest.span, "the rest parameter of a C function needs the type CValue[]");
+      }
+      function->isVariadic = true;
+      function->parameters.pop_back();
+    }
+    for (const Parameter &parameter : function->parameters) {
+      if (parameter.defaultValue || !parameter.typeNode) {
+        throw CompileError(parameter.span, "a parameter of a C function needs a type and no default value");
+      }
+    }
+    return function;
+  }
 
   std::vector<Token> tokensSince(size_t start) const {
     std::vector<Token> result(tokens.begin() + static_cast<std::ptrdiff_t>(start),
@@ -2607,6 +2751,10 @@ private:
 
 Module parse(const std::string &text, size_t file) {
   return Parser(tokenize(text, file)).run();
+}
+
+Module parseForeign(const std::string &text, size_t file, const std::string &name) {
+  return Parser(tokenize(text, file)).runForeign(name);
 }
 
 }

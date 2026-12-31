@@ -1,0 +1,8 @@
+#write test.ts {
+declare module "sqlite3" {
+  function a(): void;
+}
+#}
+#check errors {
+test.ts:1:16: error: a declared module needs the name of a C library, such as "c:sqlite3"
+#}

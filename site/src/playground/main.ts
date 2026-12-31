@@ -5,7 +5,7 @@ import "./layout";
 import { hasCompiler, takeCompiler } from "./loader";
 import type { CompilerRequest, CompilerResponse, ProgramResponse } from "./messages";
 import ProgramWorker from "./program.worker?worker";
-import { decode, encode, isFileName } from "./share";
+import { decode, encode, isFileName, selectShared } from "./share";
 import { createTerminal } from "./terminal";
 import { createWorkspace } from "./workspace";
 
@@ -282,7 +282,8 @@ newFileForm.addEventListener("submit", (event) => {
 });
 
 find("share").addEventListener("click", async () => {
-  const code = await encode({ files: workspace.read(), current: workspace.current(), mode: modeSelect.value });
+  const current = workspace.current();
+  const code = await encode({ files: selectShared(workspace.read(), current), current, mode: modeSelect.value });
   history.replaceState(null, "", `#${code}`);
   try {
     await navigator.clipboard.writeText(location.href);

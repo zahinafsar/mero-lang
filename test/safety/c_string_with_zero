@@ -1,0 +1,20 @@
+#write test.ts {
+import { puts } from "c:c";
+
+declare module "c:c" {
+  function puts(text: CString): number32;
+}
+puts("a\0b");
+#}
+#check debug panic {
+panic: this string holds a zero character, where C would end it
+  at test.ts:6:6
+#}
+#check release panic {
+panic: this string holds a zero character, where C would end it
+  at test.ts:6:6
+#}
+#check release-fast panic {
+panic: this string holds a zero character, where C would end it
+  at test.ts:6:6
+#}

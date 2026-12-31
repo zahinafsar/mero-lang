@@ -14,6 +14,53 @@ RUNTIME = TEST_ROOT.parent / "build" / "runtime.o"
 SUITES = ["behavior", "errors", "safety", "cli"]
 MODES = {"debug": [], "release": ["--release"], "release-fast": ["--release-fast"]}
 TIMEOUT_SECONDS = 60
+NOT_IN_WASM = {
+    "behavior/c_functions": "WASI has a different tm structure",
+    "behavior/child_processes": "starts programs",
+    "behavior/crypto": "needs OpenSSL",
+    "behavior/files": "changes file modes",
+    "behavior/http": "opens sockets",
+    "behavior/net": "opens sockets",
+    "behavior/signals_and_time": "receives signals",
+    "behavior/threads": "starts threads",
+    "behavior/tls": "opens sockets",
+    "safety/mutex_freed_while_held": "locks are empty without threads",
+    "safety/mutex_locked_twice": "locks are empty without threads",
+    "safety/mutex_not_held": "locks are empty without threads",
+    "safety/port_in_use": "opens sockets",
+    "safety/promise_from_other_thread": "starts threads",
+    "safety/race_array": "starts threads",
+    "safety/race_captured": "starts threads",
+    "safety/race_field": "starts threads",
+    "safety/race_free_atomic": "starts threads",
+    "safety/race_free_elements": "starts threads",
+    "safety/race_variable": "starts threads",
+    "safety/server_freed_while_open": "opens sockets",
+    "safety/server_handler_throws": "opens sockets",
+    "safety/server_keeps_request_data": "opens sockets",
+    "safety/server_shares_without_lock": "opens sockets",
+    "safety/socket_closed_while_reading": "opens sockets",
+    "safety/socket_from_other_thread": "starts threads",
+    "safety/socket_used_after_close": "opens sockets",
+    "safety/stack_overflow": "the host reports it",
+    "safety/stack_overflow_large_frames": "the host reports it",
+    "safety/thread_failure": "starts threads",
+    "safety/thread_joined_twice": "starts threads",
+    "safety/thread_never_joined": "starts threads",
+    "safety/thread_panics": "starts threads",
+    "safety/thread_result_leaks": "starts threads",
+    "safety/thread_stack_overflow": "starts threads",
+}
+WINDOWS_ONLY = {"behavior/paths_windows": "uses drives and backslashes"}
+UNIX_ONLY = {
+    "behavior/c_functions": "calls C functions that Windows does not have",
+    "behavior/child_processes": "runs /bin/sh",
+    "behavior/signals_and_time": "sends SIGUSR1",
+    "behavior/tls": "makes its certificate with /usr/bin/openssl",
+}
+TARGET = []
+PROGRAM = "program"
+LAUNCHER = []
 
 
 class Failure(Exception):
@@ -109,20 +156,30 @@ def write_file(directive, directory):
 
 
 def build(source, mode, directory):
-    code, stdout, stderr = execute([COMPILER, "build", source, "-o", "program", *MODES[mode]], directory)
+    code, stdout, stderr = execute([COMPILER, "build", source, "-o", PROGRAM, *MODES[mode], *TARGET], directory)
     expect_exit(f"{mode} build", 0, code, stderr)
     expect_text(f"{mode} build stdout", "", stdout)
     expect_text(f"{mode} build stderr", "", stderr)
 
 
+def launch(directory):
+    launcher = [part.replace("{directory}", str(directory)) for part in LAUNCHER]
+    return execute([*launcher, directory / PROGRAM], directory)
+
+
 def run_behavior(path, directory):
-    expected = read_text(path.with_suffix(".out"))
+    output = path.with_suffix(".out")
+    if TARGET:
+        special = path.with_suffix(f".{TARGET[1].split('-')[0]}.out")
+        if special.exists():
+            output = special
+    expected = read_text(output)
     (directory / "test.ts").write_bytes(path.read_bytes())
     if path.with_suffix("").is_dir():
         shutil.copytree(path.with_suffix(""), directory / path.stem)
     for mode in MODES:
         build("test.ts", mode, directory)
-        code, stdout, stderr = execute([directory / "program"], directory)
+        code, stdout, stderr = launch(directory)
         expect_text(f"{mode} stdout", expected, stdout)
         expect_text(f"{mode} stderr", "", stderr)
         expect_exit(f"{mode} program", 0, code, stderr)
@@ -167,7 +224,7 @@ def run_safety(path, directory):
         raise Failure("a safety case must check every build mode it lists")
     for mode, streams in expected.items():
         build("test.ts", mode, directory)
-        code, stdout, stderr = execute([directory / "program"], directory)
+        code, stdout, stderr = launch(directory)
         expect_text(f"{mode} stderr", streams["panic"] + streams["leak"], stderr)
         expect_text(f"{mode} stdout", streams["stdout"], stdout)
         expected_code = 0
@@ -212,6 +269,16 @@ def run_cli(path, directory):
             result = execute([COMPILER, *directive.words], directory, given)
         elif directive.name == "run" and directive.words:
             result = execute([directory / directive.words[0], *directive.words[1:]], directory, given)
+        elif directive.name == "cc" and directive.words:
+            code, _, stderr = execute(["cc", *directive.words], directory)
+            expect_exit(f"line {directive.line}: cc", 0, code, stderr)
+        elif directive.name == "cc-shared" and len(directive.words) == 2:
+            source, library = directive.words
+            options = ["-shared", "-fPIC", "-o", f"lib{library}.so"]
+            if sys.platform == "darwin":
+                options = ["-dynamiclib", "-install_name", f"@rpath/lib{library}.dylib", "-o", f"lib{library}.dylib"]
+            code, _, stderr = execute(["cc", source, *options], directory)
+            expect_exit(f"line {directive.line}: cc", 0, code, stderr)
         elif directive.name == "check":
             checks += 1
             check_cli(directive, result, directory)
@@ -247,14 +314,35 @@ def run_case(case):
 
 
 def main():
-    global COMPILER
+    global COMPILER, TARGET, PROGRAM, LAUNCHER
     parser = argparse.ArgumentParser(description="Run the trust test suite.")
     parser.add_argument("filters", nargs="*", help="run only the cases whose name contains one of these")
     parser.add_argument("--list", action="store_true", help="print the case names without running them")
     parser.add_argument("--compiler", type=pathlib.Path, help="test this compiler instead of build/trust")
+    parser.add_argument("--target", help="build the programs for this platform, without the cli cases")
+    parser.add_argument("--launcher", help="command that runs a program, {directory} is its folder")
     arguments = parser.parse_args()
+    if arguments.target:
+        TARGET = ["--target", arguments.target]
+        if arguments.target == "wasm":
+            PROGRAM = "program.wasm"
+        if arguments.target.startswith("windows"):
+            PROGRAM = "program.exe"
+        SUITES.remove("cli")
+        SUITES.remove("errors")
+    elif sys.platform == "win32":
+        PROGRAM = "program.exe"
+        COMPILER = COMPILER.with_suffix(".exe")
+    if arguments.launcher:
+        LAUNCHER = shlex.split(arguments.launcher)
 
     cases = find_cases(arguments.filters)
+    if PROGRAM == "program.exe":
+        cases = [case for case in cases if case[0] not in UNIX_ONLY]
+    else:
+        cases = [case for case in cases if case[0] not in WINDOWS_ONLY]
+    if arguments.target == "wasm":
+        cases = [case for case in cases if case[0] not in NOT_IN_WASM]
     if not cases:
         print("no test cases match", file=sys.stderr)
         return 1
@@ -262,7 +350,9 @@ def main():
         for name, _, _ in cases:
             print(name)
         return 0
-    required_files = [COMPILER, RUNTIME]
+    required_files = [COMPILER]
+    if sys.platform == "darwin":
+        required_files.append(RUNTIME)
     if arguments.compiler is not None:
         COMPILER = arguments.compiler.resolve()
         required_files = [COMPILER]

@@ -1,0 +1,13 @@
+#write a.ts {
+export function a(): void {}
+#}
+#trust build a.ts --library other
+#check exit 1
+#check stderr {
+--library needs a kind, static or shared
+#}
+#trust run a.ts --library static
+#check exit 1
+#check stderr {
+--library only works with trust build
+#}

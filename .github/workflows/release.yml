@@ -41,52 +41,95 @@ jobs:
           echo "is_new=$is_new" >> "$GITHUB_OUTPUT"
           echo "v$version is new: $is_new" >> "$GITHUB_STEP_SUMMARY"
 
-  build:
-    name: Build and test the release
+  platforms:
     needs: version
     if: needs.version.outputs.is_new == 'true'
-    runs-on: macos-15
-    timeout-minutes: 45
+    uses: ./.github/workflows/platforms.yml
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: platforms
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        include:
+          - { name: macos-arm64, runner: macos-15 }
+          - { name: macos-x64, runner: macos-15-intel }
+          - { name: linux-x64, runner: ubuntu-22.04 }
+          - { name: linux-arm64, runner: ubuntu-22.04-arm }
     env:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install LLVM and OpenSSL
-        run: brew install llvm@22 openssl@3
+      - uses: actions/download-artifact@v8
+        with:
+          name: platforms
+
+      - name: Unpack the platform files
+        shell: bash
+        run: |
+          mkdir -p build
+          tar -xzf platforms.tar.gz -C build
+          rm platforms.tar.gz
+
+      - name: Install LLVM and OpenSSL on macOS
+        if: runner.os == 'macOS'
+        run: brew install llvm@22 openssl@3 cmake
+
+      - name: Build the linker library on macOS
+        if: runner.os == 'macOS'
+        run: ./platforms/lld.sh "$(brew --prefix llvm@22)" "$RUNNER_TEMP/lld" "$RUNNER_TEMP/lld-22"
+
+      - name: Install LLVM on Linux
+        if: runner.os == 'Linux'
+        run: |
+          codename="$(lsb_release -cs)"
+          curl -fsSL --retry 5 https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/llvm.asc >/dev/null
+          echo "deb https://apt.llvm.org/$codename/ llvm-toolchain-$codename-22 main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y clang-22 llvm-22-dev liblld-22-dev libpolly-22-dev libc++-22-dev libc++abi-22-dev \
+            zlib1g-dev libzstd-dev
 
       - name: Build with LLVM included
-        run: make STATIC=1 -j"$(sysctl -n hw.ncpu)"
-
-      - name: Check that nothing depends on Homebrew
         run: |
-          otool -L build/trust
-          if otool -L build/trust | grep -q /opt/homebrew; then
-            echo "::error::build/trust still links to a Homebrew library"
+          options=(STATIC=1)
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            options+=("LLD=$RUNNER_TEMP/lld-22")
+          fi
+          make "${options[@]}" -j"$(getconf _NPROCESSORS_ONLN)"
+
+      - name: Check that nothing depends on installed libraries
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            otool -L build/trust | tee libraries.txt
+            unwanted="/opt/homebrew|/usr/local"
+          else
+            ldd build/trust | tee libraries.txt
+            unwanted="LLVM|libz|libstdc"
+          fi
+          if grep -qE "$unwanted" libraries.txt; then
+            echo "::error::build/trust still needs a library that users may not have"
             exit 1
           fi
 
       - name: Run the test suite
-        run: /usr/bin/python3 test/run.py
+        run: python3 test/run.py
 
       - name: Package
         run: |
-          mkdir -p package/trust/bin package/trust/lib package/trust/licenses dist
-          strip -x build/trust
-          codesign --force --sign - build/trust
-          cp build/trust build/runtime.o build/secure.o build/libssl.a build/libcrypto.a package/trust/bin/
-          cp lib/trust.d.ts package/trust/lib/
-          cp /opt/homebrew/opt/llvm@22/LICENSE.TXT package/trust/licenses/LLVM.txt
-          cp /opt/homebrew/opt/zstd/LICENSE package/trust/licenses/zstd.txt
-          cp /opt/homebrew/opt/openssl@3/LICENSE.txt package/trust/licenses/OpenSSL.txt
-          tar -czf dist/trust-macos-arm64.tar.gz -C package trust
-          cd dist
-          shasum -a 256 trust-macos-arm64.tar.gz > trust-macos-arm64.tar.gz.sha256
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            ./platforms/package.sh "${{ matrix.name }}" "zstd=$(brew --prefix zstd)/LICENSE"
+          else
+            ./platforms/package.sh "${{ matrix.name }}" zstd=/usr/share/doc/libzstd-dev/copyright \
+              zlib=/usr/share/doc/zlib1g-dev/copyright
+          fi
 
       - name: Try the packaged compiler
         run: |
           mkdir unpacked
-          tar -xzf dist/trust-macos-arm64.tar.gz -C unpacked
+          tar -xzf "dist/trust-${{ matrix.name }}.tar.gz" -C unpacked
           test "$(./unpacked/trust/bin/trust --version)" = "trust $(cat VERSION)"
           ./unpacked/trust/bin/trust run examples/hello.ts
           ./unpacked/trust/bin/trust build examples/hello.ts -o hello --release
@@ -94,13 +137,75 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: release
+          name: release-${{ matrix.name }}
+          path: dist
+          if-no-files-found: error
+
+  windows:
+    name: Build windows-x64
+    needs: platforms
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            make
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-llvm22
+            mingw-w64-clang-x86_64-lld22
+            mingw-w64-clang-x86_64-zlib
+            mingw-w64-clang-x86_64-zstd
+            mingw-w64-clang-x86_64-python
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: platforms
+
+      - name: Unpack the platform files
+        shell: bash
+        run: |
+          mkdir -p build
+          tar -xzf platforms.tar.gz -C build
+          rm platforms.tar.gz
+
+      - name: Build with LLVM included
+        run: make -j"$(nproc)"
+
+      - name: Run the test suite
+        run: python3 test/run.py behavior errors safety
+
+      - name: Package
+        run: |
+          ./platforms/package.sh windows-x64 zstd=/clang64/share/licenses/zstd/LICENSE \
+            zlib=/clang64/share/licenses/zlib/LICENSE
+
+      - name: Try the packaged compiler
+        shell: pwsh
+        run: |
+          Expand-Archive dist/trust-windows-x64.zip unpacked
+          ./unpacked/trust/bin/trust.exe run examples/hello.ts
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./unpacked/trust/bin/trust.exe build examples/hello.ts -o hello.exe --release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./hello.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-x64
           path: dist
           if-no-files-found: error
 
   publish:
     name: Publish the release
-    needs: [version, build]
+    needs: [version, build, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -110,12 +215,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: dist
 
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: dist/trust-macos-arm64.tar.gz
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
 
       - name: Create the GitHub release
         env:

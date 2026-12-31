@@ -1,3 +1,4 @@
+#include "lock.hpp"
 #include "net.hpp"
 #include "system.hpp"
 #include "threads.hpp"
@@ -11,7 +12,6 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
-#include <mutex>
 #include <unordered_map>
 
 using namespace trust;
@@ -394,7 +394,11 @@ std::string_view dateHeader() {
   if (now != shown) {
     shown = now;
     tm parts = {};
+#ifdef _WIN32
+    gmtime_s(&parts, &now);
+#else
     gmtime_r(&now, &parts);
+#endif
     length = std::strftime(text, sizeof(text), "date: %a, %d %b %Y %H:%M:%S GMT\r\n", &parts);
   }
   return {text, length};
@@ -411,7 +415,7 @@ void appendNumber(Buffer &output, size_t value) {
 }
 
 struct Worker {
-  std::mutex guard;
+  Lock guard;
   std::deque<Stream *> waiting;
   Loop *loop = nullptr;
   Task *task = nullptr;
@@ -762,7 +766,7 @@ int32_t trust_choose_worker(const uint64_t *workers, int64_t count) {
 void trust_give_stream(uint64_t handle, uint64_t stream) {
   Worker &worker = workerOf(handle);
   worker.load++;
-  std::lock_guard<std::mutex> lock(worker.guard);
+  std::lock_guard<Lock> lock(worker.guard);
   releaseClock(worker.clock);
   worker.waiting.push_back(&streamOf(stream));
   wakeWorker(worker);
@@ -770,7 +774,7 @@ void trust_give_stream(uint64_t handle, uint64_t stream) {
 
 uint64_t trust_take_stream(uint64_t handle) {
   Worker &worker = workerOf(handle);
-  std::lock_guard<std::mutex> lock(worker.guard);
+  std::lock_guard<Lock> lock(worker.guard);
   acquireClock(worker.clock);
   if (worker.waiting.empty()) {
     return 0;
@@ -782,7 +786,7 @@ uint64_t trust_take_stream(uint64_t handle) {
 
 int32_t trust_await_worker(uint64_t handle) {
   Worker &worker = workerOf(handle);
-  std::lock_guard<std::mutex> lock(worker.guard);
+  std::lock_guard<Lock> lock(worker.guard);
   if (!worker.waiting.empty() || worker.isClosing) {
     return 0;
   }
@@ -794,7 +798,7 @@ int32_t trust_await_worker(uint64_t handle) {
 
 void trust_close_worker(uint64_t handle) {
   Worker &worker = workerOf(handle);
-  std::lock_guard<std::mutex> lock(worker.guard);
+  std::lock_guard<Lock> lock(worker.guard);
   worker.isClosing = true;
   wakeWorker(worker);
 }

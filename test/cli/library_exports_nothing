@@ -1,0 +1,8 @@
+#write a.ts {
+console.log(1);
+#}
+#trust build a.ts --library static
+#check exit 1
+#check stderr-contains "a.ts:1:1: error: a library needs at least one exported function"
+#check missing liba.a
+#check missing a.h

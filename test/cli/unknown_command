@@ -15,5 +15,9 @@ Options:
   --release        optimize for speed
   --release-fast   optimize for speed and drop array bounds checks
   --native         tune for this exact CPU
+  --target <name>  build for another platform
+  --library <kind> build a C library, static or shared, with a header file
+  --library-path <folder>  also look for C libraries here
+  --link <file>    add a C object file or library
 
 #}

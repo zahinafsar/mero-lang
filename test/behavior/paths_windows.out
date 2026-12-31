@@ -1,0 +1,10 @@
+[C:\a\b.txt] C:\a [b.txt] true C:/a/b.txt
+[C:/a/] C:/ [a] true C:/a/
+[C:/] C:/ [] true C:/
+[C:] C: [] false C:.
+[C:a] C: [a] false C:a
+[\\server\share\x] \\server\share [x] true //server/share/x
+[a\..\b] a\.. [b] false b
+[\a] \ [a] true /a
+C:/b C:/x/y/z C:/z D:/w
+../d D:/b []

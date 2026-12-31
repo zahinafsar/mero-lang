@@ -47,9 +47,9 @@ embuilder build libclang_rt.builtins libstandalonewasm-nocatch-memgrow libc libc
 "$root/library/embed.sh" >"$output/library.inc"
 compiler_objects=()
 for file in "$root"/src/*.cpp "$root"/wasm/{builder,backend,compiler}.cpp "$root/runtime/pattern.cpp"; do
-  if [[ "$file" == "$root/src/main.cpp" ]]; then
-    continue
-  fi
+  case "$file" in
+    "$root"/src/main.cpp | "$root"/src/linker.cpp | "$root"/src/process.cpp) continue ;;
+  esac
   object="$output/$(basename "$(dirname "$file")")-$(basename "$file" .cpp).o"
   em++ -std=c++20 -Oz -Wall -Wextra -fwasm-exceptions -fno-rtti -Wno-trigraphs -I"$output" -c "$file" -o "$object" &
   compiler_objects+=("$object")

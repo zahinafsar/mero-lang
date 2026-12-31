@@ -1,0 +1,12 @@
+#write test.ts {
+import { getenv } from "c:c";
+
+declare module "c:c" {
+  function getenv(name: CString): string;
+}
+
+getenv("A");
+#}
+#check errors {
+test.ts:4:35: error: 'string' cannot be returned by a C function, use CString
+#}

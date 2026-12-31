@@ -1,0 +1,7 @@
+#write test.ts {
+using slot = new Pointer<number32>();
+const other: Pointer<number64> = slot;
+#}
+#check errors {
+test.ts:2:34: error: type 'Pointer<number32>' cannot be used as 'Pointer<number64>'
+#}

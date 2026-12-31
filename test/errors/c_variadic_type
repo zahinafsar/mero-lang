@@ -1,0 +1,12 @@
+#write test.ts {
+import { printf } from "c:c";
+
+declare module "c:c" {
+  function printf(format: CString, ...values: number[]): number32;
+}
+
+printf("a");
+#}
+#check errors {
+test.ts:4:39: error: the rest parameter of a C function needs the type CValue[]
+#}

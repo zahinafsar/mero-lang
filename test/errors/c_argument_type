@@ -1,0 +1,12 @@
+#write test.ts {
+import { abs } from "c:c";
+
+declare module "c:c" {
+  function abs(value: number32): number32;
+}
+
+abs(1.5);
+#}
+#check errors {
+test.ts:7:5: error: this value does not fit in number32
+#}

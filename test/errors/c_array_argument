@@ -1,0 +1,12 @@
+#write test.ts {
+import { use } from "c:c";
+
+declare module "c:c" {
+  function use(values: number32[]): void;
+}
+
+use([1]);
+#}
+#check errors {
+test.ts:4:16: error: 'number32[]' cannot be passed to a C function, use Pointer<number32>
+#}

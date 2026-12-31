@@ -1,20 +1,57 @@
-LLVM := /opt/homebrew/opt/llvm@22
-CXX := /usr/bin/clang++
-CXXFLAGS := -std=c++20 -O2 -g -Wall -Wextra -Wno-trigraphs -isystem $(LLVM)/include
-LDFLAGS := -L$(LLVM)/lib -lLLVM-22 -Wl,-rpath,$(LLVM)/lib
-ZSTD := /opt/homebrew/opt/zstd
-OPENSSL := /opt/homebrew/opt/openssl@3
-RUNTIME_FLAGS := -std=c++20 -O3 -Wall -Wextra -fno-exceptions -fno-rtti -mmacosx-version-min=13.3
-
+SYSTEM := $(shell uname -s)
+PROGRAM := build/trust
 TRUST_VERSION := $(shell cat VERSION)
 
 ifeq ($(TRUST_VERSION),)
 $(error VERSION is missing or empty)
 endif
 
+LLD_LIBRARIES := -llldMinGW -llldCOFF -llldELF -llldMachO -llldWasm -llldCommon
+
+ifeq ($(SYSTEM),Darwin)
+ifeq ($(shell uname -m),arm64)
+BREW := /opt/homebrew/opt
+else
+BREW := /usr/local/opt
+endif
+LLVM := $(BREW)/llvm@22
+LLD := $(BREW)/lld@22
+CXX := /usr/bin/clang++
+ZSTD := $(BREW)/zstd
+OPENSSL := $(BREW)/openssl@3
+STRIP_UNUSED := -Wl,-dead_strip
+LDFLAGS := -L$(LLD)/lib $(LLD_LIBRARIES) -L$(LLVM)/lib -lLLVM-22 -Wl,-rpath,$(LLVM)/lib -Wl,-rpath,$(LLD)/lib
+else ifeq ($(SYSTEM),Linux)
+LLVM := /usr/lib/llvm-22
+LLD := $(LLVM)
+CXX := $(LLVM)/bin/clang++
+STRIP_UNUSED := -static-libstdc++ -static-libgcc -Wl,--gc-sections
+LDFLAGS := -L$(LLD)/lib $(LLD_LIBRARIES) -L$(LLVM)/lib -lLLVM-22 -lz -lzstd -Wl,-rpath,$(LLVM)/lib
+else
+LLVM := /clang64/opt/llvm22
+LLD := $(LLVM)
+CXX := clang++
+STATIC := 1
+PROGRAM := build/trust.exe
+RESOURCE := build/resource.o
+STRIP_UNUSED := -static -fuse-ld=lld -Wl,--gc-sections
+endif
+
+CXXFLAGS := -std=c++20 -O2 -g -Wall -Wextra -Wno-trigraphs -isystem $(LLVM)/include -isystem $(LLD)/include
+RUNTIME_FLAGS := -std=c++20 -O3 -Wall -Wextra -fno-exceptions -fno-rtti -mmacosx-version-min=13.3
+
 ifdef STATIC
-LLVM_LIBRARIES := $(shell $(LLVM)/bin/llvm-config --link-static --libs --system-libs passes aarch64)
-LDFLAGS := -L$(LLVM)/lib $(filter-out -lzstd,$(LLVM_LIBRARIES)) $(ZSTD)/lib/libzstd.a -Wl,-dead_strip
+LLVM_LIBRARIES := $(shell $(LLVM)/bin/llvm-config --link-static --libs --system-libs)
+ifeq ($(LLVM_LIBRARIES),)
+$(error $(LLVM)/bin/llvm-config does not list its libraries)
+endif
+ifeq ($(SYSTEM),Darwin)
+LLVM_LIBRARIES := $(filter-out -lzstd,$(LLVM_LIBRARIES)) $(ZSTD)/lib/libzstd.a
+else
+LLVM_LIBRARIES := $(filter-out -lxml2 %libxml2.dll.a %libz3.so -lz3 -lz -lzstd,$(LLVM_LIBRARIES)) -l:libz.a -l:libzstd.a
+EXTRA_OBJECTS := build/xml.o $(RESOURCE)
+endif
+LDFLAGS := -L$(LLD)/lib $(LLD_LIBRARIES) -L$(LLVM)/lib $(LLVM_LIBRARIES) $(STRIP_UNUSED)
 endif
 
 SOURCES := $(wildcard src/*.cpp)
@@ -27,9 +64,13 @@ SECURE_FILES := build/secure.o build/libssl.a build/libcrypto.a
 
 .PHONY: all clean test
 
-all: build/trust build/runtime.o $(SECURE_FILES)
+ifeq ($(SYSTEM),Darwin)
+all: $(PROGRAM) build/runtime.o $(SECURE_FILES)
+else
+all: $(PROGRAM)
+endif
 
-build/trust: $(OBJECTS) build/runtime/pattern.o
+$(PROGRAM): $(OBJECTS) build/pattern.o $(EXTRA_OBJECTS)
 	$(CXX) $^ $(LDFLAGS) -o $@
 
 build/library.inc: library/embed.sh $(wildcard library/*.ts) | build
@@ -41,6 +82,15 @@ build/library.o: CXXFLAGS += -Ibuild
 
 build/main.o: VERSION
 build/main.o: CXXFLAGS += -DTRUST_VERSION='"$(TRUST_VERSION)"'
+
+build/resource.o: platforms/trust.rc platforms/trust.manifest | build
+	windres platforms/trust.rc -o $@
+
+build/xml.o: platforms/xml.c | build
+	$(CXX) -x c -O2 -w -c $< -o $@
+
+build/pattern.o: runtime/pattern.cpp | build
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 build/%.o: src/%.cpp | build
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
@@ -69,4 +119,4 @@ clean:
 test: all
 	/usr/bin/python3 test/run.py $(FILTER)
 
--include $(OBJECTS:.o=.d) $(RUNTIME_OBJECTS:.o=.d) $(SECURE_OBJECTS:.o=.d)
+-include $(OBJECTS:.o=.d) build/pattern.d $(RUNTIME_OBJECTS:.o=.d) $(SECURE_OBJECTS:.o=.d)

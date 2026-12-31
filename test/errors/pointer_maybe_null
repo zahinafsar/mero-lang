@@ -1,0 +1,7 @@
+#write test.ts {
+using slot = new Pointer<Pointer<number32> | null>();
+console.log(slot.value.value);
+#}
+#check errors {
+test.ts:2:24: error: this can be 'null', check it before using 'value'
+#}

@@ -1,0 +1,7 @@
+#write test.ts {
+using slot = new Pointer<number32>();
+console.log(slot.length);
+#}
+#check errors {
+test.ts:2:18: error: 'length' does not exist on 'Pointer<number32>'
+#}

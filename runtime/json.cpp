@@ -1,3 +1,4 @@
+#include "lock.hpp"
 #include "system.hpp"
 
 #include <algorithm>
@@ -7,7 +8,6 @@
 #include <cstdlib>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -895,8 +895,8 @@ extern "C" {
 
 uint64_t trust_open_document(const char *text, int64_t length, const char *schema, int64_t schemaLength, int32_t type) {
   {
-    static std::mutex guard;
-    std::lock_guard<std::mutex> lock(guard);
+    static Lock guard;
+    std::lock_guard<Lock> lock(guard);
     if (schemas.empty()) {
       loadSchemas({schema, static_cast<size_t>(schemaLength)});
     }

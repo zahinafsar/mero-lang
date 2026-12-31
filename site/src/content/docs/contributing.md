@@ -24,9 +24,17 @@ make test FILTER=errors/const
 | `test/safety` | Panics, leak reports, and what each build mode does |
 | `test/cli` | Options, output files and exit codes |
 
+Pass `--target` to test programs for another platform, and `--launcher` with the command that starts them:
+
+```sh
+python3 test/run.py --target wasm --launcher "node --no-warnings --stack-size=8000 $PWD/test/wasi.mjs"
+```
+
 A `cli` case can pass text to the program with `#stdin {`. If a behavior case imports other files, they sit in a folder with the same name as the case.
 
-GitHub runs the suite for every pull request and every push to `main`.
+A case with other output on Windows has a second file, such as `paths.windows.out`.
+
+GitHub runs the suite on macOS, Linux and Windows for every pull request and every push to `main`.
 
 ## Change the library
 
@@ -34,11 +42,22 @@ The library is written in trust and sits in `library`. Its system calls are in `
 
 When you add or change a function, update `lib/trust.d.ts` as well, so editors know it.
 
+## Build the platform files
+
+A program for another platform needs the trust runtime, OpenSSL and the C library of that platform. They sit in `build/platforms`. `platforms/build.py` builds them on a Mac with [Zig](https://ziglang.org/download/) 0.17.1, which brings the headers and C libraries of all platforms:
+
+```sh
+python3 platforms/build.py --zig zig --strip /opt/homebrew/opt/llvm@22/bin/llvm-strip \
+  --work build/platform-work --output build/platforms
+```
+
+Add names such as `linux-x64` to build only those. Run it again after a change in `runtime`. On a Mac, `make` alone is enough for programs that run on the same Mac.
+
 ## Publish a release
 
-Change the number in the `VERSION` file and push it to `main`. GitHub builds the compiler with LLVM included, runs the tests, creates the tag and publishes the download. Pushes that do not change the version release nothing.
+Change the number in the `VERSION` file and push it to `main`. GitHub builds the compiler for every platform with LLVM included, runs the tests, creates the tag and publishes the downloads. Pushes that do not change the version release nothing.
 
-Before 1.0, raise the last number for fixes (`0.1.1`) and the middle one for new features or breaking changes (`0.2.0`). A version with a suffix, such as `0.2.0-beta.1`, is published as a prerelease. The install script skips prereleases unless you name one.
+Before 1.0, raise the last number for fixes (`0.1.1`) and the middle one for new features or breaking changes (`0.2.0`). A version with a suffix, such as `0.2.0-beta.1`, is published as a prerelease. The install scripts use the newest full release. As long as there is none, they use the newest prerelease.
 
 ## Build the playground
 
@@ -56,7 +75,7 @@ The same tests run against this version of the compiler:
 python3 test/run.py --compiler wasm/trust.mjs behavior errors safety
 ```
 
-Cases that need files, processes, signals, threads, servers or cryptography fail there, because a browser does not have them.
+Cases that need files, processes, signals, threads, servers, cryptography or C libraries fail there, because a browser does not have them.
 
 The website works without it, except for the playground.
 

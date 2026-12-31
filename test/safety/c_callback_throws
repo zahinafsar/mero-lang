@@ -1,0 +1,23 @@
+#write test.ts {
+import { qsort } from "c:c";
+
+declare module "c:c" {
+  function qsort(base: Pointer<void>, count: CSize, size: CSize, compare: (a: Pointer<void>, b: Pointer<void>) => number32): void;
+}
+const list = [2, 1];
+qsort(list, 2, 8, (a, b) => {
+  throw new Error("stop");
+});
+#}
+#check debug panic {
+uncaught Error: stop
+  at test.ts:8:9
+#}
+#check release panic {
+uncaught Error: stop
+  at test.ts:8:9
+#}
+#check release-fast panic {
+uncaught Error: stop
+  at test.ts:8:9
+#}

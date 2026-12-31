@@ -1,0 +1,14 @@
+#write test.ts {
+import { pair } from "c:c";
+
+declare module "c:c" {
+  interface pair<T> {
+    left: T;
+  }
+}
+
+let a: Pointer<pair>;
+#}
+#check errors {
+test.ts:4:13: error: a C struct cannot have type parameters
+#}

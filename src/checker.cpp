@@ -425,6 +425,9 @@ public:
     finishBorrows();
     finishShapes();
     checkInitializationOrder();
+    if (program.isLibraryBuild) {
+      collectForeignExports();
+    }
   }
 
 private:
@@ -444,6 +447,8 @@ private:
   Flow returnFlow = unreachable;
   const Expression *superCall = nullptr;
   bool allowsPartialThis = false;
+  bool allowsStruct = false;
+  bool allowsStructValue = false;
   const ClassStatement *staticClass = nullptr;
   std::vector<Frame> frames;
   size_t nextSequence = 1;
@@ -614,6 +619,42 @@ private:
     }
   }
 
+  void collectForeignExports() {
+    const Unit &unit = *units[0];
+    for (const Export &entry : unit.module->exports) {
+      if (entry.name == "*") {
+        throw CompileError(entry.span, "a library has to export its functions by name");
+      }
+      Visits visits;
+      const Symbol *symbol = findExport(unit, entry.name, visits).symbol;
+      if (symbol == nullptr || symbol->function == nullptr) {
+        if (symbol != nullptr && symbol->enumeration == nullptr) {
+          throw CompileError(entry.span, "a library can only export functions and types, not '" + entry.name + "'");
+        }
+        continue;
+      }
+      const FunctionStatement &function = *symbol->function;
+      if (function.isForeign || function.generic || !function.overloads.empty()) {
+        throw CompileError(entry.span, "'" + entry.name + "' cannot be exported from a library, write a function for it");
+      }
+      if (entry.name.starts_with("trust_") || entry.name == "main" || entry.name == "default") {
+        throw CompileError(entry.span, "'" + entry.name + "' cannot be the name of a C function");
+      }
+      for (const Parameter &parameter : function.parameters) {
+        if (!isForeignValue(parameter.type)) {
+          failForeign(parameter.type, parameter.span, "passed from C");
+        }
+      }
+      if (*function.returnType != Type::Void && !isForeignValue(*function.returnType)) {
+        failForeign(*function.returnType, function.span, "returned to C");
+      }
+      program.foreignExports.push_back({entry.name, &function});
+    }
+    if (program.foreignExports.empty()) {
+      throw CompileError({}, "a library needs at least one exported function");
+    }
+  }
+
   void prepareErrors() {
     ClassStatement *declaration = units[program.prelude]->classes.at("Error");
     program.errorClass = declaration;
@@ -716,7 +757,7 @@ private:
   }
 
   static void declareTypeName(const Unit &unit, Span span, const std::string &name) {
-    if (typeFromName(name) || name == "Array" || name == "Slice" || name == "FixedArray") {
+    if (typeFromName(name) || name == "Array" || name == "Slice" || name == "FixedArray" || name == "Pointer") {
       throw CompileError(span, "'" + name + "' is a built-in type");
     }
     if (findDeclared(unit, name).namesType()) {
@@ -732,6 +773,7 @@ private:
         unit.types[type.name] = &type;
         if (type.type.kind == TypeNodeKind::Object && !type.generic) {
           type.shape = createShape(type.name);
+          type.shape->isForeign = type.isForeign;
           shapeOwners[type.shape] = &type;
         }
       } else if (statement->kind == StatementKind::Class) {
@@ -1046,7 +1088,19 @@ private:
         }
       }
     }
+    bool outerStruct = std::exchange(allowsStruct, statement.isForeign);
     addTypeMembers(*statement.shape, statement.type);
+    allowsStruct = outerStruct;
+    if (statement.isForeign) {
+      for (const Member &member : statement.shape->members) {
+        if (member.kind == MemberKind::Method || member.isOptional || !isForeignField(member.type)) {
+          throw CompileError(statement.span, "'" + member.name + "' has a type that a C struct cannot hold");
+        }
+        if (isStruct(member.type)) {
+          requireComplete(member.type, statement.span);
+        }
+      }
+    }
     completeShape(*statement.shape);
     statement.resolved = objectOf(statement.shape);
     statement.state = CheckState::Done;
@@ -1422,8 +1476,8 @@ private:
   }
 
   void prepareSignature(FunctionStatement &function, const FunctionContext *context = nullptr) {
-    if (function.isNative && !program.isLibrary(function.span.file)) {
-      throw CompileError(function.span, "'declare' is not supported yet");
+    if (function.isNative && !function.isForeign && !program.isLibrary(function.span.file)) {
+      throw CompileError(function.span, "'declare function' only works inside declare module \"c:name\" { ... }");
     }
     function.bindings = bindings;
     function.isPrepared = true;
@@ -1455,10 +1509,278 @@ private:
     if (function.returnTypeNode) {
       function.returnType = resolveType(*function.returnTypeNode);
     }
+    if (function.isForeign) {
+      checkForeignSignature(function);
+    }
     for (const std::unique_ptr<FunctionStatement> &overload : function.overloads) {
       prepareSignature(*overload);
       checkOverload(*overload, function);
     }
+  }
+
+  static bool isForeignValue(Type type) {
+    if (type.kind == TypeKind::Union) {
+      Type plain = withoutNullish(type);
+      return plain.kind == TypeKind::Pointer && !hasAlternative(type, Type::Undefined);
+    }
+    return type == Type::Boolean || isNumeric(type) || type.kind == TypeKind::Pointer ||
+           (type.kind == TypeKind::Enum && !type.enumeration->isText);
+  }
+
+  static bool isForeignField(Type type) {
+    if (type.kind == TypeKind::FixedArray) {
+      return isForeignField(*type.element);
+    }
+    return isForeignValue(type) || isStruct(type);
+  }
+
+  static bool isForeignCallback(Type type) {
+    if (type.kind != TypeKind::Function) {
+      return false;
+    }
+    const Signature &signature = *type.signature;
+    return std::all_of(signature.parameters.begin(), signature.parameters.end(), isForeignValue) &&
+           (signature.result == Type::Void || isForeignValue(signature.result));
+  }
+
+  static void failForeign(Type type, Span span, const std::string &purpose) {
+    std::string message = "'" + typeName(type) + "' cannot be " + purpose;
+    if (type == Type::String || (type.kind == TypeKind::Union && withoutNullish(type) == Type::String)) {
+      message += ", use CString";
+    } else if (type.kind == TypeKind::Array || type.kind == TypeKind::Slice) {
+      message += ", use Pointer<" + typeName(*type.element) + ">";
+    }
+    throw CompileError(span, message);
+  }
+
+  static void checkForeignSignature(const FunctionStatement &function) {
+    for (const Parameter &parameter : function.parameters) {
+      Type plain = withoutNullish(parameter.type);
+      if (!isForeignValue(parameter.type) && !isForeignCallback(plain)) {
+        failForeign(parameter.type, parameter.span, "passed to a C function");
+      }
+    }
+    if (*function.returnType != Type::Void && !isForeignValue(*function.returnType)) {
+      failForeign(*function.returnType, function.returnTypeNode->span, "returned by a C function");
+    }
+  }
+
+  bool isBuiltInName(const TypeNode &node, const std::string &name) const {
+    return node.kind == TypeNodeKind::Named && node.name == name && !typeNamed(name, node.span).exists();
+  }
+
+  static bool isByte(Type type) {
+    return type == Type::Unumber8 || type == Type::Number8;
+  }
+
+  static bool fitsPointer(Type source, Type target) {
+    const Type &element = *target.element;
+    if (source == Type::String) {
+      return isByte(element) || element == Type::Void;
+    }
+    if (!isSequence(source) && source.kind != TypeKind::Pointer) {
+      return false;
+    }
+    return *source.element == element || element == Type::Void || (isByte(*source.element) && isByte(element));
+  }
+
+  void passForeign(ExpressionPointer &argument, Type target) {
+    if (argument->kind == ExpressionKind::Spread) {
+      throw CompileError(argument->span, "'...' cannot be used in a call to a C function");
+    }
+    Type plain = withoutNullish(target);
+    if (argument->kind == ExpressionKind::Array && plain.kind == TypeKind::Pointer && *plain.element != Type::Void) {
+      Type list = sequenceOf(TypeKind::Array, *plain.element);
+      checkExpression(argument, &list);
+      coerce(argument, list);
+      return;
+    }
+    if (plain.kind == TypeKind::Function) {
+      checkExpression(argument, &plain);
+      if (isNullish(argument->type) && plain != target) {
+        return;
+      }
+      coerce(argument, plain);
+      bool isDirect = argument->kind == ExpressionKind::Function ||
+                      (argument->kind == ExpressionKind::Identifier &&
+                       static_cast<const IdentifierExpression &>(*argument).function != nullptr);
+      if (!isDirect) {
+        throw CompileError(argument->span, "a C function can only be given a function by its name or written right here");
+      }
+      return;
+    }
+    checkExpression(argument, &target);
+    if (plain.kind != TypeKind::Pointer) {
+      coerce(argument, target);
+      return;
+    }
+    if (literalBase(argument->type)) {
+      decay(argument);
+    }
+    Type source = argument->type;
+    bool canBeNull = hasAlternative(target, Type::Null);
+    if (source == Type::Null && canBeNull) {
+      return;
+    }
+    if (source.kind == TypeKind::Union && canBeNull && isForeignValue(source)) {
+      source = withoutNullish(source);
+    }
+    if (!fitsPointer(source, plain)) {
+      coerce(argument, target);
+    }
+  }
+
+  void passVariadic(ExpressionPointer &argument) {
+    checkExpression(argument);
+    if (literalBase(argument->type)) {
+      decay(argument);
+    }
+    if (isAdaptable(*argument) && argument->constant && argument->constant->isInteger) {
+      Type target = Type::Number32;
+      if (!constantFits(*argument->constant, target)) {
+        target = Type::Number64;
+      }
+      coerce(argument, target);
+      return;
+    }
+    Type type = argument->type;
+    if (type != Type::String && type != Type::Null && !isForeignValue(type)) {
+      failForeign(type, argument->span, "passed to a C function");
+    }
+  }
+
+  Type resolveForeignCall(CallExpression &call, FunctionStatement &function) {
+    if (!call.typeArguments.empty()) {
+      throw CompileError(call.span, "'" + function.name + "' does not take type arguments");
+    }
+    size_t count = function.parameters.size();
+    if (call.arguments.size() < count || (call.arguments.size() > count && !function.isVariadic)) {
+      std::string shown = std::to_string(count);
+      if (function.isVariadic) {
+        shown = "at least " + shown;
+      }
+      if (count == 1) {
+        shown += " argument";
+      } else {
+        shown += " arguments";
+      }
+      throw CompileError(call.span, "'" + function.name + "' takes " + shown + " but got " +
+                                        std::to_string(call.arguments.size()));
+    }
+    for (size_t index = 0; index < call.arguments.size(); index++) {
+      if (index < count) {
+        passForeign(call.arguments[index], function.parameters[index].type);
+      } else {
+        passVariadic(call.arguments[index]);
+      }
+    }
+    call.callKind = CallKind::Function;
+    call.function = &function;
+    call.provided = call.arguments.size();
+    return *function.returnType;
+  }
+
+  void requireTarget(Type pointer, Span span) {
+    const Type &element = *pointer.element;
+    if (element == Type::Void) {
+      throw CompileError(span, "a 'Pointer<void>' does not say what it points to, use cast first");
+    }
+    if (isStruct(element)) {
+      requireComplete(element, span);
+      if (element.shape->members.empty()) {
+        throw CompileError(span, "the fields of '" + typeName(element) + "' are not known here");
+      }
+    }
+  }
+
+  Type resolvePointerMember(ExpressionPointer &expression) {
+    auto &member = static_cast<MemberExpression &>(*expression);
+    Type type = member.object->type;
+    if (member.property == "address") {
+      std::vector<ExpressionPointer> arguments;
+      arguments.push_back(std::move(member.object));
+      auto call = std::make_unique<CallExpression>(member.span, nullptr, std::move(arguments));
+      Type result = useBuiltin(*call, Builtin::AddressOf, Type::Unumber64);
+      expression = std::move(call);
+      return result;
+    }
+    if (member.property != "value") {
+      throw CompileError(member.span, "'" + member.property + "' does not exist on '" + typeName(type) + "'");
+    }
+    requireTarget(type, member.span);
+    ExpressionPointer start = std::make_unique<NumberExpression>(member.span, constantFromDouble(0));
+    checkPosition(start, "an index", true);
+    expression = std::make_unique<IndexExpression>(member.span, std::move(member.object), std::move(start));
+    return *type.element;
+  }
+
+  Type resolvePointerMethod(CallExpression &call, MemberExpression &member) {
+    Type type = member.object->type;
+    const std::string name = member.property;
+    call.arguments.insert(call.arguments.begin(), std::move(member.object));
+    if (name == "cast") {
+      if (call.typeArguments.size() != 1 || call.arguments.size() != 1) {
+        throw CompileError(call.span, "'cast' needs one type, such as cast<number32>()");
+      }
+      return useBuiltin(call, Builtin::PointerCast, resolvePointer(call.typeArguments[0]));
+    }
+    if (call.arguments.size() != 2 || (name != "offset" && name != "text" && name != "view")) {
+      if (name == "offset" || name == "text" || name == "view") {
+        throw CompileError(call.span, "'" + name + "' takes 1 argument");
+      }
+      throw CompileError(member.span, "'" + name + "' does not exist on '" + typeName(type) + "'");
+    }
+    checkPosition(call.arguments[1], "a position", true);
+    if (name == "text") {
+      if (!isByte(*type.element)) {
+        throw CompileError(member.span, "'text' only works on CString, not on '" + typeName(type) + "'");
+      }
+      call.isFresh = true;
+      return useBuiltin(call, Builtin::PointerText, Type::String);
+    }
+    requireTarget(type, member.span);
+    if (name == "offset") {
+      return useBuiltin(call, Builtin::PointerOffset, type);
+    }
+    if (isStruct(*type.element)) {
+      throw CompileError(member.span, "'view' does not work for C structs, use an index instead");
+    }
+    return useBuiltin(call, Builtin::PointerView, sequenceOf(TypeKind::Slice, *type.element));
+  }
+
+  Type resolvePointer(const TypeNode &node) {
+    bool outer = std::exchange(allowsStruct, true);
+    Type element = resolveType(node);
+    allowsStruct = outer;
+    if (element != Type::Void && !isForeignField(element)) {
+      failForeign(element, node.span, "used behind a pointer");
+    }
+    return sequenceOf(TypeKind::Pointer, element);
+  }
+
+  std::optional<Type> resolveForeignType(const TypeNode &node) {
+    if (isBuiltInName(node, "Pointer")) {
+      if (node.arguments.size() != 1) {
+        throw CompileError(node.span, "'Pointer' needs one type, such as Pointer<number32>");
+      }
+      return resolvePointer(node.arguments[0]);
+    }
+    if (isBuiltInName(node, "CString")) {
+      return sequenceOf(TypeKind::Pointer, Type::Unumber8);
+    }
+    if (isBuiltInName(node, "CLong")) {
+      return program.longType;
+    }
+    if (isBuiltInName(node, "CSize")) {
+      return program.sizeType;
+    }
+    if (isBuiltInName(node, "CUnsignedLong")) {
+      if (program.longType == Type::Number64) {
+        return Type::Unumber64;
+      }
+      return Type::Unumber32;
+    }
+    return std::nullopt;
   }
 
   static Type enumType(const EnumStatement &statement) {
@@ -1983,6 +2305,9 @@ private:
     if (std::optional<Type> instance = resolveInstance(node)) {
       return *instance;
     }
+    if (std::optional<Type> foreign = resolveForeignType(node)) {
+      return *foreign;
+    }
     std::optional<Type> type = typeFromName(node.name);
     Entity found = typeNamed(node.name, node.span);
     if (!found.namesType()) {
@@ -2012,6 +2337,9 @@ private:
     }
     if (!node.arguments.empty()) {
       throw CompileError(node.span, "'" + node.name + "' does not take type arguments");
+    }
+    if (isStruct(*type) && !allowsStruct) {
+      throw CompileError(node.span, "'" + node.name + "' is a C struct, so use Pointer<" + node.name + ">");
     }
     return *type;
   }
@@ -4491,6 +4819,7 @@ private:
       bool isOwned = true;
       for (Type member : type.alternatives->members) {
         isOwned = isOwned && (isNullish(member) || member == Type::String || member == Type::Allocator ||
+                              member.kind == TypeKind::Pointer ||
                               member.kind == TypeKind::Array || member.kind == TypeKind::Object ||
                               member.kind == TypeKind::Function);
       }
@@ -4499,7 +4828,7 @@ private:
       }
     }
     if (type != Type::String && type != Type::Allocator && type.kind != TypeKind::Array &&
-        type.kind != TypeKind::Object && type.kind != TypeKind::Function) {
+        type.kind != TypeKind::Object && type.kind != TypeKind::Function && type.kind != TypeKind::Pointer) {
       throw CompileError(expression.span, "only strings, arrays, objects, functions and arenas can be freed, not '" +
                                               typeName(type) + "'");
     }
@@ -4749,6 +5078,7 @@ private:
 
   Type checkExpression(ExpressionPointer &expression, const Type *expected = nullptr) {
     bool allowsPartial = std::exchange(allowsPartialThis, false);
+    bool takesStruct = std::exchange(allowsStructValue, false);
     bool wasConstant = isConstant;
     bool isWritten = expression->kind == ExpressionKind::Array || expression->kind == ExpressionKind::Object;
     isConstant = isConstant && isWritten;
@@ -4759,6 +5089,9 @@ private:
     allowsPartialThis = false;
     isConstant = wasConstant;
     expression->type = type;
+    if (isStruct(type) && !takesStruct) {
+      throw CompileError(expression->span, "a C struct cannot be used as a value, use its fields or its pointer");
+    }
     if (wasConstant && !isWritten) {
       if (std::optional<Type> literal = literalOf(*expression)) {
         expression->type = *literal;
@@ -5651,6 +5984,9 @@ private:
   }
 
   Type resolveFunctionReference(IdentifierExpression &identifier, FunctionStatement &function) {
+    if (function.isForeign) {
+      throw CompileError(identifier.span, "'" + function.name + "' is a C function, so it can only be called");
+    }
     if (function.generic) {
       throw CompileError(identifier.span, "'" + function.name + "' has type parameters, so wrap it in a function first");
     }
@@ -5857,9 +6193,13 @@ private:
       throw CompileError(member.span, "cannot find '" + static_cast<IdentifierExpression &>(*member.object).name + "'");
     }
     allowsPartialThis = true;
+    allowsStructValue = true;
     checkExpression(member.object);
     guardOptional(member.object, member.isOptional);
     Type type = member.object->type;
+    if (type.kind == TypeKind::Pointer) {
+      return resolvePointerMember(expression);
+    }
     if (type.kind == TypeKind::Object) {
       return resolveProperty(member, type);
     }
@@ -6192,7 +6532,10 @@ private:
     if (type.kind == TypeKind::Object) {
       throw CompileError(index.span, "the property name in [...] must be known here, use a Map for names that change");
     }
-    if (!isSequence(type) && type != Type::String) {
+    if (type.kind == TypeKind::Pointer) {
+      requireTarget(type, index.span);
+    }
+    if (!isSequence(type) && type != Type::String && type.kind != TypeKind::Pointer) {
       throw CompileError(index.span, "'" + typeName(type) + "' cannot be indexed");
     }
     requireElementType(*index.object);
@@ -6690,6 +7033,17 @@ private:
   }
 
   Type resolveNew(NewExpression &expression, const Type *expected) {
+    if (isBuiltInName(expression.typeNode, "Pointer")) {
+      Type type = resolveType(expression.typeNode);
+      requireTarget(type, expression.span);
+      if (expression.arguments.size() > 1) {
+        throw CompileError(expression.span, "'new Pointer' takes at most one count");
+      }
+      if (!expression.arguments.empty()) {
+        checkPosition(expression.arguments[0], "a count", true);
+      }
+      return type;
+    }
     if (expression.typeNode.name != "Array" && expression.typeNode.name != "FixedArray") {
       return resolveNewClass(expression, expected);
     }
@@ -6799,7 +7153,11 @@ private:
       throw CompileError(member.span, "cannot find '" + static_cast<IdentifierExpression &>(*member.object).name + "'");
     }
     allowsPartialThis = true;
+    allowsStructValue = true;
     Type type = checkExpression(member.object);
+    if (type.kind == TypeKind::Pointer && member.property == "value") {
+      return resolvePointerMember(target);
+    }
     if ((isSequence(type) || type == Type::String) && member.property == "length") {
       throw CompileError(member.span, "'length' cannot be changed directly");
     }
@@ -6950,6 +7308,7 @@ private:
         type = *assign.narrowed;
       }
     }
+    allowsStructValue = isStruct(type) && !assign.operation;
     checkExpression(assign.value, &type);
     if (type == Type::String && assign.operation == BinaryOperator::Add && assign.value->type != Type::Void) {
       requireText(assign.value);
@@ -6969,6 +7328,9 @@ private:
     }
     if (assign.operation) {
       checkOperands(*assign.operation, type, assign.span);
+    }
+    if (isStruct(type)) {
+      return Type::Void;
     }
     return type;
   }
@@ -7890,6 +8252,14 @@ private:
   }
 
   std::optional<Type> resolveBuiltin(CallExpression &call, const std::string &name) {
+    if (name == "CString") {
+      if (call.arguments.size() != 1) {
+        throw CompileError(call.span, "'CString' takes 1 argument");
+      }
+      checkArgument(call.arguments[0], Type::String);
+      noteBorrowed(*call.arguments[0]);
+      return useBuiltin(call, Builtin::PointerCopy, sequenceOf(TypeKind::Pointer, Type::Unumber8));
+    }
     if (name == "copyErrorText" && call.span.file == program.prelude) {
       checkArgument(call.arguments[0], Type::String);
       noteBorrowed(*call.arguments[0]);
@@ -7957,6 +8327,11 @@ private:
     if (name == "String") {
       requireCount(call, name, 1, 1);
       checkExpression(call.arguments[0]);
+      Type given = call.arguments[0]->type;
+      if (given.kind == TypeKind::Pointer && isByte(*given.element)) {
+        call.isFresh = true;
+        return useBuiltin(call, Builtin::PointerText, Type::String);
+      }
       requireText(call.arguments[0]);
       return useBuiltin(call, Builtin::ToString, Type::String);
     }
@@ -7984,6 +8359,9 @@ private:
     Type type = member.object->type;
     if (type.kind == TypeKind::Object) {
       return resolveObjectMethod(call, member);
+    }
+    if (type.kind == TypeKind::Pointer) {
+      return resolvePointerMethod(call, member);
     }
     if (type.isStep) {
       return resolveValueCall(call);
@@ -8273,6 +8651,9 @@ private:
   Type resolveFunctionCall(CallExpression &call, FunctionStatement &declared) {
     if (isEarly) {
       prepareFunction(declared);
+    }
+    if (declared.isForeign) {
+      return resolveForeignCall(call, declared);
     }
     if (program.isLibrary(declared.span.file) && declared.name == "spawn" && declared.generic && !call.arguments.empty() &&
         !program.isLibrary(call.span.file)) {

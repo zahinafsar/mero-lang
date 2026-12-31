@@ -50,7 +50,7 @@ bool mentions(const std::string &text, const std::string &name) {
 
 class Loader {
 public:
-  explicit Loader(std::vector<SourceFile> &sources) : sources(sources) {}
+  Loader(std::vector<SourceFile> &sources, bool isWeb) : sources(sources), isWeb(isWeb) {}
 
   Program run(const fs::path &input) {
     visit(input, true);
@@ -77,15 +77,27 @@ public:
 private:
   Program program;
   std::vector<SourceFile> &sources;
+  bool isWeb;
   std::map<fs::path, size_t> files;
   std::vector<fs::path> typeOnly;
 
+  struct ForeignSource {
+    std::string name;
+    fs::path file;
+  };
+
+  std::map<fs::path, ForeignSource> foreignSources;
+
   static bool isLibrary(const fs::path &path) {
-    return path.string().starts_with("<trust:");
+    return path.generic_string().starts_with("<trust:");
+  }
+
+  static bool isForeign(const fs::path &path) {
+    return path.generic_string().starts_with("<c:");
   }
 
   static fs::path keyOf(const fs::path &path) {
-    if (isLibrary(path)) {
+    if (isLibrary(path) || isForeign(path)) {
       return path;
     }
     return fs::canonical(path);
@@ -125,29 +137,46 @@ private:
 
   static SourceFile read(const fs::path &path) {
     if (isLibrary(path)) {
-      std::string name = path.string();
+      std::string name = path.generic_string();
       return {name, findLibrary(name.substr(7, name.size() - 8))->text};
     }
     std::ifstream stream(path, std::ios::binary);
     if (!stream) {
-      throw std::runtime_error("cannot read " + path.string());
+      throw std::runtime_error("cannot read " + path.generic_string());
     }
-    return {path.string(), std::string(std::istreambuf_iterator<char>(stream), {})};
+    return {path.generic_string(), std::string(std::istreambuf_iterator<char>(stream), {})};
   }
 
   void visit(const fs::path &path, bool isEvaluated) {
     size_t file = sources.size();
-    sources.push_back(read(path));
+    if (isForeign(path)) {
+      const ForeignSource &source = foreignSources.at(path);
+      sources.push_back(read(source.file));
+      if (isEvaluated) {
+        program.libraries.insert(source.name.substr(2));
+      }
+    } else {
+      sources.push_back(read(path));
+    }
     files[keyOf(path)] = file;
     program.modules.push_back(nullptr);
-    program.modules[file] = std::make_unique<Module>(parse(sources[file].text, file));
+    if (isForeign(path)) {
+      program.modules[file] =
+          std::make_unique<Module>(parseForeign(sources[file].text, file, foreignSources.at(path).name));
+    } else {
+      program.modules[file] = std::make_unique<Module>(parse(sources[file].text, file));
+    }
     program.usesThreads = program.usesThreads || path == "<trust:thread>";
     program.usesSecurity = program.usesSecurity || path == "<trust:tls>" || path == "<trust:crypto>";
     Module &module = *program.modules[file];
     module.isEvaluated = isEvaluated || isLibrary(path);
     module.isLibrary = isLibrary(path);
     for (ModuleRequest &request : module.requests) {
-      request.path = resolve(path, request);
+      if (request.specifier.starts_with("c:")) {
+        request.path = resolveForeign(path, module, request);
+      } else {
+        request.path = resolve(path, request);
+      }
       if (request.isTypeOnly) {
         typeOnly.push_back(request.path);
       } else if (!files.contains(keyOf(request.path))) {
@@ -157,13 +186,49 @@ private:
     program.order.push_back(file);
   }
 
+  fs::path resolveForeign(const fs::path &importer, const Module &module, const ModuleRequest &request) {
+#ifdef __EMSCRIPTEN__
+    throw CompileError(request.span, "C libraries do not work in the browser");
+#endif
+    const std::string &name = request.specifier;
+    fs::path home = importer;
+    if (isForeign(importer)) {
+      home = foreignSources.at(importer).file;
+    }
+    std::optional<fs::path> found;
+    if (module.foreignModules.contains(name) || (isForeign(importer) && declaresForeign(home, name))) {
+      found = home;
+    }
+    std::error_code ignored;
+    fs::path folder = fs::absolute(home).lexically_normal().parent_path();
+    while (!found) {
+      fs::path candidate = folder / (name.substr(2) + ".d.ts");
+      if (fs::is_regular_file(candidate, ignored) && declaresForeign(candidate, name)) {
+        found = candidate.lexically_proximate(fs::current_path());
+      }
+      if (folder == folder.parent_path()) {
+        break;
+      }
+      folder = folder.parent_path();
+    }
+    if (!found) {
+      throw CompileError(request.span, "cannot find the declarations of '" + name + "', write them in " +
+                                           name.substr(2) + ".d.ts as declare module \"" + name + "\" { ... }");
+    }
+    fs::path key = "<" + name + ">" + fs::canonical(*found).generic_string();
+    foreignSources[key] = {name, *found};
+    return key;
+  }
+
+  static bool declaresForeign(const fs::path &path, const std::string &name) {
+    return parse(read(path).text, 0).foreignModules.contains(name);
+  }
+
   fs::path resolveLibrary(const std::string &name, Span span) const {
     std::optional<LibraryFile> found = findLibrary(name);
-#ifdef __EMSCRIPTEN__
-    if (name == "net" || name == "tls" || name == "http" || name == "crypto") {
-      throw CompileError(span, "'trust:" + name + "' does not work in the browser");
+    if (isWeb && (name == "net" || name == "tls" || name == "http" || name == "crypto")) {
+      throw CompileError(span, "'trust:" + name + "' does not work in WebAssembly");
     }
-#endif
     if (found && (!hiddenLibraries.contains(name) || isLibrary(sources[span.file].path))) {
       return found->path;
     }
@@ -201,8 +266,8 @@ private:
 
 }
 
-Program load(const fs::path &input, std::vector<SourceFile> &sources) {
-  return Loader(sources).run(input);
+Program load(const fs::path &input, std::vector<SourceFile> &sources, bool isWeb) {
+  return Loader(sources, isWeb).run(input);
 }
 
 }

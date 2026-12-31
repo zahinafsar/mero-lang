@@ -1,3 +1,4 @@
+#include "lock.hpp"
 #include "tasks.hpp"
 
 #include "system.hpp"
@@ -7,14 +8,18 @@
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
-#include <mutex>
 #include <utility>
 #include <vector>
 
 #include <time.h>
 #include <unistd.h>
 
-#ifndef __wasm__
+#ifdef _WIN32
+#include "windows.hpp"
+#elif defined(__linux__)
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+#elif !defined(__wasm__)
 #include <sys/event.h>
 #include <sys/types.h>
 #endif
@@ -42,6 +47,14 @@ struct Arrival {
   int32_t signal;
 };
 
+void closeDescriptor(int descriptor) {
+#ifdef _WIN32
+  closesocket(static_cast<SOCKET>(descriptor));
+#else
+  close(descriptor);
+#endif
+}
+
 struct Loop {
   Task *current = nullptr;
   Task *first = nullptr;
@@ -54,9 +67,11 @@ struct Loop {
   size_t waits = 0;
   size_t jobs = 0;
   int queue = -1;
+  int bell = -1;
+  std::vector<Watch *> watches;
   bool isWakeable = false;
   uint32_t turns = 0;
-  std::mutex guard;
+  Lock guard;
   std::vector<Arrival> arrivals;
   std::vector<Watch *> closed;
   Clock clock;
@@ -66,6 +81,9 @@ struct Loop {
   ~Loop() {
     if (queue != -1) {
       close(queue);
+    }
+    if (bell != -1) {
+      closeDescriptor(bell);
     }
   }
 };
@@ -227,7 +245,7 @@ void pollEvents(double milliseconds) {
 void takeArrivals() {
   std::vector<Arrival> arrivals;
   {
-    std::lock_guard<std::mutex> lock(loop.guard);
+    std::lock_guard<Lock> lock(loop.guard);
     arrivals.swap(loop.arrivals);
     acquireClock(loop.clock);
   }
@@ -236,6 +254,103 @@ void takeArrivals() {
     wakeTask(arrival.task, arrival.signal);
   }
 }
+
+#ifdef _WIN32
+
+void pollEvents(double milliseconds) {
+  std::vector<WSAPOLLFD> waiting;
+  std::vector<Watch *> owners;
+  if (loop.bell != -1) {
+    waiting.push_back({static_cast<SOCKET>(loop.bell), POLLRDNORM, 0});
+    owners.push_back(nullptr);
+  }
+  for (Watch *watch : loop.watches) {
+    SHORT wanted = 0;
+    if (watch->reader != nullptr) {
+      wanted |= POLLRDNORM;
+    }
+    if (watch->writer != nullptr) {
+      wanted |= POLLWRNORM;
+    }
+    if (wanted != 0) {
+      waiting.push_back({static_cast<SOCKET>(watch->descriptor), wanted, 0});
+      owners.push_back(watch);
+    }
+  }
+  int rest = -1;
+  if (milliseconds >= 0) {
+    rest = static_cast<int>(std::ceil(std::min(milliseconds, 86400000.0)));
+  }
+  if (waiting.empty()) {
+    Sleep(static_cast<DWORD>(std::max(rest, 0)));
+    return;
+  }
+  if (WSAPoll(waiting.data(), static_cast<ULONG>(waiting.size()), rest) <= 0) {
+    return;
+  }
+  for (size_t index = 0; index < waiting.size(); index++) {
+    SHORT found = waiting[index].revents;
+    Watch *watch = owners[index];
+    if (found == 0) {
+      continue;
+    }
+    if (watch == nullptr) {
+      char rings[64];
+      while (recv(static_cast<SOCKET>(loop.bell), rings, sizeof(rings), 0) > 0) {
+      }
+      takeArrivals();
+      continue;
+    }
+    bool isBroken = (found & (POLLERR | POLLHUP | POLLNVAL)) != 0;
+    if (watch->descriptor != -1 && watch->reader != nullptr && (isBroken || (found & POLLRDNORM) != 0)) {
+      fireWatch(watch, false, SignalReady);
+    }
+    if (watch->descriptor != -1 && watch->writer != nullptr && (isBroken || (found & POLLWRNORM) != 0)) {
+      fireWatch(watch, true, SignalReady);
+    }
+  }
+}
+
+#elif defined(__linux__)
+
+int eventQueue() {
+  if (loop.queue == -1) {
+    loop.queue = epoll_create1(EPOLL_CLOEXEC);
+    if (loop.queue == -1) {
+      fail("the system has no event queue left", librarySite());
+    }
+  }
+  return loop.queue;
+}
+
+void pollEvents(double milliseconds) {
+  epoll_event events[256];
+  int rest = -1;
+  if (milliseconds >= 0) {
+    rest = static_cast<int>(std::ceil(std::min(milliseconds, 86400000.0)));
+  }
+  int count = epoll_wait(eventQueue(), events, 256, rest);
+  for (int index = 0; index < count; index++) {
+    const epoll_event &event = events[index];
+    auto *watch = static_cast<Watch *>(event.data.ptr);
+    if (watch == nullptr) {
+      uint64_t rings = 0;
+      while (read(loop.bell, &rings, sizeof(rings)) == -1 && errno == EINTR) {
+      }
+      takeArrivals();
+      continue;
+    }
+    bool isBroken = (event.events & (EPOLLERR | EPOLLHUP)) != 0;
+    if (watch->descriptor != -1 && (isBroken || (event.events & (EPOLLIN | EPOLLRDHUP)) != 0)) {
+      fireWatch(watch, false, SignalReady);
+    }
+    if (watch->descriptor != -1 && (isBroken || (event.events & EPOLLOUT) != 0)) {
+      fireWatch(watch, true, SignalReady);
+    }
+  }
+}
+
+#else
 
 int eventQueue() {
   if (loop.queue == -1) {
@@ -273,6 +388,8 @@ void pollEvents(double milliseconds) {
 
 #endif
 
+#endif
+
 void releaseClosed() {
   for (Watch *watch : loop.closed) {
     if (!watch->isQueued) {
@@ -289,7 +406,7 @@ bool runUntil(const Task *target) {
         return true;
       }
       resumeTask(task);
-      if ((++loop.turns & 255) == 0 && loop.queue != -1) {
+      if ((++loop.turns & 255) == 0 && (loop.queue != -1 || !loop.watches.empty())) {
         pollEvents(0);
       }
     }
@@ -333,7 +450,96 @@ double steadyTime() {
   return static_cast<double>(now.tv_sec) * 1000 + static_cast<double>(now.tv_nsec) / 1e6;
 }
 
-#ifndef __wasm__
+#ifdef _WIN32
+
+void hearWatch(Watch *watch, bool) {
+  if (!watch->hearsReads) {
+    watch->hearsReads = true;
+    loop.watches.push_back(watch);
+  }
+}
+
+void beginJob() {
+  if (!loop.isWakeable) {
+    loop.isWakeable = true;
+    startSockets();
+    SOCKET bell = socket(AF_INET, SOCK_DGRAM, 0);
+    sockaddr_in address = {};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int size = sizeof(address);
+    u_long on = 1;
+    bool isReady = bell != INVALID_SOCKET && bind(bell, reinterpret_cast<sockaddr *>(&address), size) == 0 &&
+                   getsockname(bell, reinterpret_cast<sockaddr *>(&address), &size) == 0 &&
+                   connect(bell, reinterpret_cast<sockaddr *>(&address), size) == 0 &&
+                   ioctlsocket(bell, FIONBIO, &on) == 0;
+    if (!isReady) {
+      fail("the system has no event queue left", librarySite());
+    }
+    loop.bell = static_cast<int>(bell);
+  }
+  loop.jobs++;
+}
+
+void finishJob(Loop *target, Task *task, int32_t signal) {
+  std::lock_guard<Lock> lock(target->guard);
+  target->arrivals.push_back({task, signal});
+  releaseClock(target->clock);
+  send(static_cast<SOCKET>(target->bell), "!", 1, 0);
+}
+
+#elif defined(__linux__)
+
+void hearWatch(Watch *watch, bool writes) {
+  bool *isHeard = &watch->hearsReads;
+  if (writes) {
+    isHeard = &watch->hearsWrites;
+  }
+  if (*isHeard) {
+    return;
+  }
+  int operation = EPOLL_CTL_ADD;
+  if (watch->hearsReads || watch->hearsWrites) {
+    operation = EPOLL_CTL_MOD;
+  }
+  *isHeard = true;
+  epoll_event event = {};
+  event.events = EPOLLET;
+  if (watch->hearsReads) {
+    event.events |= EPOLLIN | EPOLLRDHUP;
+  }
+  if (watch->hearsWrites) {
+    event.events |= EPOLLOUT;
+  }
+  event.data.ptr = watch;
+  if (epoll_ctl(eventQueue(), operation, watch->descriptor, &event) != 0) {
+    fail("the system cannot watch another connection", librarySite());
+  }
+}
+
+void beginJob() {
+  if (!loop.isWakeable) {
+    loop.isWakeable = true;
+    loop.bell = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    epoll_event event = {};
+    event.events = EPOLLIN | EPOLLET;
+    if (loop.bell == -1 || epoll_ctl(eventQueue(), EPOLL_CTL_ADD, loop.bell, &event) != 0) {
+      fail("the system has no event queue left", librarySite());
+    }
+  }
+  loop.jobs++;
+}
+
+void finishJob(Loop *target, Task *task, int32_t signal) {
+  std::lock_guard<Lock> lock(target->guard);
+  target->arrivals.push_back({task, signal});
+  releaseClock(target->clock);
+  uint64_t ring = 1;
+  while (write(target->bell, &ring, sizeof(ring)) == -1 && errno == EINTR) {
+  }
+}
+
+#elif !defined(__wasm__)
 
 void hearWatch(Watch *watch, bool writes) {
   bool *isHeard = &watch->hearsReads;
@@ -364,7 +570,7 @@ void beginJob() {
 }
 
 void finishJob(Loop *target, Task *task, int32_t signal) {
-  std::lock_guard<std::mutex> lock(target->guard);
+  std::lock_guard<Lock> lock(target->guard);
   target->arrivals.push_back({task, signal});
   releaseClock(target->clock);
   struct kevent change;
@@ -389,7 +595,10 @@ void interruptWatch(Watch *watch, int32_t signal) {
 void closeWatch(Watch *watch) {
   interruptWatch(watch, SignalClosed);
   if (watch->descriptor != -1) {
-    close(watch->descriptor);
+    if (watch->hearsReads) {
+      std::erase(loop.watches, watch);
+    }
+    closeDescriptor(watch->descriptor);
     watch->descriptor = -1;
   }
   loop.closed.push_back(watch);

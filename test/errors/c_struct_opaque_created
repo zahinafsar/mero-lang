@@ -1,0 +1,12 @@
+#write test.ts {
+import { file } from "c:c";
+
+declare module "c:c" {
+  interface file {}
+}
+
+using slot = new Pointer<file>();
+#}
+#check errors {
+test.ts:7:14: error: the fields of 'file' are not known here
+#}

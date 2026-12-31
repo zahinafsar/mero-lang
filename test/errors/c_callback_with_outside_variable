@@ -1,0 +1,17 @@
+#write test.ts {
+import { atexit } from "c:c";
+
+declare module "c:c" {
+  function atexit(done: () => void): number32;
+}
+
+function start(name: string): void {
+  atexit(() => {
+    console.log(name);
+  });
+}
+start("a");
+#}
+#check errors {
+test.ts:8:10: error: a function given to C cannot use outside variables
+#}

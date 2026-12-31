@@ -1,22 +1,29 @@
 #include "net.hpp"
 
+#include "platform.hpp"
 #include "system.hpp"
 
 #ifndef __wasm__
 
 #include <algorithm>
-#include <arpa/inet.h>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <memory>
+#include <pthread.h>
+
+#ifdef _WIN32
+#include "windows.hpp"
+#include <mstcpip.h>
+#else
+#include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
-#include <pthread.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 namespace trust {
 
@@ -114,7 +121,50 @@ Datagrams &datagramsOf(uint64_t handle) {
   return *reinterpret_cast<Datagrams *>(static_cast<uintptr_t>(handle));
 }
 
+#ifdef _WIN32
+
+using OptionValue = const char *;
+
+void closeSocket(int descriptor) {
+  closesocket(static_cast<SOCKET>(descriptor));
+}
+
+void prepareSocket(int descriptor) {
+  u_long on = 1;
+  ioctlsocket(static_cast<SOCKET>(descriptor), FIONBIO, &on);
+}
+
+#else
+
+using OptionValue = const void *;
+
+void startSockets() {}
+
+bool failSocket() {
+  return false;
+}
+
+void closeSocket(int descriptor) {
+  close(descriptor);
+}
+
+void prepareSocket(int descriptor) {
+  fcntl(descriptor, F_SETFD, FD_CLOEXEC);
+  fcntl(descriptor, F_SETFL, O_NONBLOCK);
+#ifdef SO_NOSIGPIPE
+  int on = 1;
+  setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
+}
+
+#endif
+
+void setOption(int descriptor, int level, int option, int value) {
+  setsockopt(descriptor, level, option, reinterpret_cast<OptionValue>(&value), sizeof(value));
+}
+
 int resolve(Lookup &lookup, int flags) {
+  startSockets();
   addrinfo hints = {};
   hints.ai_socktype = SOCK_STREAM;
   hints.ai_flags = flags | AI_NUMERICSERV;
@@ -146,21 +196,18 @@ bool isWaiting(int code) {
 }
 
 int openSocket(int family, int type) {
-  int descriptor = socket(family, type, 0);
+  int descriptor = static_cast<int>(socket(family, type, 0));
   if (descriptor == -1) {
+    failSocket();
     setFailure(errno);
     return -1;
   }
-  fcntl(descriptor, F_SETFD, FD_CLOEXEC);
-  fcntl(descriptor, F_SETFL, O_NONBLOCK);
-  int on = 1;
-  setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+  prepareSocket(descriptor);
   return descriptor;
 }
 
 void sendAtOnce(int descriptor) {
-  int on = 1;
-  setsockopt(descriptor, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+  setOption(descriptor, IPPROTO_TCP, TCP_NODELAY, 1);
 }
 
 Stream *createStream(int descriptor) {
@@ -211,13 +258,15 @@ int bindSocket(const char *host, int64_t length, double port, int type) {
   const addrinfo &entry = *lookup.list[0];
   int descriptor = openSocket(entry.ai_family, type);
   if (descriptor != -1) {
-    int on = 1;
+#ifndef _WIN32
     if (type == SOCK_STREAM) {
-      setsockopt(descriptor, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+      setOption(descriptor, SOL_SOCKET, SO_REUSEADDR, 1);
     }
+#endif
     if (bind(descriptor, entry.ai_addr, entry.ai_addrlen) != 0) {
+      failSocket();
       setFailure(errno);
-      close(descriptor);
+      closeSocket(descriptor);
       descriptor = -1;
     }
   }
@@ -227,9 +276,35 @@ int bindSocket(const char *host, int64_t length, double port, int type) {
 
 }
 
+int64_t receiveBytes(int descriptor, char *data, size_t size) {
+#ifdef _WIN32
+  int count = recv(static_cast<SOCKET>(descriptor), data, static_cast<int>(std::min<size_t>(size, 1 << 30)), 0);
+  if (count < 0) {
+    failSocket();
+  }
+  return count;
+#else
+  return recv(descriptor, data, size, 0);
+#endif
+}
+
+int64_t sendBytes(int descriptor, const char *data, size_t size) {
+#ifdef _WIN32
+  int count = send(static_cast<SOCKET>(descriptor), data, static_cast<int>(std::min<size_t>(size, 1 << 30)), 0);
+  if (count < 0) {
+    failSocket();
+  }
+  return count;
+#elif defined(SO_NOSIGPIPE)
+  return send(descriptor, data, size, 0);
+#else
+  return send(descriptor, data, size, MSG_NOSIGNAL);
+#endif
+}
+
 int64_t readSocket(Stream &stream, char *data, size_t size) {
   while (true) {
-    ssize_t count = read(stream.watch->descriptor, data, size);
+    int64_t count = receiveBytes(stream.watch->descriptor, data, size);
     if (count >= 0) {
       return count;
     }
@@ -245,7 +320,7 @@ int64_t readSocket(Stream &stream, char *data, size_t size) {
 
 int64_t writeSocket(Stream &stream, const char *data, size_t size) {
   while (true) {
-    ssize_t count = write(stream.watch->descriptor, data, size);
+    int64_t count = sendBytes(stream.watch->descriptor, data, size);
     if (count >= 0) {
       return count;
     }
@@ -321,15 +396,13 @@ void destroyStream(Stream &stream) {
 
 uint64_t acceptFrom(Stream &listener) {
   while (true) {
-    int descriptor = accept(listener.watch->descriptor, nullptr, nullptr);
+    int descriptor = static_cast<int>(accept(listener.watch->descriptor, nullptr, nullptr));
     if (descriptor != -1) {
-      fcntl(descriptor, F_SETFD, FD_CLOEXEC);
-      fcntl(descriptor, F_SETFL, O_NONBLOCK);
-      int on = 1;
-      setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+      prepareSocket(descriptor);
       sendAtOnce(descriptor);
       return handleOf(createStream(descriptor));
     }
+    failSocket();
     if (isWaiting(errno)) {
       return 0;
     }
@@ -399,7 +472,7 @@ Text trust_lookup_address(uint64_t handle, int32_t index) {
   const addrinfo &entry = *lookupOf(handle).list[static_cast<size_t>(index)];
   Peer peer;
   std::memcpy(&peer.address, entry.ai_addr, entry.ai_addrlen);
-  peer.length = entry.ai_addrlen;
+  peer.length = static_cast<socklen_t>(entry.ai_addrlen);
   return addressText(peer);
 }
 
@@ -419,9 +492,10 @@ uint64_t trust_open_connection(uint64_t handle, int32_t index) {
     return 0;
   }
   sendAtOnce(descriptor);
-  if (connect(descriptor, entry.ai_addr, entry.ai_addrlen) != 0 && errno != EINPROGRESS && errno != EINTR) {
+  bool isOpen = connect(descriptor, entry.ai_addr, entry.ai_addrlen) == 0 || failSocket();
+  if (!isOpen && errno != EINPROGRESS && errno != EINTR && !(isWindows() && errno == EAGAIN)) {
     setFailure(errno);
-    close(descriptor);
+    closeSocket(descriptor);
     return 0;
   }
   return handleOf(createStream(descriptor));
@@ -431,7 +505,14 @@ void trust_check_connection(uint64_t handle) {
   clearFailure();
   int code = 0;
   socklen_t size = sizeof(code);
-  getsockopt(streamOf(handle).watch->descriptor, SOL_SOCKET, SO_ERROR, &code, &size);
+  getsockopt(streamOf(handle).watch->descriptor, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&code), &size);
+#ifdef _WIN32
+  if (code != 0) {
+    WSASetLastError(code);
+    failSocket();
+    code = errno;
+  }
+#endif
   if (code != 0) {
     setFailure(code);
   }
@@ -444,8 +525,9 @@ uint64_t trust_open_listener(const char *host, int64_t length, double port, doub
     return 0;
   }
   if (listen(descriptor, static_cast<int>(backlog)) != 0) {
+    failSocket();
     setFailure(errno);
-    close(descriptor);
+    closeSocket(descriptor);
     return 0;
   }
   return handleOf(createStream(descriptor));
@@ -561,7 +643,11 @@ void trust_end_stream(uint64_t handle) {
     stream.cipher->close(stream);
     stream.cipher = nullptr;
   }
+#ifdef _WIN32
+  shutdown(static_cast<SOCKET>(stream.watch->descriptor), SD_SEND);
+#else
   shutdown(stream.watch->descriptor, SHUT_WR);
+#endif
 }
 
 void trust_close_stream(uint64_t handle) {
@@ -607,6 +693,10 @@ int32_t trust_receive_datagram(uint64_t handle) {
       datagrams.length = static_cast<size_t>(count);
       return 1;
     }
+    failSocket();
+    if (isWindows() && errno == ECONNRESET) {
+      continue;
+    }
     if (isWaiting(errno)) {
       return 0;
     }
@@ -646,6 +736,7 @@ int32_t trust_send_datagram(uint64_t handle, uint64_t lookup, const char *data, 
       if (sendto(descriptor, data, static_cast<size_t>(length), 0, entry->ai_addr, entry->ai_addrlen) >= 0) {
         return 1;
       }
+      failSocket();
       if (isWaiting(errno) || errno == ENOBUFS) {
         return 0;
       }

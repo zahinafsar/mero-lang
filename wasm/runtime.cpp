@@ -48,14 +48,6 @@ int __syscall_unlinkat(int, const char *, int) {
 
 void __wasm_call_ctors();
 
-int32_t trust_to_int32(double value) {
-  if (!std::isfinite(value)) {
-    return 0;
-  }
-  double rest = std::fmod(value, 4294967296.0);
-  return static_cast<int32_t>(static_cast<uint32_t>(static_cast<int64_t>(rest)));
-}
-
 void emscripten_notify_memory_growth(size_t) {}
 
 void trust_flush() {

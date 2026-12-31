@@ -11,7 +11,12 @@
 #include <string_view>
 #include <vector>
 
+#ifndef _WIN32
 #include <sys/random.h>
+#else
+#include "windows.hpp"
+#include <bcrypt.h>
+#endif
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -25,7 +30,13 @@ thread_local uint64_t randomState[4];
 thread_local bool isSeeded = false;
 
 void fillRandom(void *target, size_t size) {
-  if (getentropy(target, size) != 0) {
+#ifdef _WIN32
+  bool isFilled = BCryptGenRandom(nullptr, static_cast<PUCHAR>(target), static_cast<ULONG>(size),
+                                  BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+#else
+  bool isFilled = getentropy(target, size) == 0;
+#endif
+  if (!isFilled) {
     std::string_view message = "the operating system gave no random numbers";
     trust_panic_with(message.data(), static_cast<int64_t>(message.size()));
   }
@@ -59,13 +70,22 @@ int32_t toInt32(double value) {
 tm localParts(double milliseconds) {
   auto seconds = static_cast<time_t>(std::floor(milliseconds / 1000));
   tm parts = {};
+#ifdef _WIN32
+  seconds = std::max<time_t>(seconds, 0);
+  localtime_s(&parts, &seconds);
+#else
   localtime_r(&seconds, &parts);
+#endif
   return parts;
 }
 
 }
 
 extern "C" {
+
+int32_t trust_to_int32(double value) {
+  return toInt32(value);
+}
 
 double trust_floor(double value) {
   return std::floor(value);
@@ -114,7 +134,14 @@ double trust_maximum(double left, double right) {
 }
 
 double trust_cbrt(double value) {
-  return std::cbrt(value);
+  double root = std::cbrt(value);
+#ifdef __GLIBC__
+  double whole = std::round(root);
+  if (whole * whole * whole == value) {
+    return whole;
+  }
+#endif
+  return root;
 }
 
 double trust_sin(double value) {
@@ -246,7 +273,13 @@ double trust_monotonic_time() {
 }
 
 double trust_zone_offset(double milliseconds) {
+#ifdef _WIN32
+  tm parts = localParts(milliseconds);
+  double seconds = std::max(std::floor(milliseconds / 1000), 0.0);
+  return (static_cast<double>(_mkgmtime(&parts)) - seconds) * 1000;
+#else
   return static_cast<double>(localParts(milliseconds).tm_gmtoff) * 1000;
+#endif
 }
 
 double trust_zone_offset_of_local(double milliseconds) {
@@ -262,10 +295,17 @@ double trust_zone_offset_of_local(double milliseconds) {
 
 Text trust_zone_name(double milliseconds) {
   tm parts = localParts(milliseconds);
+#ifdef _WIN32
+  char name[128] = {};
+  size_t size = 0;
+  _get_tzname(&size, name, sizeof(name), parts.tm_isdst > 0);
+  return copyText(name);
+#else
   if (parts.tm_zone == nullptr) {
     return staticText("UTC");
   }
   return copyText(parts.tm_zone);
+#endif
 }
 
 }

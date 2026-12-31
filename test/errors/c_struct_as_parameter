@@ -1,0 +1,14 @@
+#write test.ts {
+import { pair } from "c:c";
+
+declare module "c:c" {
+  interface pair {
+    left: number32;
+  }
+}
+
+function use(value: pair): void {}
+#}
+#check errors {
+test.ts:9:21: error: 'pair' is a C struct, so use Pointer<pair>
+#}

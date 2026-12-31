@@ -1,0 +1,12 @@
+#modes debug
+#write test.ts {
+const slot = new Pointer<number32>(4);
+console.log(slot[3]);
+#}
+#check debug stdout {
+0
+#}
+#check debug leak {
+leak: 1 allocation was never freed
+  at test.ts:1:14
+#}

@@ -1,11 +1,18 @@
 #include "../net.hpp"
 #include "../system.hpp"
 
-#include <arpa/inet.h>
 #include <cerrno>
 #include <climits>
 #include <cstring>
 #include <string>
+
+#ifdef _WIN32
+#include "../windows.hpp"
+#include <io.h>
+#else
+#include <arpa/inet.h>
+#include <unistd.h>
+#endif
 
 #include <openssl/err.h>
 #include <openssl/ssl.h>
@@ -15,7 +22,26 @@ using namespace trust;
 
 namespace {
 
-constexpr const char *systemAuthorities = "/etc/ssl/cert.pem";
+#ifndef _WIN32
+
+const char *const systemAuthorities[] = {
+    "/etc/ssl/cert.pem",
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+};
+
+std::string findAuthorities() {
+  for (const char *path : systemAuthorities) {
+    if (access(path, R_OK) == 0) {
+      return path;
+    }
+  }
+  return systemAuthorities[0];
+}
+
+#endif
 
 SSL *sessionOf(Stream &stream) {
   return static_cast<SSL *>(stream.session);
@@ -114,6 +140,57 @@ void closeSession(Stream &stream) {
   stream.session = nullptr;
 }
 
+int descriptorOf(BIO *link) {
+  return static_cast<int>(reinterpret_cast<intptr_t>(BIO_get_data(link)));
+}
+
+int receiveCipher(BIO *link, char *data, int size) {
+  BIO_clear_retry_flags(link);
+  int64_t count = receiveBytes(descriptorOf(link), data, static_cast<size_t>(size));
+  if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+    BIO_set_retry_read(link);
+  } else if (count == 0) {
+    BIO_set_flags(link, BIO_FLAGS_IN_EOF);
+  }
+  return static_cast<int>(count);
+}
+
+int sendCipher(BIO *link, const char *data, int size) {
+  BIO_clear_retry_flags(link);
+  int64_t count = sendBytes(descriptorOf(link), data, static_cast<size_t>(size));
+  if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+    BIO_set_retry_write(link);
+  }
+  return static_cast<int>(count);
+}
+
+long controlCipher(BIO *link, int command, long, void *) {
+  if (command == BIO_CTRL_FLUSH) {
+    return 1;
+  }
+  if (command == BIO_CTRL_EOF && BIO_test_flags(link, BIO_FLAGS_IN_EOF) != 0) {
+    return 1;
+  }
+  return 0;
+}
+
+void attachSocket(SSL *session, int descriptor) {
+  static BIO_METHOD *const method = [] {
+    BIO_METHOD *result = BIO_meth_new(BIO_get_new_index() | BIO_TYPE_SOURCE_SINK, "trust");
+    BIO_meth_set_read(result, receiveCipher);
+    BIO_meth_set_write(result, sendCipher);
+    BIO_meth_set_ctrl(result, controlCipher);
+    return result;
+  }();
+  BIO *link = BIO_new(method);
+  if (link == nullptr) {
+    fail("out of memory", librarySite());
+  }
+  BIO_set_data(link, reinterpret_cast<void *>(static_cast<intptr_t>(descriptor)));
+  BIO_set_init(link, 1);
+  SSL_set_bio(session, link, link);
+}
+
 const Cipher tlsCipher = {readSession, writeSession, closeSession};
 
 void acceptSession(uint64_t handle, uint64_t context) {
@@ -122,7 +199,7 @@ void acceptSession(uint64_t handle, uint64_t context) {
   if (session == nullptr) {
     fail("out of memory", librarySite());
   }
-  SSL_set_fd(session, stream.watch->descriptor);
+  attachSocket(session, stream.watch->descriptor);
   SSL_set_accept_state(session);
   stream.session = session;
   stream.cipher = &tlsCipher;
@@ -174,9 +251,21 @@ uint64_t trust_create_tls_client(const char *authorities, int64_t length) {
     return 0;
   }
   std::string path(authorities, static_cast<size_t>(length));
+#ifdef _WIN32
   if (path.empty()) {
-    path = systemAuthorities;
+    if (SSL_CTX_load_verify_store(context, "org.openssl.winstore://") != 1) {
+      failTls("cannot read the certificates of Windows");
+      SSL_CTX_free(context);
+      return 0;
+    }
+    SSL_CTX_set_verify(context, SSL_VERIFY_PEER, nullptr);
+    return reinterpret_cast<uintptr_t>(context);
   }
+#else
+  if (path.empty()) {
+    path = findAuthorities();
+  }
+#endif
   if (SSL_CTX_load_verify_file(context, path.c_str()) != 1) {
     failTls("cannot read the certificates in '" + path + "'");
     SSL_CTX_free(context);
@@ -232,7 +321,7 @@ void trust_connect_tls(uint64_t handle, uint64_t context, const char *host, int6
     SSL_set_hostflags(session, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
     SSL_set1_host(session, name.c_str());
   }
-  SSL_set_fd(session, stream.watch->descriptor);
+  attachSocket(session, stream.watch->descriptor);
   SSL_set_connect_state(session);
   stream.session = session;
   stream.cipher = &tlsCipher;

@@ -138,16 +138,16 @@ Release:
 - [ ] `trust test`
 - [ ] Profiling guide or built-in profiler support
 
-### 7. Platforms and C interop
+### 7. Platforms and C interop (done)
 
-- [ ] Call C functions and link C libraries
-- [ ] Export trust functions to C, build static and shared libraries
-- [ ] C-compatible struct layout and raw pointers
-- [ ] Linux x86-64 and arm64, including fully static binaries
-- [ ] macOS x86-64
-- [ ] Windows x86-64
-- [ ] Cross-compilation
-- [ ] WebAssembly
+- [x] Call C functions and link C libraries
+- [x] Export trust functions to C, build static and shared libraries
+- [x] C-compatible struct layout and raw pointers
+- [x] Linux x86-64 and arm64, including fully static binaries
+- [x] macOS x86-64
+- [x] Windows x86-64
+- [x] Cross-compilation
+- [x] WebAssembly
 
 ### 8. Concurrency and servers (done)
 
@@ -226,5 +226,7 @@ All of these must be true before 1.0:
 - An error that `catch` received cannot be kept or passed to `reject`, because `catch` frees it
 - HTTP has no HTTP/2, WebSockets, compression or streamed bodies
 - Data races are only found in debug builds, and only in code that ran
-- Release binaries carry Homebrew's OpenSSL, which is built for the macOS version it was installed on
+- C structs cannot be passed by value, and there are no C unions, bit fields or packed structs
+- Windows programs and the Windows compiler are tested under Wine and in CI, not yet on many real computers
+- WebAssembly programs have no threads, sockets or cryptography
 - `%` on plain `number` is about 14 times slower than in Node

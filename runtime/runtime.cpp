@@ -518,11 +518,19 @@ void trust_print_space() {
 }
 
 void trust_lock_output() {
+#ifdef _WIN32
+  _lock_file(stdout);
+#elif !defined(__wasm__)
   flockfile(stdout);
+#endif
 }
 
 void trust_unlock_output() {
+#ifdef _WIN32
+  _unlock_file(stdout);
+#elif !defined(__wasm__)
   funlockfile(stdout);
+#endif
 }
 
 void trust_print_error() {
@@ -589,11 +597,19 @@ int64_t trust_index_of(const char *data, int64_t length, const char *search, int
   if (searchLength > length - from) {
     return -1;
   }
+#ifdef _WIN32
+  size_t position = viewOf(data, length).find(viewOf(search, searchLength), static_cast<size_t>(from));
+  if (position == std::string_view::npos) {
+    return -1;
+  }
+  return static_cast<int64_t>(position);
+#else
   const void *found = memmem(data + from, static_cast<size_t>(length - from), search, static_cast<size_t>(searchLength));
   if (found == nullptr) {
     return -1;
   }
   return static_cast<const char *>(found) - data;
+#endif
 }
 
 int32_t trust_starts_with(const char *data, int64_t length, const char *search, int64_t searchLength) {

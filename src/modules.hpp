@@ -7,6 +7,6 @@
 
 namespace trust {
 
-Program load(const std::filesystem::path &input, std::vector<SourceFile> &sources);
+Program load(const std::filesystem::path &input, std::vector<SourceFile> &sources, bool isWeb);
 
 }

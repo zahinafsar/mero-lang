@@ -1,20 +1,22 @@
 #include "checker.hpp"
 #include "codegen.hpp"
+#include "linker.hpp"
 #include "modules.hpp"
+#include "process.hpp"
 
-#include <csignal>
-#include <cstdio>
-#include <cstring>
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <optional>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
-#include <mach-o/dyld.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
-extern char **environ;
+#include <llvm/ADT/SmallString.h>
+#include <llvm/Support/FileSystem.h>
+#include <llvm/Support/InitLLVM.h>
 
 namespace {
 
@@ -28,27 +30,29 @@ const char *usage = "Usage: trust run <file.ts> [options] [-- <program arguments
                     "  -o <path>        where to write the program, only for build\n"
                     "  --release        optimize for speed\n"
                     "  --release-fast   optimize for speed and drop array bounds checks\n"
-                    "  --native         tune for this exact CPU\n";
+                    "  --native         tune for this exact CPU\n"
+                    "  --target <name>  build for another platform\n"
+                    "  --library <kind> build a C library, static or shared, with a header file\n"
+                    "  --library-path <folder>  also look for C libraries here\n"
+                    "  --link <file>    add a C object file or library\n";
 
 struct Arguments {
   fs::path input;
-  fs::path output;
   trust::BuildMode mode = trust::BuildMode::Debug;
   bool tuneForHost = false;
   bool runs = false;
+  trust::LinkOptions link;
   std::vector<std::string> passed;
 };
 
 class TemporaryFile {
 public:
   TemporaryFile() {
-    std::string pattern = (fs::temp_directory_path() / "trust-XXXXXX.o").string();
-    int descriptor = mkstemps(pattern.data(), 2);
-    if (descriptor == -1) {
-      throw std::runtime_error(std::string("cannot create a temporary file: ") + std::strerror(errno));
+    llvm::SmallString<128> created;
+    if (std::error_code error = llvm::sys::fs::createTemporaryFile("trust", "o", created)) {
+      throw std::runtime_error("cannot create a temporary file: " + error.message());
     }
-    close(descriptor);
-    path = pattern;
+    path = created.str().str();
   }
 
   ~TemporaryFile() {
@@ -65,11 +69,11 @@ public:
 class TemporaryFolder {
 public:
   TemporaryFolder() {
-    std::string pattern = (fs::temp_directory_path() / "trust-XXXXXX").string();
-    if (mkdtemp(pattern.data()) == nullptr) {
-      throw std::runtime_error(std::string("cannot create a temporary folder: ") + std::strerror(errno));
+    llvm::SmallString<128> created;
+    if (std::error_code error = llvm::sys::fs::createUniqueDirectory("trust", created)) {
+      throw std::runtime_error("cannot create a temporary folder: " + error.message());
     }
-    path = pattern;
+    path = created.str().str();
   }
 
   ~TemporaryFolder() {
@@ -82,6 +86,14 @@ public:
 
   fs::path path;
 };
+
+bool runsHere(const trust::Target &target) {
+  const trust::Target &host = trust::hostTarget();
+  if (target.system != host.system) {
+    return false;
+  }
+  return target.isArm == host.isArm || (host.system == trust::System::MacOS && host.isArm);
+}
 
 Arguments parseArguments(int count, char **values) {
   if (count < 2) {
@@ -108,7 +120,43 @@ Arguments parseArguments(int count, char **values) {
       if (index >= count) {
         throw std::runtime_error("-o needs a path");
       }
-      arguments.output = values[index];
+      arguments.link.output = values[index];
+    } else if (value == "--target") {
+      index++;
+      if (index >= count) {
+        throw std::runtime_error("--target needs a name, one of " + trust::targetNames());
+      }
+      arguments.link.target = trust::findTarget(values[index]);
+      arguments.link.isTargetChosen = true;
+    } else if (value == "--library") {
+      index++;
+      std::string kind;
+      if (index < count) {
+        kind = values[index];
+      }
+      if (arguments.runs) {
+        throw std::runtime_error("--library only works with trust build");
+      }
+      if (kind == "static") {
+        arguments.link.kind = trust::OutputKind::StaticLibrary;
+      } else if (kind == "shared") {
+        arguments.link.kind = trust::OutputKind::SharedLibrary;
+      } else {
+        throw std::runtime_error("--library needs a kind, static or shared");
+      }
+    } else if (value == "--library-path" || value == "--link") {
+      index++;
+      if (index >= count) {
+        throw std::runtime_error(value + " needs a path");
+      }
+      if (!fs::exists(values[index])) {
+        throw std::runtime_error("cannot find " + std::string(values[index]));
+      }
+      if (value == "--link") {
+        arguments.link.objects.push_back(fs::absolute(values[index]).string());
+      } else {
+        arguments.link.folders.push_back(fs::absolute(values[index]).string());
+      }
     } else if (value == "--release") {
       arguments.mode = trust::BuildMode::Release;
     } else if (value == "--release-fast") {
@@ -129,69 +177,45 @@ Arguments parseArguments(int count, char **values) {
   if (arguments.input.extension() != ".ts") {
     throw std::runtime_error("the input must be a .ts file");
   }
+  const trust::Target &target = arguments.link.target;
+  if (arguments.tuneForHost && (target.system != trust::hostTarget().system || target.isArm != trust::hostTarget().isArm)) {
+    throw std::runtime_error("--native only works when building for this computer");
+  }
   if (arguments.runs) {
+    if (!runsHere(target)) {
+      throw std::runtime_error("programs for " + target.name + " do not run on this computer, use trust build");
+    }
     return arguments;
   }
-  if (arguments.output.empty()) {
-    arguments.output = arguments.input.stem();
+  if (arguments.link.output.empty()) {
+    arguments.link.output = trust::outputName(arguments.input.stem().string(), arguments.link.kind, arguments.link.target);
   }
   std::error_code ignored;
-  if (fs::equivalent(arguments.input, arguments.output, ignored)) {
+  if (fs::equivalent(arguments.input, arguments.link.output, ignored)) {
     throw std::runtime_error("the output would overwrite the input file");
   }
   return arguments;
 }
 
-fs::path findRuntime(const std::string &name) {
-  uint32_t size = 0;
-  _NSGetExecutablePath(nullptr, &size);
-  std::string buffer(size, '\0');
-  if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
-    throw std::runtime_error("cannot find the trust executable");
-  }
-  fs::path runtime = fs::canonical(buffer.c_str()).parent_path() / name;
-  if (!fs::exists(runtime)) {
-    throw std::runtime_error("cannot find the trust runtime at " + runtime.string());
-  }
-  return runtime;
-}
-
-void link(const std::string &object, const fs::path &output, bool usesSecurity) {
-  std::vector<std::string> command = {
-      "/usr/bin/clang++", "-mmacosx-version-min=13.3", "-Wl,-dead_strip", object,
-      findRuntime("runtime.o").string(), "-o", fs::absolute(output).string(),
-  };
-  if (usesSecurity) {
-    for (const char *name : {"secure.o", "libssl.a", "libcrypto.a"}) {
-      command.push_back(findRuntime(name).string());
-    }
-    command.push_back("-Wl,-w");
-  }
-  std::vector<char *> values;
-  for (std::string &value : command) {
-    values.push_back(value.data());
-  }
-  values.push_back(nullptr);
-
-  pid_t process = 0;
-  int error = posix_spawn(&process, values[0], nullptr, nullptr, values.data(), environ);
-  if (error != 0) {
-    throw std::runtime_error(std::string("cannot run the linker: ") + std::strerror(error));
-  }
-  int status = 0;
-  while (waitpid(process, &status, 0) == -1) {
-    if (errno != EINTR) {
-      throw std::runtime_error(std::string("cannot wait for the linker: ") + std::strerror(errno));
-    }
-  }
-  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-    throw std::runtime_error("linking failed");
-  }
-}
-
 void build(const Arguments &arguments, std::vector<trust::SourceFile> &sources) {
-  trust::Program program = trust::load(arguments.input, sources);
+  bool isWeb = arguments.link.target.system == trust::System::Web;
+  trust::Program program = trust::load(arguments.input, sources, isWeb);
+  if (arguments.link.target.system == trust::System::Windows || isWeb) {
+    program.longType = trust::Type::Number32;
+  }
+  if (isWeb) {
+    program.sizeType = trust::Type::Unumber32;
+  }
+  program.isLibraryBuild = arguments.link.kind != trust::OutputKind::Program;
   trust::check(program);
+  trust::LinkOptions link = arguments.link;
+  bool usesLibraries = std::any_of(program.libraries.begin(), program.libraries.end(), [](const std::string &name) {
+    return name != "c" && name != "m" && name != "pthread";
+  });
+  bool needsGlibc = program.isLibraryBuild || usesLibraries || !link.objects.empty();
+  if (!link.isTargetChosen && link.target.system == trust::System::Linux && needsGlibc) {
+    link.target = trust::findTarget(link.target.name + "-gnu");
+  }
 
   TemporaryFile object;
   trust::CodegenOptions options;
@@ -199,49 +223,19 @@ void build(const Arguments &arguments, std::vector<trust::SourceFile> &sources) 
   options.tuneForHost = arguments.tuneForHost;
   options.sources = sources;
   options.objectPath = object.path;
+  options.target = link.target;
   trust::generateObject(program, options);
-  link(object.path, arguments.output, program.usesSecurity);
-}
-
-int run(const fs::path &program, std::vector<std::string> passed) {
-  passed.insert(passed.begin(), program.string());
-  std::vector<char *> values;
-  for (std::string &value : passed) {
-    values.push_back(value.data());
-  }
-  values.push_back(nullptr);
-  sigset_t defaults;
-  sigemptyset(&defaults);
-  sigaddset(&defaults, SIGINT);
-  sigaddset(&defaults, SIGQUIT);
-  posix_spawnattr_t attributes;
-  posix_spawnattr_init(&attributes);
-  posix_spawnattr_setsigdefault(&attributes, &defaults);
-  posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGDEF);
-  std::signal(SIGINT, SIG_IGN);
-  std::signal(SIGQUIT, SIG_IGN);
-
-  pid_t process = 0;
-  int error = posix_spawn(&process, values[0], nullptr, &attributes, values.data(), environ);
-  posix_spawnattr_destroy(&attributes);
-  if (error != 0) {
-    throw std::runtime_error(std::string("cannot run the program: ") + std::strerror(error));
-  }
-  int status = 0;
-  while (waitpid(process, &status, 0) == -1) {
-    if (errno != EINTR) {
-      throw std::runtime_error(std::string("cannot wait for the program: ") + std::strerror(errno));
-    }
-  }
-  if (WIFSIGNALED(status)) {
-    return 128 + WTERMSIG(status);
-  }
-  return WEXITSTATUS(status);
+  trust::link(object.path, link, program);
 }
 
 }
 
 int main(int count, char **values) {
+  llvm::InitLLVM setup(count, values);
+#ifdef _WIN32
+  _setmode(_fileno(stdout), _O_BINARY);
+  _setmode(_fileno(stderr), _O_BINARY);
+#endif
   if (count == 2 && std::string(values[1]) == "--version") {
     std::cout << "trust " << TRUST_VERSION << "\n";
     return 0;
@@ -252,7 +246,8 @@ int main(int count, char **values) {
     std::optional<TemporaryFolder> folder;
     if (arguments.runs) {
       folder.emplace();
-      arguments.output = folder->path / "program";
+      arguments.link.output =
+          folder->path / trust::outputName("program", trust::OutputKind::Program, arguments.link.target);
     }
     try {
       build(arguments, sources);
@@ -261,7 +256,9 @@ int main(int count, char **values) {
       return 1;
     }
     if (arguments.runs) {
-      return run(arguments.output, arguments.passed);
+      std::vector<std::string> command = arguments.passed;
+      command.insert(command.begin(), arguments.link.output.string());
+      return trust::runCommand(command);
     }
   } catch (const std::exception &error) {
     std::cerr << error.what() << "\n";

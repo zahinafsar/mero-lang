@@ -1,0 +1,8 @@
+#write test.ts {
+using slot = new Pointer<number32>();
+const any = slot.cast<void>();
+console.log(any.value);
+#}
+#check errors {
+test.ts:3:17: error: a 'Pointer<void>' does not say what it points to, use cast first
+#}

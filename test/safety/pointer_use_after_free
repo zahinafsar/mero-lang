@@ -1,0 +1,16 @@
+#modes debug
+#write test.ts {
+const slot = new Pointer<number32>(4);
+slot[1] = 5;
+console.log(slot[1]);
+free(slot);
+console.log(slot[1]);
+#}
+#check debug stdout {
+5
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:5:17
+  freed at test.ts:4:1
+#}

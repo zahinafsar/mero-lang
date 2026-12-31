@@ -1,0 +1,7 @@
+#write test.ts {
+using slot = new Pointer<number32>();
+console.log(slot.text(1));
+#}
+#check errors {
+test.ts:2:18: error: 'text' only works on CString, not on 'Pointer<number32>'
+#}

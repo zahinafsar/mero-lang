@@ -18,6 +18,31 @@ declare function unumber32(value: number | boolean): unumber32;
 declare function unumber64(value: number | boolean): unumber64;
 declare function float32(value: number | boolean): float32;
 
+type CLong = number;
+type CUnsignedLong = number;
+type CSize = number;
+type CValue = string | number | boolean | Pointer<any> | null;
+type CString = Pointer<unumber8>;
+
+declare function CString(text: string): CString;
+
+interface Pointer<T> {
+  readonly address: number;
+  value: T;
+  [index: number]: T;
+  offset(count: number): Pointer<T>;
+  cast<U>(): Pointer<U>;
+  text(length: number): string;
+  view(length: number): Slice<T>;
+  [Symbol.dispose](): void;
+}
+
+declare const Pointer: new <T>(count?: number) => Pointer<T>;
+
+interface StringConstructor {
+  (pointer: CString): string;
+}
+
 interface Slice<T> {
   readonly length: number;
   [index: number]: T;

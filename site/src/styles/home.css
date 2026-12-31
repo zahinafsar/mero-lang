@@ -373,8 +373,40 @@
   color: var(--ink);
 }
 
-.benchmarks {
+.platforms {
   margin-bottom: 2.5rem;
+}
+
+.platforms > .tab-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.platforms [role="tab"] {
+  padding: 0.25rem 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.platforms [role="tab"]:hover {
+  color: var(--text);
+}
+
+.platforms [role="tab"][aria-selected="true"] {
+  border-color: var(--brand);
+  color: var(--text);
+}
+
+.platforms [role="tabpanel"] {
+  margin-top: 1.75rem;
+}
+
+.platforms [role="tabpanel"] > p {
+  margin-bottom: 1.75rem;
 }
 
 .benchmark {
@@ -405,7 +437,7 @@
 
 .bar dd {
   display: grid;
-  grid-template-columns: 1fr 4rem;
+  grid-template-columns: 1fr 4.5rem;
   gap: 1rem;
   align-items: center;
   font-variant-numeric: tabular-nums;

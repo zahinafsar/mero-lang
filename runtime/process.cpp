@@ -1,4 +1,8 @@
+#ifndef _WIN32
+
 #include "system.hpp"
+
+#include "platform.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -15,9 +19,11 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#ifndef __wasm__
+#ifdef __APPLE__
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
+#endif
+#ifndef __wasm__
 #include <poll.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -47,6 +53,8 @@ volatile sig_atomic_t pendingSignals[NSIG] = {};
 [[maybe_unused]] bool watchesSignals = false;
 thread_local int pipes[3] = {-1, -1, -1};
 thread_local std::string captured[2];
+[[maybe_unused]] int argumentCount = 0;
+[[maybe_unused]] char **argumentValues = nullptr;
 
 #ifndef __wasm__
 
@@ -68,7 +76,9 @@ bool openPipe(int (&ends)[2]) {
   }
   fcntl(ends[0], F_SETFD, FD_CLOEXEC);
   fcntl(ends[1], F_SETFD, FD_CLOEXEC);
+#ifdef F_SETNOSIGPIPE
   fcntl(ends[1], F_SETNOSIGPIPE, 1);
+#endif
   return true;
 }
 
@@ -145,11 +155,20 @@ using namespace trust;
 
 extern "C" {
 
+void trust_keep_arguments(int32_t count, char **values) {
+  argumentCount = count;
+  argumentValues = values;
+}
+
 Array *trust_program_arguments() {
   std::vector<const char *> values;
 #ifndef __wasm__
-  int count = *_NSGetArgc();
-  char **all = *_NSGetArgv();
+  int count = argumentCount;
+  char **all = argumentValues;
+#ifdef __APPLE__
+  count = *_NSGetArgc();
+  all = *_NSGetArgv();
+#endif
   for (int index = 1; index < count; index++) {
     values.push_back(all[index]);
   }
@@ -158,7 +177,13 @@ Array *trust_program_arguments() {
 }
 
 Text trust_find_executable_path() {
-#ifndef __wasm__
+#ifdef __linux__
+  char path[PATH_MAX];
+  ssize_t length = readlink("/proc/self/exe", path, sizeof(path));
+  if (length > 0) {
+    return copyText({path, static_cast<size_t>(length)});
+  }
+#elif defined(__APPLE__)
   uint32_t size = 0;
   _NSGetExecutablePath(nullptr, &size);
   std::string buffer(size, '\0');
@@ -214,7 +239,11 @@ Array *trust_list_variables() {
 }
 
 double trust_find_process_id() {
+#ifdef __wasi__
+  return 1;
+#else
   return getpid();
+#endif
 }
 
 Text trust_find_current_directory() {
@@ -496,7 +525,7 @@ void trust_exchange_output(const char *input, int64_t length) {
       break;
     }
     if (waiting[0].revents != 0) {
-      ssize_t count = write(pipes[0], input + written, size - written);
+      ssize_t count = writeQuietly(pipes[0], input + written, size - written);
       if (count >= 0) {
         written += static_cast<size_t>(count);
       } else if (errno != EAGAIN && errno != EINTR) {
@@ -528,3 +557,5 @@ Text trust_take_output(int32_t index) {
 }
 
 }
+
+#endif

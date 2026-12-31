@@ -6,16 +6,17 @@ import type { TerminalLine } from "../lib/terminal";
 interface Props {
   lines: TerminalLine[];
   copy?: string;
+  prompt?: string;
 }
 
-const { lines, copy } = Astro.props;
+const { lines, copy, prompt = "$" } = Astro.props;
 const themes = { light: "github-dark", dark: "github-dark" } as const;
 ---
 
 <div class="terminal-body">
   <div class="terminal-lines">
     {lines.map((line) => line.kind === "command"
-      ? <pre class="terminal-command"><span class="terminal-prompt" aria-hidden="true">$ </span><Code code={line.text} lang="bash" themes={themes} defaultColor={false} inline /></pre>
+      ? <pre class="terminal-command"><span class="terminal-prompt" aria-hidden="true">{`${prompt} `}</span><Code code={line.text} lang="bash" themes={themes} defaultColor={false} inline /></pre>
       : <pre class={`terminal-${line.kind}`}>{line.text}</pre>
     )}
   </div>

@@ -1,0 +1,12 @@
+#write test.ts {
+import { puts } from "c:c";
+
+declare module "c:c" {
+  function puts(text: string): number32;
+}
+
+puts("a");
+#}
+#check errors {
+test.ts:4:17: error: 'string' cannot be passed to a C function, use CString
+#}

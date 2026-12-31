@@ -1,0 +1,12 @@
+#write test.ts {
+import { abs } from "c:c";
+
+declare module "c:c" {
+  function abs(value: number32): number32;
+}
+
+abs();
+#}
+#check errors {
+test.ts:7:1: error: 'abs' takes 1 argument but got 0
+#}

@@ -2,5 +2,5 @@
 declare function a(): void;
 #}
 #check errors {
-test.ts:1:1: error: 'declare' is not supported yet
+test.ts:1:1: error: 'declare function' only works inside declare module "c:name" { ... }
 #}

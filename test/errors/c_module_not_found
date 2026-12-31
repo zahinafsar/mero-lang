@@ -1,0 +1,8 @@
+#write test.ts {
+import { deflate } from "c:z";
+
+deflate();
+#}
+#check errors {
+test.ts:1:25: error: cannot find the declarations of 'c:z', write them in z.d.ts as declare module "c:z" { ... }
+#}

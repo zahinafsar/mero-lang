@@ -1,0 +1,12 @@
+#write test.ts {
+import { abs } from "c:c";
+
+declare module "c:c" {
+  function abs(value: number32): number32 { return 1; }
+}
+
+abs(1);
+#}
+#check errors {
+test.ts:4:12: error: a C function needs a return type and no body
+#}

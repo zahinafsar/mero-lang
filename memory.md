@@ -35,7 +35,10 @@ A compiled language that looks like TypeScript. `trust build main.ts` produces a
 | Async | `await` frees the promise, and the caller owns the result. Awaiting twice panics in debug. A promise nobody awaits is a leak, unless `detach(promise)` is called (chosen 2026-12-31) |
 | Threads | Shared memory with `Mutex`, `Atomic` and `Channel`. Debug builds detect data races (chosen 2026-12-31) |
 | TLS and cryptography | OpenSSL, linked statically, only into programs that use it (chosen 2026-12-31) |
-| First platform | macOS arm64 only |
+| C functions | `declare module "c:sqlite3" { function ...; }`, then `import { ... } from "c:sqlite3"`. The module name is the library to link (chosen 2026-12-31) |
+| Milestone 7 scope | Everything: C interop, Linux, Intel Mac, Windows, cross-compilation, WebAssembly (chosen 2026-12-31) |
+| Cross-compilation | Built in: LLD and prebuilt musl-based runtime files ship with trust, Linux programs are fully static (chosen 2026-12-31) |
+| First platform | macOS arm64 only, until milestone 7 added the others |
 | Marketing | Present trust as its own new language. Never brand it as TypeScript on the site, in the docs or in the README intro |
 | Site look | Yellow and black, own layout that must not look like a copy of deno.com |
 | Logo | Same style as the TypeScript logo but with Tr (small r): yellow `#ebcf47` rounded square, black `#1c1a17` letters bottom right, colors swapped on yellow backgrounds and in the favicon, glossy 3D finish (`site/src/components/Mark.astro`, `site/public/favicon.svg`) |
@@ -57,7 +60,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 - [x] **Milestone 4, full typing:** unions, narrowing, generics, modules, errors, tuples, casts, type operators, overloads, iterators, generators, `Map` and `Set`
 - [ ] **Milestone 5, CLI library:** the library is done (2026-12-31). The release list is not: `trust check`, signing, Homebrew, a real tool written in trust
 - [ ] **Milestone 6, developer tools:** debug info, language server, formatter, test runner
-- [ ] **Milestone 7, platforms:** C interop, Linux, Windows, cross-compilation
+- [x] **Milestone 7, platforms:** C interop, Linux, Intel Mac, Windows, cross-compilation, WebAssembly (built 2026-12-31)
 - [x] **Milestone 8, servers:** threads, async, networking, TLS, HTTP (built 2026-12-31, before milestones 6 and 7)
 - [ ] **Milestone 9, ecosystem:** packages, remaining TypeScript, dynamic features
 - [ ] **Milestone 10, production ready:** 1.0
@@ -84,9 +87,9 @@ make
 
 `trust run main.ts` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `trust main.ts` form (user's choice). `trust run main.ts -- a b` passes arguments on.
 
-Options: `-o <path>`, `--release`, `--release-fast`, `--native`. Debug is the default.
+Options: `-o <path>`, `--release`, `--release-fast`, `--native`, `--target`, `--library static|shared`, `--library-path`, `--link`. Debug is the default.
 
-Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22`, `openssl@3` at `/opt/homebrew/opt/openssl@3`, and Apple clang. CMake is not used. Compiled programs target macOS 13.3 and the M1 unless `--native` is passed.
+Needs Homebrew `llvm@22`, `lld@22` and `openssl@3`, and Apple clang. On Linux it needs LLVM 22 from apt.llvm.org, on Windows MSYS2 CLANG64 with `llvm22` and `lld22`. Programs for other platforms need `build/platforms`, made by `platforms/build.py` on a Mac with Zig 0.17.1. CMake is not used. Compiled programs target macOS 13.3 and the M1 unless `--native` is passed.
 
 ## Code layout
 
@@ -100,7 +103,11 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22`, `openssl@3` at `/opt/ho
 | `src/prelude.hpp` | Built-in classes and types written in trust: `Error`, `Map`, `Set`, `Generator`, `Partial` and others |
 | `src/types.cpp` | Type names, widths, widening rules |
 | `src/codegen.cpp` | Syntax tree to LLVM IR, optimization, object file |
-| `src/main.cpp` | Command line and linking |
+| `src/main.cpp` | Command line |
+| `src/target.cpp`, `src/linker.cpp`, `src/process.cpp` | The list of targets, linking with LLD or Apple's linker, starting programs |
+| `src/header.cpp` | Writes the C header of a trust library |
+| `platforms/` | `build.py` makes the files each target links, `lld.sh` builds static LLD for Mac releases, `package.sh` makes the downloads, `xml.c` replaces libxml2, which LLD never calls here |
+| `runtime/platform.cpp`, `runtime/windows.cpp`, `runtime/process_windows.cpp`, `runtime/lock.hpp` | What differs between systems |
 | `runtime/memory.cpp` | Allocators, the debug memory tracker, panics, stack overflow detection |
 | `runtime/runtime.cpp` | Printing, string and array operations, number parsing, power. Both are linked into every program as `build/runtime.o` |
 | `runtime/system.cpp`, `runtime/process.cpp`, `runtime/number.cpp` | Files and streams, processes and signals, maths, random numbers and time zones |
@@ -140,16 +147,18 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - There is no LLVM in it. `src/codegen.cpp` is compiled against `wasm/backend.hpp`, a small stand-in for the LLVM classes it uses. `wasm/builder.cpp` creates the instructions and `wasm/backend.cpp` writes wasm. A new LLVM call in `src/codegen.cpp` must be added there.
 - The backend rebuilds structured control flow from the dominator tree and uses a dispatch loop when a loop has two entries, which happens in generators. A generator becomes a function that creates a frame and a body function that switches on a saved state.
 - It has no optimizer. Release programs ran at 0.4 to 3.1 times the time of the LLVM version on 2026-12-28, mostly 1 to 2.
-- `__EMSCRIPTEN__` selects the wasm code in `src/codegen.cpp`. The CLI has no wasm option.
+- `__EMSCRIPTEN__` selects the wasm code in `src/codegen.cpp`. The CLI's `--target wasm` is separate: it uses LLVM, WASI and `build/platforms/wasm`.
 - Pointers are 4 bytes on wasm. Method and interface tables pad every slot to 8 bytes (`tableType`, `padSlots`), because `loadTableSlot` steps by 8.
 - The page is laid out like VS Code (user, 2026-12-28): file tree, editor tabs, terminal. The terminal accepts `trust run`, `ls`, `cat` and `clear`.
 - `wasm/build.sh` links the runtime once into `runtime.wasm`, embedded in the compiler. The backend appends the program's types, functions, table entries and data to it, so no linker is needed. Program data sits at the runtime's `__heap_base`, and `trust_run` reserves it with `sbrk`. Programs import only WASI calls, implemented in `site/src/playground/program.ts`.
 - The compiler and the running program use separate workers, so Stop can end a program without loading the compiler again.
 - The editor is CodeMirror 6. Monaco was tried on 2026-12-28 and dropped because it was too heavy. The page HTML already contains the first file and the tree, so code shows before any script loads, and `loader.ts` starts the compiler download before the editor loads.
+- Examples in `site/src/playground/examples` cover every feature that runs in the browser, one folder per topic (2026-12-31). The user does not want examples there that cannot run, such as files, threads, networking or C libraries. Add one when a feature lands. `mistakes/` holds the ones that fail on purpose.
+- Folders start closed. A shared link contains only the open file, its imports, and files that differ from the examples.
 - `wasm/build.sh` writes to `site/public/playground`, which is not committed. `site.yml` builds it.
 - There are no files, processes or signals in the browser: those calls throw a `SystemError`, through stubs in `wasm/runtime.cpp`. The page provides the clock and random numbers (`program.ts`). About 540 KB compressed on 2026-12-31. `trust:net`, `trust:tls`, `trust:http` and `trust:crypto` are compile errors there, and starting a thread panics. Async and timers work. Library functions in C++ must take handles as `uint64_t`, because pointers are 32 bits on wasm.
 - `fetch` in the playground through the browser's own `fetch` was written and removed again on 2026-12-31. The user does not want it for now.
-- `python3 test/run.py --compiler wasm/trust.mjs behavior errors safety` tests it. 35 cases fail there because they need files, processes, signals, threads or networking. The `cli` cases are only for the native compiler.
+- `python3 test/run.py --compiler wasm/trust.mjs behavior errors safety` tests it. Cases that need files, processes, signals, threads, networking or C libraries fail there. The `cli` cases are only for the native compiler.
 
 ## Memory design
 
@@ -231,7 +240,23 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - The HTTP parser is strict on purpose: no bare newlines, folded headers, repeated lengths, or length together with chunked.
 - Library calls also free arrays and text nested in literal arguments (`freeWritten`).
 
+## Platform and C design
+
+- Zig is only a build tool: `platforms/build.py` compiles the runtime and OpenSSL with it and copies the C library files that Zig would link. `trust` itself links with the embedded LLD. `order.txt` lists the files for each target.
+- `linux-x64` and `linux-arm64` are musl and fully static. The `-gnu` targets are glibc 2.31. A Linux compiler picks `-gnu` by itself for libraries and programs with C libraries (`needsGlibc` in `src/main.cpp`), because distribution libraries need glibc.
+- Zig's musl has its own allocator, so allocation is as fast as with glibc, also from 4 threads.
+- On a Mac, Apple's linker is used if it is installed, because it knows the SDK. Otherwise LLD links against small `.tbd` files in `build/platforms/macos-*`. `make` puts `runtime.o` next to `trust` for the own Mac, releases use `platforms/` instead.
+- The Linux release compiler links glibc dynamically. A fully static one crashes on ARM: glibc's static files use a 32 KB address table that LLVM overflows, and LLD does not report it.
+- Functions that return `Text` use a hidden pointer on Windows and wasm (`returnsIndirectly`).
+- Windows: returned paths use `/`, sockets use `WSAPoll` with a UDP socket as the wake-up bell, and faults are printed by a waiting thread, because a stack overflow leaves no room.
+- On wasm, `size_t` is 32 bits, so C declarations must use `CSize`. A mismatch is a link error there (`--fatal-warnings`).
+- `declare module "c:x"` is parsed twice: `parse` skips it and `parseForeign` reads it when it is imported. C structs are stored inline like `FixedArray` (`Shape::isForeign`). Callbacks go through generated functions and cannot capture locals.
+- An exported function of a library calls `trust_open_library` first, which runs the top level once.
+
 ## Known gaps
+
+- C: no structs by value, unions, bit fields, packed structs or C globals. A panic ends the host process. Two static trust libraries cannot be in one program. Timers and promises only run during an exported call.
+- Platforms: Windows was only tested under Wine on an M3 Mac, wasm only in Node. The CI and release workflows for the new platforms have not run yet. No Windows on ARM.
 
 - Async: no `.then`, `allSettled`, `any`, async generators, `for await` or rest parameters. An error from `catch` cannot be given to `reject`. `const timer = setInterval(() => clearInterval(timer))` is refused, use `let timer = 0` first. `return promise` takes 1 turn, not 3 as in Node.
 - HTTP: no HTTP/2, WebSockets, compression, streamed bodies, or handlers that are not `async`. `readLine` and `readAll` on a socket have no size limit.
@@ -275,30 +300,16 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 
 ## Benchmarks (2026-12-31, M3 Pro)
 
-All measured in one run, one program at a time, on battery in Low Power Mode. Median of 5 for trust and Rust, 3 for Node 24. trust `--release` on LLVM 22, Rust 1.99 `opt-level=3` on LLVM 23. The same numbers are in `site/src/content/docs/benchmarks.md`, and the first four in `site/src/lib/benchmarks.ts` for the home page.
+`benchmarks/measure.py` measures speed, compile time and stripped size. The results are in `site/src/data/benchmarks/{macos,linux,windows}.json`. The home page reads them through `site/src/lib/benchmarks.ts`; the tables in `site/src/content/docs/benchmarks.md` must be updated by hand.
 
-| Program | trust | Rust | Node |
-|---|---|---|---|
-| fib | 3998 ms | 4252 ms | 10768 ms |
-| primes | 1378 ms | 1307 ms | 2106 ms |
-| collatz | 1847 ms | 1848 ms | 28084 ms |
-| mandelbrot | 1983 ms | 1973 ms | 2032 ms |
-| sieve | 1452 ms | 1192 ms |  |
-| matrix | 680 ms | 681 ms |  |
-| push | 421 ms | 415 ms |  |
-| strings | 738 ms | 830 ms |  |
-| arena (strings with an arena) | 699 ms |  |  |
-| shapes (virtual calls) | 553 ms | 543 ms |  |
-| trees (objects) | 506 ms | 472 ms |  |
-| callbacks (map, filter, reduce) | 556 ms | 505 ms |  |
-| sort | 564 ms | 262 ms |  |
-| unions (against a Rust enum) | 305 ms | 330 ms |  |
-| generics (binary heap) | 261 ms | 185 ms |  |
-| read (30 million lines) | 501 ms | 873 ms |  |
-| write (20 million lines) | 1062 ms | 623 ms |  |
-| errors (against `Result` with a boxed error) | 645 ms | 409 ms |  |
-| maps (against `HashMap`, which keeps no order) | 373 ms | 241 ms |  |
-| generators (against a hand-written Rust iterator) | 1426 ms | 628 ms |  |
+- macOS: full speed on power. Linux: Debian 12 ARM64 in Docker on the same Mac.
+- Windows has only sizes. Wine on an ARM Mac would measure the emulator. Run `measure.py` on a real Windows computer for speed and compile time, and use Rust with Microsoft's linker.
+- Median compile time, trust against Rust: 46 and 107 ms on macOS, 60 and 181 ms on Linux. Median size: 70 and 343 KB on macOS, 522 and 333 KB on Linux (trust is static there), 484 KB on Windows.
+- `push` on Linux takes 3.2 times as long as Rust with glibc, but only 1.1 times as long as Rust with musl. The static C library returns large freed blocks to the system, so every round has 1500 page faults. With `linux-arm64-gnu` it takes 261 ms instead of 448. Not changed: keeping freed memory would make programs hold more of it.
+- `sort` on Linux took 4.2 times as long as Rust until LLVM's `enable-select-opt` was turned off for ARM (`createMachine` in `src/codegen.cpp`). It is on for the generic ARM CPU, not for `apple-m1`, and turned the branch-free merge into unpredictable jumps, although the selects are marked `!unpredictable`. Now it is 2.1 times, like on macOS, and `generics` became 15% faster. The other 18 benchmarks did not change.
+- `generators` and `maps` take about twice as long as Rust on both systems. Cause not looked into.
+
+In Low Power Mode on battery:
 
 Web servers, one thread, 128 connections, `oha` for 4 seconds, median of 3, requests per second (`benchmarks/server/`):
 
@@ -313,10 +324,11 @@ Times from before 2026-12-31 are not comparable: the first four were measured at
 
 ## Releases
 
-- `make STATIC=1` links LLVM and zstd into the compiler, so users do not need Homebrew. They still need Apple's command line tools for linking.
+- `make STATIC=1` links LLVM, LLD and zstd into the compiler, so users do not need Homebrew. Homebrew has no static LLD, so `platforms/lld.sh` builds it and `LLD=<folder>` selects it.
 - Release binaries need macOS 15, because Homebrew's static LLVM is built for the runner's macOS version.
 - Binaries are signed ad hoc, not notarized.
-- The package must contain `runtime.o`, `secure.o`, `libssl.a` and `libcrypto.a` next to `trust`. Homebrew builds OpenSSL for the runner's macOS version, so programs using it are not guaranteed to run on macOS 13. The linker warning about that is silenced.
+- The package holds `bin/trust` and `bin/platforms/` for every target, about 40 MB plus LLVM. It must not contain `runtime.o`, which the linker would prefer on a Mac. `install.sh` removes an old one. OpenSSL in `platforms/` is built for macOS 13.3.
+- `site/public/install.sh` and `install.ps1` take the newest full release, or the newest prerelease while there is none. `install.ps1` has never been run.
 - `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `trust --version` prints it.
 - CI and the website workflow pass. The release workflow and static build have never run (as of 2026-12-28).
 - When a feature lands, update `site/src/content/docs/status.md` and the language pages.

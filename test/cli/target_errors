@@ -1,0 +1,29 @@
+#write a.ts {
+console.log("hi");
+#}
+#trust build a.ts --target other
+#check exit 1
+#check stderr {
+unknown target 'other', choose one of macos-arm64, macos-x64, linux-x64, linux-arm64, linux-x64-gnu, linux-arm64-gnu, windows-x64, wasm
+#}
+#trust run a.ts --target windows-x64
+#check exit 1
+#check stderr {
+programs for windows-x64 do not run on this computer, use trust build
+#}
+#trust build a.ts --target windows-x64 --native
+#check exit 1
+#check stderr {
+--native only works when building for this computer
+#}
+#write net.ts {
+import { connect } from "trust:net";
+console.log("hi");
+#}
+#trust build net.ts --target wasm
+#check exit 1
+#check stderr {
+net.ts:1:25: error: 'trust:net' does not work in WebAssembly
+  import { connect } from "trust:net";
+                          ^
+#}

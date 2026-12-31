@@ -1,0 +1,13 @@
+#modes debug
+#write test.ts {
+declare module "c:c" {
+  function malloc(size: CSize): Pointer<void>;
+}
+import { malloc } from "c:c";
+
+free(malloc(8));
+#}
+#check debug panic {
+panic: this does not own any memory, so it cannot be freed
+  at test.ts:6:1
+#}

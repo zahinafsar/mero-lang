@@ -1,0 +1,107 @@
+{
+  "machine": "64-bit Windows, built on a Mac",
+  "date": "2026-12-31",
+  "runs": 5,
+  "programs": {
+    "arena": {
+      "trust": {
+        "size": 483840
+      }
+    },
+    "callbacks": {
+      "trust": {
+        "size": 484864
+      }
+    },
+    "collatz": {
+      "trust": {
+        "size": 483328
+      }
+    },
+    "errors": {
+      "trust": {
+        "size": 483840
+      }
+    },
+    "fib": {
+      "trust": {
+        "size": 483328
+      }
+    },
+    "generators": {
+      "trust": {
+        "size": 484352
+      }
+    },
+    "generics": {
+      "trust": {
+        "size": 484864
+      }
+    },
+    "mandelbrot": {
+      "trust": {
+        "size": 483840
+      }
+    },
+    "maps": {
+      "trust": {
+        "size": 487424
+      }
+    },
+    "matrix": {
+      "trust": {
+        "size": 485888
+      }
+    },
+    "primes": {
+      "trust": {
+        "size": 483328
+      }
+    },
+    "push": {
+      "trust": {
+        "size": 483840
+      }
+    },
+    "read": {
+      "trust": {
+        "size": 486912
+      }
+    },
+    "shapes": {
+      "trust": {
+        "size": 484352
+      }
+    },
+    "sieve": {
+      "trust": {
+        "size": 483840
+      }
+    },
+    "sort": {
+      "trust": {
+        "size": 484352
+      }
+    },
+    "strings": {
+      "trust": {
+        "size": 483840
+      }
+    },
+    "trees": {
+      "trust": {
+        "size": 483840
+      }
+    },
+    "unions": {
+      "trust": {
+        "size": 484352
+      }
+    },
+    "write": {
+      "trust": {
+        "size": 485888
+      }
+    }
+  }
+}

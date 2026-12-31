@@ -1,0 +1,254 @@
+{
+  "machine": "Apple M3 Pro, Debian 12 on ARM64 in Docker",
+  "date": "2026-12-31",
+  "runs": 5,
+  "programs": {
+    "arena": {
+      "trust": {
+        "size": 521520,
+        "build": 57.0,
+        "run": 348.0
+      }
+    },
+    "callbacks": {
+      "trust": {
+        "size": 521880,
+        "build": 61.9,
+        "run": 427.7
+      },
+      "rust": {
+        "size": 398176,
+        "build": 185.2,
+        "run": 413.8
+      }
+    },
+    "collatz": {
+      "trust": {
+        "size": 521160,
+        "build": 54.2,
+        "run": 1226.6
+      },
+      "rust": {
+        "size": 332640,
+        "build": 149.5,
+        "run": 1228.7
+      },
+      "node": {
+        "run": 25448.7
+      }
+    },
+    "errors": {
+      "trust": {
+        "size": 521536,
+        "build": 58.8,
+        "run": 314.0
+      },
+      "rust": {
+        "size": 332640,
+        "build": 170.4,
+        "run": 393.5
+      }
+    },
+    "fib": {
+      "trust": {
+        "size": 521144,
+        "build": 54.7,
+        "run": 2733.4
+      },
+      "rust": {
+        "size": 332640,
+        "build": 151.3,
+        "run": 2695.5
+      },
+      "node": {
+        "run": 7444.6
+      }
+    },
+    "generators": {
+      "trust": {
+        "size": 522096,
+        "build": 67.4,
+        "run": 1030.3
+      },
+      "rust": {
+        "size": 332640,
+        "build": 161.9,
+        "run": 454.8
+      }
+    },
+    "generics": {
+      "trust": {
+        "size": 522416,
+        "build": 66.5,
+        "run": 178.2
+      },
+      "rust": {
+        "size": 398176,
+        "build": 184.9,
+        "run": 196.5
+      }
+    },
+    "mandelbrot": {
+      "trust": {
+        "size": 521272,
+        "build": 55.3,
+        "run": 1280.3
+      },
+      "rust": {
+        "size": 332640,
+        "build": 155.3,
+        "run": 1277.7
+      },
+      "node": {
+        "run": 1327.0
+      }
+    },
+    "maps": {
+      "trust": {
+        "size": 523824,
+        "build": 83.2,
+        "run": 334.0
+      },
+      "rust": {
+        "size": 332640,
+        "build": 232.0,
+        "run": 162.4
+      }
+    },
+    "matrix": {
+      "trust": {
+        "size": 522376,
+        "build": 67.8,
+        "run": 476.5
+      },
+      "rust": {
+        "size": 398176,
+        "build": 185.9,
+        "run": 473.7
+      }
+    },
+    "primes": {
+      "trust": {
+        "size": 521208,
+        "build": 55.6,
+        "run": 887.2
+      },
+      "rust": {
+        "size": 332640,
+        "build": 155.8,
+        "run": 844.1
+      },
+      "node": {
+        "run": 1451.9
+      }
+    },
+    "push": {
+      "trust": {
+        "size": 521384,
+        "build": 57.3,
+        "run": 463.5
+      },
+      "rust": {
+        "size": 332640,
+        "build": 174.2,
+        "run": 144.5
+      }
+    },
+    "read": {
+      "trust": {
+        "size": 524080,
+        "build": 72.2,
+        "run": 359.9
+      },
+      "rust": {
+        "size": 332640,
+        "build": 223.3,
+        "run": 539.0
+      }
+    },
+    "shapes": {
+      "trust": {
+        "size": 521656,
+        "build": 57.9,
+        "run": 381.3
+      },
+      "rust": {
+        "size": 398176,
+        "build": 181.3,
+        "run": 374.3
+      }
+    },
+    "sieve": {
+      "trust": {
+        "size": 521536,
+        "build": 61.2,
+        "run": 998.2
+      },
+      "rust": {
+        "size": 332640,
+        "build": 173.7,
+        "run": 880.1
+      }
+    },
+    "sort": {
+      "trust": {
+        "size": 522176,
+        "build": 65.6,
+        "run": 379.6
+      },
+      "rust": {
+        "size": 398176,
+        "build": 229.1,
+        "run": 179.8
+      }
+    },
+    "strings": {
+      "trust": {
+        "size": 521408,
+        "build": 56.7,
+        "run": 391.6
+      },
+      "rust": {
+        "size": 332640,
+        "build": 198.6,
+        "run": 491.5
+      }
+    },
+    "trees": {
+      "trust": {
+        "size": 521568,
+        "build": 57.9,
+        "run": 268.7
+      },
+      "rust": {
+        "size": 398176,
+        "build": 180.9,
+        "run": 309.4
+      }
+    },
+    "unions": {
+      "trust": {
+        "size": 521792,
+        "build": 59.9,
+        "run": 209.2
+      },
+      "rust": {
+        "size": 398176,
+        "build": 178.1,
+        "run": 330.4
+      }
+    },
+    "write": {
+      "trust": {
+        "size": 522896,
+        "build": 66.5,
+        "run": 511.6
+      },
+      "rust": {
+        "size": 332640,
+        "build": 194.9,
+        "run": 364.1
+      }
+    }
+  }
+}

@@ -1,26 +1,17 @@
+#include "lock.hpp"
 #include "system.hpp"
+
+#include "platform.hpp"
 
 #include <algorithm>
 #include <cerrno>
-#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
-
-#include <dirent.h>
-#include <fcntl.h>
-#include <sys/ioctl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
-#ifndef __wasm__
-#include <copyfile.h>
-#endif
 
 namespace trust {
 
@@ -32,18 +23,68 @@ thread_local std::string failureDetail;
 struct FailureName {
   int code;
   const char *name;
+  const char *text;
 };
 
+#ifndef EDQUOT
+#define EDQUOT 10069
+#endif
+
 const FailureName failureNames[] = {
-    {EPERM, "EPERM"},         {ENOENT, "ENOENT"},       {ESRCH, "ESRCH"},     {EINTR, "EINTR"},
-    {EIO, "EIO"},             {ENXIO, "ENXIO"},         {E2BIG, "E2BIG"},     {ENOEXEC, "ENOEXEC"},
-    {EBADF, "EBADF"},         {ECHILD, "ECHILD"},       {ENOMEM, "ENOMEM"},   {EACCES, "EACCES"},
-    {EBUSY, "EBUSY"},         {EEXIST, "EEXIST"},       {EXDEV, "EXDEV"},     {ENOTDIR, "ENOTDIR"},
-    {EISDIR, "EISDIR"},       {EINVAL, "EINVAL"},       {EMFILE, "EMFILE"},   {ENFILE, "ENFILE"},
-    {ENOTTY, "ENOTTY"},       {EFBIG, "EFBIG"},         {ENOSPC, "ENOSPC"},   {ESPIPE, "ESPIPE"},
-    {EROFS, "EROFS"},         {EMLINK, "EMLINK"},       {EPIPE, "EPIPE"},     {EAGAIN, "EAGAIN"},
-    {ENOTSUP, "ENOTSUP"},     {ENAMETOOLONG, "ENAMETOOLONG"}, {ENOTEMPTY, "ENOTEMPTY"}, {ELOOP, "ELOOP"},
-    {ETXTBSY, "ETXTBSY"},     {EDQUOT, "EDQUOT"},       {EOVERFLOW, "EOVERFLOW"}, {ENOSYS, "ENOSYS"},
+    {EPERM, "EPERM", "Operation not permitted"},
+    {ENOENT, "ENOENT", "No such file or directory"},
+    {ESRCH, "ESRCH", "No such process"},
+    {EINTR, "EINTR", "Interrupted system call"},
+    {EIO, "EIO", "Input/output error"},
+    {ENXIO, "ENXIO", "Device not configured"},
+    {E2BIG, "E2BIG", "Argument list too long"},
+    {ENOEXEC, "ENOEXEC", "Exec format error"},
+    {EBADF, "EBADF", "Bad file descriptor"},
+    {ECHILD, "ECHILD", "No child processes"},
+    {ENOMEM, "ENOMEM", "Cannot allocate memory"},
+    {EACCES, "EACCES", "Permission denied"},
+    {EBUSY, "EBUSY", "Resource busy"},
+    {EEXIST, "EEXIST", "File exists"},
+    {EXDEV, "EXDEV", "Cross-device link"},
+    {ENOTDIR, "ENOTDIR", "Not a directory"},
+    {EISDIR, "EISDIR", "Is a directory"},
+    {EINVAL, "EINVAL", "Invalid argument"},
+    {EMFILE, "EMFILE", "Too many open files"},
+    {ENFILE, "ENFILE", "Too many open files in system"},
+    {ENOTTY, "ENOTTY", "Inappropriate ioctl for device"},
+    {EFBIG, "EFBIG", "File too large"},
+    {ENOSPC, "ENOSPC", "No space left on device"},
+    {ESPIPE, "ESPIPE", "Illegal seek"},
+    {EROFS, "EROFS", "Read-only file system"},
+    {EMLINK, "EMLINK", "Too many links"},
+    {EPIPE, "EPIPE", "Broken pipe"},
+    {EAGAIN, "EAGAIN", "Resource temporarily unavailable"},
+    {ENOTSUP, "ENOTSUP", "Operation not supported"},
+    {ENAMETOOLONG, "ENAMETOOLONG", "File name too long"},
+    {ENOTEMPTY, "ENOTEMPTY", "Directory not empty"},
+    {ELOOP, "ELOOP", "Too many levels of symbolic links"},
+    {ETXTBSY, "ETXTBSY", "Text file busy"},
+    {EDQUOT, "EDQUOT", "Disc quota exceeded"},
+    {EOVERFLOW, "EOVERFLOW", "Value too large to be stored in data type"},
+    {ENOSYS, "ENOSYS", "Function not implemented"},
+    {EPROTO, "EPROTO", "Protocol error"},
+    {EADDRINUSE, "EADDRINUSE", "Address already in use"},
+    {EADDRNOTAVAIL, "EADDRNOTAVAIL", "Can't assign requested address"},
+    {EAFNOSUPPORT, "EAFNOSUPPORT", "Address family not supported by protocol family"},
+    {ENETDOWN, "ENETDOWN", "Network is down"},
+    {ENETUNREACH, "ENETUNREACH", "Network is unreachable"},
+    {ECONNABORTED, "ECONNABORTED", "Software caused connection abort"},
+    {ECONNRESET, "ECONNRESET", "Connection reset by peer"},
+    {ENOBUFS, "ENOBUFS", "No buffer space available"},
+    {EISCONN, "EISCONN", "Socket is already connected"},
+    {ENOTCONN, "ENOTCONN", "Socket is not connected"},
+    {ETIMEDOUT, "ETIMEDOUT", "Operation timed out"},
+    {ECONNREFUSED, "ECONNREFUSED", "Connection refused"},
+    {EHOSTUNREACH, "EHOSTUNREACH", "No route to host"},
+    {ENOTSOCK, "ENOTSOCK", "Socket operation on non-socket"},
+    {EMSGSIZE, "EMSGSIZE", "Message too long"},
+    {EALREADY, "EALREADY", "Operation already in progress"},
+    {EINPROGRESS, "EINPROGRESS", "Operation now in progress"},
 };
 
 class PathText {
@@ -63,12 +104,12 @@ public:
   bool isValid = true;
 };
 
-int openPath(const PathText &path, int flags) {
+int openPath(const PathText &path, OpenMode mode) {
   if (!path.isValid) {
     return -1;
   }
   while (true) {
-    int descriptor = open(path.c_str(), flags | O_CLOEXEC, 0666);
+    int descriptor = openFile(path.c_str(), mode);
     if (descriptor != -1) {
       return descriptor;
     }
@@ -79,13 +120,13 @@ int openPath(const PathText &path, int flags) {
   }
 }
 
-ssize_t readSome(int descriptor, char *data, size_t size) {
+int64_t readSome(int descriptor, char *data, size_t size) {
   while (true) {
     if (!awaitReadable(descriptor)) {
       failure = EINTR;
       return -1;
     }
-    ssize_t count = read(descriptor, data, std::min(size, size_t(1) << 30));
+    int64_t count = readFile(descriptor, data, std::min(size, size_t(1) << 30));
     if (count >= 0) {
       return count;
     }
@@ -96,9 +137,15 @@ ssize_t readSome(int descriptor, char *data, size_t size) {
   }
 }
 
-bool writeAll(int descriptor, const char *data, size_t size) {
+bool writeAll(int descriptor, const char *data, size_t size, bool isPipe = false) {
   while (size > 0) {
-    ssize_t count = write(descriptor, data, std::min(size, size_t(1) << 30));
+    size_t part = std::min(size, size_t(1) << 30);
+    int64_t count = 0;
+    if (isPipe) {
+      count = writeQuietly(descriptor, data, part);
+    } else {
+      count = writeFile(descriptor, data, part);
+    }
     if (count >= 0) {
       data += count;
       size -= static_cast<size_t>(count);
@@ -124,18 +171,18 @@ struct Contents {
 };
 
 template <typename Allocate> Contents readContents(int descriptor, Allocate allocate) {
-  struct stat details = {};
-  if (fstat(descriptor, &details) == -1) {
+  FileDetails details;
+  if (!describeFile(descriptor, details)) {
     failure = errno;
     return {};
   }
-  if (S_ISDIR(details.st_mode)) {
+  if (details.kind == 'd') {
     failure = EISDIR;
     return {};
   }
   size_t expected = 0;
-  if (S_ISREG(details.st_mode) && details.st_size > 0) {
-    expected = static_cast<size_t>(details.st_size);
+  if (details.kind == 'f' && details.size > 0) {
+    expected = static_cast<size_t>(details.size);
   }
   if (expected > static_cast<size_t>(maximumLength)) {
     failure = EFBIG;
@@ -152,7 +199,7 @@ template <typename Allocate> Contents readContents(int descriptor, Allocate allo
       capacity *= 2;
       buffer = growBuffer(buffer, capacity);
     }
-    ssize_t count = readSome(descriptor, buffer + length, capacity - length);
+    int64_t count = readSome(descriptor, buffer + length, capacity - length);
     if (count <= 0) {
       break;
     }
@@ -188,7 +235,7 @@ bool fill(Input &input) {
   if (input.isEnded) {
     return false;
   }
-  if (input.descriptor == STDIN_FILENO) {
+  if (input.descriptor == 0) {
     std::fflush(stdout);
   }
   if (input.start > 0) {
@@ -200,7 +247,7 @@ bool fill(Input &input) {
     input.capacity = std::max<size_t>(input.capacity * 2, 65536);
     input.buffer = growBuffer(input.buffer, input.capacity);
   }
-  ssize_t count = readSome(input.descriptor, input.buffer + input.end, input.capacity - input.end);
+  int64_t count = readSome(input.descriptor, input.buffer + input.end, input.capacity - input.end);
   if (count <= 0) {
     input.isEnded = count == 0;
     return false;
@@ -215,13 +262,14 @@ struct Output {
   FILE *stream = nullptr;
   int descriptor = -1;
   size_t length = 0;
+  bool isPipe = false;
   std::unique_ptr<char[]> buffer;
   Output *previous = nullptr;
   Output *next = nullptr;
 };
 
 Output *openOutputs = nullptr;
-std::mutex outputGuard;
+Lock outputGuard;
 
 Output &outputOf(uint64_t handle) {
   return *reinterpret_cast<Output *>(static_cast<uintptr_t>(handle));
@@ -236,11 +284,11 @@ bool flushOutput(Output &output) {
     }
     return true;
   }
-  return writeAll(output.descriptor, output.buffer.get(), std::exchange(output.length, 0));
+  return writeAll(output.descriptor, output.buffer.get(), std::exchange(output.length, 0), output.isPipe);
 }
 
 void flushOutputs() {
-  std::lock_guard<std::mutex> lock(outputGuard);
+  std::lock_guard<Lock> lock(outputGuard);
   for (Output *output = openOutputs; output != nullptr; output = output->next) {
     flushOutput(*output);
   }
@@ -260,7 +308,7 @@ bool putBytes(Output &output, const char *data, size_t size) {
       return false;
     }
     if (size >= outputCapacity) {
-      return writeAll(output.descriptor, data, size);
+      return writeAll(output.descriptor, data, size, output.isPipe);
     }
   }
   std::memcpy(output.buffer.get() + output.length, data, size);
@@ -268,7 +316,7 @@ bool putBytes(Output &output, const char *data, size_t size) {
   return true;
 }
 
-struct stat details;
+FileDetails details;
 
 }
 
@@ -338,6 +386,11 @@ Text trust_failure_text(int32_t code) {
   if (!failureDetail.empty()) {
     return copyText(std::exchange(failureDetail, ""));
   }
+  for (const FailureName &entry : failureNames) {
+    if (entry.code == code) {
+      return copyText(entry.text);
+    }
+  }
   return copyText(std::strerror(code));
 }
 
@@ -347,7 +400,7 @@ Text trust_copy_text(const char *data, int64_t length) {
 
 Text trust_read_file_text(const char *path, int64_t length) {
   clearFailure();
-  int descriptor = openPath(PathText(path, length), O_RDONLY);
+  int descriptor = openPath(PathText(path, length), OpenMode::Read);
   if (descriptor == -1) {
     return {"", 0};
   }
@@ -357,7 +410,7 @@ Text trust_read_file_text(const char *path, int64_t length) {
     }
     return allocateText(static_cast<int64_t>(size), librarySite());
   });
-  close(descriptor);
+  closeFile(descriptor);
   if (contents.length == 0) {
     return {"", 0};
   }
@@ -367,13 +420,13 @@ Text trust_read_file_text(const char *path, int64_t length) {
 Array *trust_read_file_bytes(const char *path, int64_t length) {
   clearFailure();
   Array *array = nullptr;
-  int descriptor = openPath(PathText(path, length), O_RDONLY);
+  int descriptor = openPath(PathText(path, length), OpenMode::Read);
   if (descriptor != -1) {
     readContents(descriptor, [&](size_t size) {
       array = createArray(static_cast<int64_t>(size), 1, false, librarySite());
       return array->data;
     });
-    close(descriptor);
+    closeFile(descriptor);
   }
   if (array == nullptr) {
     array = createArray(0, 1, false, librarySite());
@@ -383,16 +436,16 @@ Array *trust_read_file_bytes(const char *path, int64_t length) {
 
 void trust_write_file_text(const char *path, int64_t length, const char *data, int64_t size, int32_t mode) {
   clearFailure();
-  int flags = O_WRONLY | O_CREAT | O_TRUNC;
+  OpenMode opened = OpenMode::Write;
   if (mode == 1) {
-    flags = O_WRONLY | O_CREAT | O_APPEND;
+    opened = OpenMode::Append;
   }
-  int descriptor = openPath(PathText(path, length), flags);
+  int descriptor = openPath(PathText(path, length), opened);
   if (descriptor == -1) {
     return;
   }
   writeAll(descriptor, data, static_cast<size_t>(size));
-  if (close(descriptor) == -1 && failure == 0 && errno != EINTR) {
+  if (closeFile(descriptor) == -1 && failure == 0 && errno != EINTR) {
     failure = errno;
   }
 }
@@ -407,13 +460,7 @@ int32_t trust_load_details(const char *path, int64_t length, int32_t followsLink
   if (!text.isValid) {
     return 0;
   }
-  int result = 0;
-  if (followsLinks != 0) {
-    result = stat(text.c_str(), &details);
-  } else {
-    result = lstat(text.c_str(), &details);
-  }
-  if (result == -1) {
+  if (!describePath(text.c_str(), followsLinks != 0, details)) {
     failure = errno;
     return 0;
   }
@@ -421,33 +468,19 @@ int32_t trust_load_details(const char *path, int64_t length, int32_t followsLink
 }
 
 int32_t trust_detail_kind() {
-  if (S_ISREG(details.st_mode)) {
-    return 'f';
-  }
-  if (S_ISDIR(details.st_mode)) {
-    return 'd';
-  }
-  if (S_ISLNK(details.st_mode)) {
-    return 'l';
-  }
-  return 'o';
+  return details.kind;
 }
 
 double trust_detail_size() {
-  return static_cast<double>(details.st_size);
+  return static_cast<double>(details.size);
 }
 
 double trust_detail_modified() {
-#ifdef __wasm__
-  const timespec &time = details.st_mtim;
-#else
-  const timespec &time = details.st_mtimespec;
-#endif
-  return static_cast<double>(time.tv_sec) * 1000 + static_cast<double>(time.tv_nsec / 1000000);
+  return details.modified;
 }
 
 int32_t trust_detail_mode() {
-  return details.st_mode & 07777;
+  return details.mode;
 }
 
 void trust_create_directory(const char *path, int64_t length, int32_t withParents) {
@@ -457,7 +490,7 @@ void trust_create_directory(const char *path, int64_t length, int32_t withParent
     return;
   }
   if (withParents == 0) {
-    if (mkdir(text.c_str(), 0777) == -1) {
+    if (!createFolder(text.c_str())) {
       failure = errno;
     }
     return;
@@ -467,16 +500,16 @@ void trust_create_directory(const char *path, int64_t length, int32_t withParent
       continue;
     }
     std::string part = text.text.substr(0, end);
-    if (mkdir(part.c_str(), 0777) == 0) {
+    if (createFolder(part.c_str())) {
       continue;
     }
     int problem = errno;
-    struct stat found = {};
-    if (stat(part.c_str(), &found) == -1) {
+    FileDetails found;
+    if (!describePath(part.c_str(), true, found)) {
       failure = problem;
       return;
     }
-    if (!S_ISDIR(found.st_mode)) {
+    if (found.kind != 'd') {
       failure = ENOTDIR;
       if (end == text.text.size()) {
         failure = EEXIST;
@@ -492,46 +525,9 @@ Text trust_list_entries(const char *path, int64_t length) {
   if (!text.isValid) {
     return {"", 0};
   }
-  DIR *directory = opendir(text.c_str());
-  if (directory == nullptr) {
-    failure = errno;
-    return {"", 0};
-  }
   std::vector<std::pair<std::string, char>> names;
-  while (true) {
-    errno = 0;
-    dirent *entry = readdir(directory);
-    if (entry == nullptr) {
-      failure = errno;
-      break;
-    }
-    std::string_view name = entry->d_name;
-    if (name == "." || name == "..") {
-      continue;
-    }
-    char kind = 'o';
-    if (entry->d_type == DT_REG) {
-      kind = 'f';
-    } else if (entry->d_type == DT_DIR) {
-      kind = 'd';
-    } else if (entry->d_type == DT_LNK) {
-      kind = 'l';
-    } else if (entry->d_type == DT_UNKNOWN) {
-      struct stat found = {};
-      if (fstatat(dirfd(directory), entry->d_name, &found, AT_SYMLINK_NOFOLLOW) == 0) {
-        if (S_ISREG(found.st_mode)) {
-          kind = 'f';
-        } else if (S_ISDIR(found.st_mode)) {
-          kind = 'd';
-        } else if (S_ISLNK(found.st_mode)) {
-          kind = 'l';
-        }
-      }
-    }
-    names.emplace_back(name, kind);
-  }
-  closedir(directory);
-  if (failure != 0) {
+  if (!listFolder(text.c_str(), names)) {
+    failure = errno;
     return {"", 0};
   }
   std::sort(names.begin(), names.end());
@@ -552,62 +548,16 @@ void trust_remove_path(const char *path, int64_t length, int32_t isDirectory) {
   if (!text.isValid) {
     return;
   }
-  int result = 0;
+  bool isRemoved = false;
   if (isDirectory != 0) {
-    result = rmdir(text.c_str());
+    isRemoved = removeFolder(text.c_str());
   } else {
-    result = unlink(text.c_str());
+    isRemoved = removeFile(text.c_str());
   }
-  if (result == -1) {
+  if (!isRemoved) {
     failure = errno;
   }
 }
-
-}
-
-namespace {
-
-void removeTree(int parent, const char *name) {
-  int problem = 0;
-  if (unlinkat(parent, name, 0) == 0) {
-    return;
-  }
-  problem = errno;
-  int descriptor = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-  if (descriptor == -1) {
-    failure = problem;
-    if (errno != ENOTDIR && errno != ELOOP) {
-      failure = errno;
-    }
-    return;
-  }
-  DIR *directory = fdopendir(descriptor);
-  if (directory == nullptr) {
-    failure = errno;
-    close(descriptor);
-    return;
-  }
-  std::vector<std::string> names;
-  while (dirent *entry = readdir(directory)) {
-    std::string_view found = entry->d_name;
-    if (found != "." && found != "..") {
-      names.emplace_back(found);
-    }
-  }
-  for (const std::string &child : names) {
-    if (failure == 0) {
-      removeTree(dirfd(directory), child.c_str());
-    }
-  }
-  closedir(directory);
-  if (failure == 0 && unlinkat(parent, name, AT_REMOVEDIR) == -1) {
-    failure = errno;
-  }
-}
-
-}
-
-extern "C" {
 
 void trust_remove_tree(const char *path, int64_t length) {
   clearFailure();
@@ -615,21 +565,18 @@ void trust_remove_tree(const char *path, int64_t length) {
   if (!text.isValid) {
     return;
   }
-  struct stat found = {};
-  if (lstat(text.c_str(), &found) == -1) {
-    if (errno != ENOENT) {
-      failure = errno;
-    }
-    return;
+  FileDetails found;
+  bool exists = describePath(text.c_str(), false, found);
+  if ((exists && !removeTree(text.c_str())) || (!exists && errno != ENOENT)) {
+    failure = errno;
   }
-  removeTree(AT_FDCWD, text.c_str());
 }
 
 void trust_rename_path(const char *from, int64_t fromLength, const char *to, int64_t toLength) {
   clearFailure();
   PathText source(from, fromLength);
   PathText target(to, toLength);
-  if (source.isValid && target.isValid && rename(source.c_str(), target.c_str()) == -1) {
+  if (source.isValid && target.isValid && !renamePath(source.c_str(), target.c_str())) {
     failure = errno;
   }
 }
@@ -638,53 +585,43 @@ void trust_copy_path(const char *from, int64_t fromLength, const char *to, int64
   clearFailure();
   PathText source(from, fromLength);
   PathText target(to, toLength);
-  int input = openPath(source, O_RDONLY);
+  int input = openPath(source, OpenMode::Read);
   if (input == -1) {
     return;
   }
-  struct stat found = {};
-  struct stat existing = {};
-  if (fstat(input, &found) == -1) {
+  FileDetails found;
+  FileDetails existing;
+  if (!describeFile(input, found)) {
     failure = errno;
-  } else if (S_ISDIR(found.st_mode)) {
+  } else if (found.kind == 'd') {
     failure = EISDIR;
-  } else if (target.isValid && stat(target.c_str(), &existing) == 0 && existing.st_dev == found.st_dev &&
-             existing.st_ino == found.st_ino) {
+  } else if (target.isValid && describePath(target.c_str(), true, existing) && existing.device == found.device &&
+             existing.number == found.number) {
     failure = EINVAL;
   }
   int output = -1;
   if (failure == 0) {
-    output = openPath(target, O_WRONLY | O_CREAT | O_TRUNC);
+    output = openPath(target, OpenMode::Write);
   }
   if (output != -1) {
-#ifndef __wasm__
-    if (fcopyfile(input, output, nullptr, COPYFILE_DATA) == -1) {
+    if (!copyContents(input, output)) {
       failure = errno;
     }
     if (failure == 0) {
-      fchmod(output, found.st_mode & 0777);
+      changeFileMode(output, found.mode & 0777);
     }
-#else
-    std::vector<char> buffer(65536);
-    while (failure == 0) {
-      ssize_t count = readSome(input, buffer.data(), buffer.size());
-      if (count <= 0 || !writeAll(output, buffer.data(), static_cast<size_t>(count))) {
-        break;
-      }
-    }
-#endif
-    if (close(output) == -1 && failure == 0) {
+    if (closeFile(output) == -1 && failure == 0) {
       failure = errno;
     }
   }
-  close(input);
+  closeFile(input);
 }
 
 void trust_create_link(const char *target, int64_t targetLength, const char *path, int64_t length) {
   clearFailure();
   PathText destination(target, targetLength);
   PathText text(path, length);
-  if (destination.isValid && text.isValid && symlink(destination.c_str(), text.c_str()) == -1) {
+  if (destination.isValid && text.isValid && !createLink(destination.c_str(), text.c_str())) {
     failure = errno;
   }
 }
@@ -695,13 +632,12 @@ Text trust_read_link_text(const char *path, int64_t length) {
   if (!text.isValid) {
     return {"", 0};
   }
-  char buffer[PATH_MAX];
-  ssize_t count = readlink(text.c_str(), buffer, sizeof(buffer));
-  if (count == -1) {
+  std::string target;
+  if (!readLinkTarget(text.c_str(), target)) {
     failure = errno;
     return {"", 0};
   }
-  return copyText({buffer, static_cast<size_t>(count)});
+  return copyText(target);
 }
 
 Text trust_find_real_path(const char *path, int64_t length) {
@@ -710,22 +646,16 @@ Text trust_find_real_path(const char *path, int64_t length) {
   if (!text.isValid) {
     return {"", 0};
   }
-  char *found = realpath(text.c_str(), nullptr);
-  if (found == nullptr) {
+  std::string found;
+  if (!findRealPath(text.c_str(), found)) {
     failure = errno;
     return {"", 0};
   }
-  Text result = copyText(found);
-  std::free(found);
-  return result;
+  return copyText(found);
 }
 
 Text trust_find_temporary_directory() {
-  std::string result = "/tmp";
-  const char *folder = std::getenv("TMPDIR");
-  if (folder != nullptr && folder[0] != '\0') {
-    result = folder;
-  }
+  std::string result = temporaryFolder();
   while (result.size() > 1 && result.back() == '/') {
     result.pop_back();
   }
@@ -739,7 +669,7 @@ Text trust_create_temporary_directory(const char *prefix, int64_t length) {
     return {"", 0};
   }
   pattern.text += "XXXXXX";
-  if (mkdtemp(pattern.text.data()) == nullptr) {
+  if (!createTemporaryFolder(pattern.text)) {
     failure = errno;
     return {"", 0};
   }
@@ -749,7 +679,7 @@ Text trust_create_temporary_directory(const char *prefix, int64_t length) {
 void trust_change_mode(const char *path, int64_t length, int32_t mode) {
   clearFailure();
   PathText text(path, length);
-  if (text.isValid && chmod(text.c_str(), static_cast<mode_t>(mode)) == -1) {
+  if (text.isValid && !changePathMode(text.c_str(), mode)) {
     failure = errno;
   }
 }
@@ -760,14 +690,14 @@ uint64_t trust_create_input(int32_t descriptor) {
 
 uint64_t trust_open_input(const char *path, int64_t length) {
   clearFailure();
-  int descriptor = openPath(PathText(path, length), O_RDONLY);
+  int descriptor = openPath(PathText(path, length), OpenMode::Read);
   if (descriptor == -1) {
     return 0;
   }
-  struct stat found = {};
-  if (fstat(descriptor, &found) == 0 && S_ISDIR(found.st_mode)) {
+  FileDetails found;
+  if (describeFile(descriptor, found) && found.kind == 'd') {
     failure = EISDIR;
-    close(descriptor);
+    closeFile(descriptor);
     return 0;
   }
   return trust_create_input(descriptor);
@@ -850,7 +780,7 @@ Text trust_read_input_rest(uint64_t handle) {
 void trust_seek_input(uint64_t handle, double position) {
   clearFailure();
   Input &input = *reinterpret_cast<Input *>(static_cast<uintptr_t>(handle));
-  if (lseek(input.descriptor, static_cast<off_t>(position), SEEK_SET) == -1) {
+  if (!seekFile(input.descriptor, static_cast<int64_t>(position))) {
     failure = errno;
     return;
   }
@@ -860,14 +790,14 @@ void trust_seek_input(uint64_t handle, double position) {
 }
 
 int32_t trust_input_terminal(uint64_t handle) {
-  return isatty(reinterpret_cast<Input *>(static_cast<uintptr_t>(handle))->descriptor);
+  return isTerminal(reinterpret_cast<Input *>(static_cast<uintptr_t>(handle))->descriptor);
 }
 
 void trust_close_input(uint64_t handle) {
   auto *input = reinterpret_cast<Input *>(static_cast<uintptr_t>(handle));
   reclaimText(input->line);
-  if (input->descriptor > STDERR_FILENO) {
-    close(input->descriptor);
+  if (input->descriptor > 2) {
+    closeFile(input->descriptor);
   }
   std::free(input->buffer);
   delete input;
@@ -877,16 +807,18 @@ uint64_t trust_create_output(int32_t descriptor) {
   clearFailure();
   auto *output = new Output();
   output->descriptor = descriptor;
-  if (descriptor == STDOUT_FILENO) {
+  if (descriptor == 1) {
     output->stream = stdout;
-  } else if (descriptor == STDERR_FILENO) {
+  } else if (descriptor == 2) {
     output->stream = stderr;
   } else {
     static const int registered = std::atexit(flushOutputs);
     static_cast<void>(registered);
     flushFiles = flushOutputs;
+    FileDetails found;
+    output->isPipe = describeFile(descriptor, found) && found.isPipe;
     output->buffer = std::make_unique_for_overwrite<char[]>(outputCapacity);
-    std::lock_guard<std::mutex> lock(outputGuard);
+    std::lock_guard<Lock> lock(outputGuard);
     output->next = openOutputs;
     if (openOutputs != nullptr) {
       openOutputs->previous = output;
@@ -898,11 +830,11 @@ uint64_t trust_create_output(int32_t descriptor) {
 
 uint64_t trust_open_output(const char *path, int64_t length, int32_t appends) {
   clearFailure();
-  int flags = O_WRONLY | O_CREAT | O_TRUNC;
+  OpenMode mode = OpenMode::Write;
   if (appends != 0) {
-    flags = O_WRONLY | O_CREAT | O_APPEND;
+    mode = OpenMode::Append;
   }
-  int descriptor = openPath(PathText(path, length), flags);
+  int descriptor = openPath(PathText(path, length), mode);
   if (descriptor == -1) {
     return 0;
   }
@@ -932,15 +864,11 @@ void trust_flush_output(uint64_t handle) {
 }
 
 int32_t trust_output_terminal(uint64_t handle) {
-  return isatty(outputOf(handle).descriptor);
+  return isTerminal(outputOf(handle).descriptor);
 }
 
 double trust_output_columns(uint64_t handle) {
-  winsize size = {};
-  if (ioctl(outputOf(handle).descriptor, TIOCGWINSZ, &size) == -1) {
-    return 0;
-  }
-  return size.ws_col;
+  return terminalColumns(outputOf(handle).descriptor);
 }
 
 void trust_close_output(uint64_t handle) {
@@ -948,10 +876,10 @@ void trust_close_output(uint64_t handle) {
   Output *output = &outputOf(handle);
   flushOutput(*output);
   if (output->stream == nullptr) {
-    if (close(output->descriptor) != 0 && failure == 0) {
+    if (closeFile(output->descriptor) != 0 && failure == 0) {
       failure = errno;
     }
-    std::lock_guard<std::mutex> lock(outputGuard);
+    std::lock_guard<Lock> lock(outputGuard);
     if (output->previous != nullptr) {
       output->previous->next = output->next;
     } else {
@@ -966,8 +894,23 @@ void trust_close_output(uint64_t handle) {
 
 }
 
+extern "C" int32_t trust_on_windows() {
+  return isWindows();
+}
+
 extern "C" Text trust_normalize_path(const char *data, int64_t length) {
-  std::string_view path(data, static_cast<size_t>(length));
+  std::string whole(data, static_cast<size_t>(length));
+  std::string_view path = whole;
+  std::string drive;
+  if (isWindows()) {
+    std::replace(whole.begin(), whole.end(), '\\', '/');
+    if (path.size() >= 2 && path[1] == ':') {
+      drive = whole.substr(0, 2);
+      path.remove_prefix(2);
+    } else if (path.starts_with("//")) {
+      drive = "/";
+    }
+  }
   bool isAbsolute = path.starts_with('/');
   std::vector<std::string_view> parts;
   size_t start = 0;
@@ -994,7 +937,7 @@ extern "C" Text trust_normalize_path(const char *data, int64_t length) {
     result += part;
   }
   if (result.empty() && isAbsolute) {
-    return copyText("/");
+    return copyText(drive + "/");
   }
   if (result.empty()) {
     result = ".";
@@ -1002,5 +945,5 @@ extern "C" Text trust_normalize_path(const char *data, int64_t length) {
   if (path.ends_with('/')) {
     result += '/';
   }
-  return copyText(result);
+  return copyText(drive + result);
 }

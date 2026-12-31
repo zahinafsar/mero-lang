@@ -1,0 +1,13 @@
+#write test.ts {
+import { atexit } from "c:c";
+
+declare module "c:c" {
+  function atexit(done: () => void): number32;
+}
+
+let done = () => {};
+atexit(done);
+#}
+#check errors {
+test.ts:8:8: error: a C function can only be given a function by its name or written right here
+#}

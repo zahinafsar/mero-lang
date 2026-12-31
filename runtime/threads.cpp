@@ -1,3 +1,4 @@
+#include "lock.hpp"
 #include "threads.hpp"
 
 #include "system.hpp"
@@ -7,13 +8,18 @@
 #include <atomic>
 #include <cerrno>
 #include <condition_variable>
-#include <mutex>
 #include <unordered_map>
 #include <utility>
 
 #ifndef __wasm__
 #include <pthread.h>
+#endif
+#ifdef __APPLE__
 #include <sys/sysctl.h>
+#elif defined(__linux__)
+#include <sched.h>
+#elif defined(_WIN32)
+#include "windows.hpp"
 #endif
 
 namespace trust {
@@ -33,7 +39,7 @@ struct Cell {
 };
 
 struct Races {
-  std::mutex guard;
+  Lock guard;
   std::unordered_map<uintptr_t, Cell> cells;
   std::unordered_map<uintptr_t, Clock> signals;
   std::vector<uint32_t> freeSlots;
@@ -93,7 +99,7 @@ extern "C" void trust_check_race(const void *memory, int32_t isWrite, int32_t li
   }
   uint64_t block = blockOf(memory);
   Site site = settleSite({line, column});
-  std::unique_lock<std::mutex> lock(races->guard);
+  std::unique_lock<Lock> lock(races->guard);
   if (races->cells.size() > cellLimit) {
     races->cells.clear();
   }
@@ -139,8 +145,18 @@ void waitForThreads() {}
 
 extern "C" {
 
+#ifdef __wasi__
+
+int __cxa_atexit(void (*callback)(void *), void *value, void *library);
+
+int __cxa_thread_atexit(void (*callback)(void *), void *value, void *library) {
+  return __cxa_atexit(callback, value, library);
+}
+
+#endif
+
 uint64_t trust_start_thread(void (*)(void *), void *) {
-  fail("threads do not work in the browser", librarySite());
+  fail("threads do not work in WebAssembly", librarySite());
 }
 
 void trust_join_thread(uint64_t) {}
@@ -194,7 +210,7 @@ struct Thread {
   Site caller;
   uint32_t slot = 0;
   Clock clock;
-  std::mutex guard;
+  Lock guard;
   Loop *loop = nullptr;
   Task *watcher = nullptr;
   bool isDone = false;
@@ -202,11 +218,11 @@ struct Thread {
 
 struct Mutex {
   pthread_mutex_t handle;
-  std::atomic<pthread_t> owner = nullptr;
+  std::atomic<pthread_t> owner = pthread_t();
   Clock clock;
 };
 
-std::mutex countGuard;
+Lock countGuard;
 std::condition_variable countChanged;
 size_t runningThreads = 0;
 
@@ -232,10 +248,10 @@ void *runThread(void *argument) {
   }
   thread.code(thread.environment);
   {
-    std::lock_guard<std::mutex> lock(thread.guard);
+    std::lock_guard<Lock> lock(thread.guard);
     if (races != nullptr) {
       thread.clock = threadClock;
-      std::lock_guard<std::mutex> hold(races->guard);
+      std::lock_guard<Lock> hold(races->guard);
       races->lastTimes[threadSlot] = threadClock[threadSlot];
     }
     thread.isDone = true;
@@ -244,7 +260,7 @@ void *runThread(void *argument) {
     }
   }
   unwatchStack();
-  std::lock_guard<std::mutex> lock(countGuard);
+  std::lock_guard<Lock> lock(countGuard);
   runningThreads--;
   countChanged.notify_all();
   return nullptr;
@@ -255,7 +271,7 @@ void *runThread(void *argument) {
 namespace trust {
 
 void waitForThreads() {
-  std::unique_lock<std::mutex> lock(countGuard);
+  std::unique_lock<Lock> lock(countGuard);
   countChanged.wait(lock, [] { return runningThreads == 0; });
 }
 
@@ -275,7 +291,7 @@ uint64_t trust_start_thread(void (*code)(void *), void *environment) {
   thread->environment = environment;
   thread->caller = currentContext().caller;
   if (races != nullptr) {
-    std::lock_guard<std::mutex> lock(races->guard);
+    std::lock_guard<Lock> lock(races->guard);
     if (races->freeSlots.empty()) {
       thread->slot = static_cast<uint32_t>(races->lastTimes.size());
       races->lastTimes.push_back(0);
@@ -291,7 +307,7 @@ uint64_t trust_start_thread(void (*code)(void *), void *environment) {
     threadClock[threadSlot]++;
   }
   {
-    std::lock_guard<std::mutex> lock(countGuard);
+    std::lock_guard<Lock> lock(countGuard);
     runningThreads++;
   }
   pthread_attr_t attributes;
@@ -313,7 +329,7 @@ void trust_join_thread(uint64_t handle) {
   pthread_join(thread.handle, nullptr);
   if (races != nullptr) {
     acquireClock(thread.clock);
-    std::lock_guard<std::mutex> lock(races->guard);
+    std::lock_guard<Lock> lock(races->guard);
     races->freeSlots.push_back(thread.slot);
   }
   delete &thread;
@@ -321,7 +337,7 @@ void trust_join_thread(uint64_t handle) {
 
 int32_t trust_watch_thread(uint64_t handle) {
   Thread &thread = threadOf(handle);
-  std::lock_guard<std::mutex> lock(thread.guard);
+  std::lock_guard<Lock> lock(thread.guard);
   if (thread.isDone) {
     return 1;
   }
@@ -363,13 +379,13 @@ void trust_unlock_mutex(uint64_t handle) {
     fail("this thread does not hold this lock, so it cannot unlock it", librarySite());
   }
   releaseClock(mutex.clock);
-  mutex.owner.store(nullptr, std::memory_order_relaxed);
+  mutex.owner.store(pthread_t(), std::memory_order_relaxed);
   pthread_mutex_unlock(&mutex.handle);
 }
 
 void trust_free_mutex(uint64_t handle) {
   Mutex &mutex = mutexOf(handle);
-  if (mutex.owner.load(std::memory_order_relaxed) != nullptr) {
+  if (mutex.owner.load(std::memory_order_relaxed) != pthread_t()) {
     fail("this lock is still held, so it cannot be freed", librarySite());
   }
   pthread_mutex_destroy(&mutex.handle);
@@ -385,7 +401,7 @@ uint64_t trust_create_condition() {
 void trust_await_condition(uint64_t condition, uint64_t handle) {
   Mutex &mutex = mutexOf(handle);
   releaseClock(mutex.clock);
-  mutex.owner.store(nullptr, std::memory_order_relaxed);
+  mutex.owner.store(pthread_t(), std::memory_order_relaxed);
   pthread_cond_wait(&conditionOf(condition), &mutex.handle);
   mutex.owner.store(pthread_self(), std::memory_order_relaxed);
   acquireClock(mutex.clock);
@@ -405,6 +421,25 @@ void trust_free_condition(uint64_t handle) {
   delete &condition;
 }
 
+#ifdef _WIN32
+
+double trust_count_cores() {
+  return std::max<double>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS), 1);
+}
+
+#elif defined(__linux__)
+
+double trust_count_cores() {
+  cpu_set_t allowed;
+  CPU_ZERO(&allowed);
+  if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0) {
+    return 1;
+  }
+  return std::max(CPU_COUNT(&allowed), 1);
+}
+
+#else
+
 double trust_count_cores() {
   int count = 0;
   size_t size = sizeof(count);
@@ -414,21 +449,24 @@ double trust_count_cores() {
   return count;
 }
 
+#endif
+
 }
 
 #endif
 
 namespace {
 
-void syncAddress(const void *address) {
+std::unique_lock<Lock> syncAddress(const void *address) {
   if (races == nullptr) {
-    return;
+    return {};
   }
-  std::lock_guard<std::mutex> lock(races->guard);
+  std::unique_lock<Lock> lock(races->guard);
   Clock &clock = races->signals[reinterpret_cast<uintptr_t>(address)];
   joinClocks(threadClock, clock);
   joinClocks(clock, threadClock);
   threadClock[threadSlot]++;
+  return lock;
 }
 
 int64_t *cellOf(uint64_t address) {
@@ -440,27 +478,27 @@ int64_t *cellOf(uint64_t address) {
 extern "C" {
 
 int64_t trust_atomic_load(uint64_t address) {
-  syncAddress(cellOf(address));
+  std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   return __atomic_load_n(cellOf(address), __ATOMIC_SEQ_CST);
 }
 
 void trust_atomic_store(uint64_t address, int64_t value) {
-  syncAddress(cellOf(address));
+  std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   __atomic_store_n(cellOf(address), value, __ATOMIC_SEQ_CST);
 }
 
 int64_t trust_atomic_add(uint64_t address, int64_t value) {
-  syncAddress(cellOf(address));
+  std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   return __atomic_fetch_add(cellOf(address), value, __ATOMIC_SEQ_CST);
 }
 
 int64_t trust_atomic_exchange(uint64_t address, int64_t value) {
-  syncAddress(cellOf(address));
+  std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   return __atomic_exchange_n(cellOf(address), value, __ATOMIC_SEQ_CST);
 }
 
 int32_t trust_atomic_replace(uint64_t address, int64_t expected, int64_t value) {
-  syncAddress(cellOf(address));
+  std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   bool isReplaced =
       __atomic_compare_exchange_n(cellOf(address), &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
   if (isReplaced) {

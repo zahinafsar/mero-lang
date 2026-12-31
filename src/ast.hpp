@@ -403,6 +403,11 @@ enum class Builtin {
   TaskOf,
   AddressOf,
   ParkTask,
+  PointerCast,
+  PointerOffset,
+  PointerText,
+  PointerView,
+  PointerCopy,
   Map,
   Filter,
   ForEach,
@@ -625,6 +630,8 @@ struct FunctionStatement : Statement {
   bool isPrepared = false;
   bool isSignature = false;
   bool isNative = false;
+  bool isForeign = false;
+  bool isVariadic = false;
   bool returnsView = false;
   bool isGenerator = false;
   bool isAsync = false;
@@ -707,6 +714,7 @@ struct TypeStatement : Statement {
   std::vector<TypeNode> bases;
   Shape *shape = nullptr;
   std::optional<Type> resolved;
+  bool isForeign = false;
   CheckState state = CheckState::Pending;
 };
 
@@ -864,6 +872,7 @@ struct Module {
   bool isEvaluated = true;
   bool isLibrary = false;
   bool hasPattern = false;
+  std::set<std::string> foreignModules;
 };
 
 struct Program {
@@ -880,6 +889,11 @@ struct Program {
   const Blueprint *promise = nullptr;
   bool usesThreads = false;
   bool usesSecurity = false;
+  std::set<std::string> libraries;
+  bool isLibraryBuild = false;
+  std::vector<std::pair<std::string, const FunctionStatement *>> foreignExports;
+  Type longType = Type::Number64;
+  Type sizeType = Type::Unumber64;
   std::map<std::string, size_t> globals;
   std::string jsonSchema;
 

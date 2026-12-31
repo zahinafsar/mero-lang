@@ -1,0 +1,46 @@
+#write shapes.ts {
+const names = new Map<string, number>();
+names.set("start", 3);
+
+export function area(width: number, height: number): number {
+  return width * height + names.get("start")!;
+}
+
+export function greet(name: CString): CString {
+  using text = String(name);
+  using full = `hello ${text}`;
+  return CString(full);
+}
+
+export function release(text: CString): void {
+  free(text);
+}
+
+export function halve(int: number8, flag: boolean): number8 {
+  if (flag) {
+    return int / 2;
+  }
+  return int;
+}
+#}
+#write main.c {
+#include "shapes.h"
+#include <stdio.h>
+int main(void) {
+  char *text = greet("Ann");
+  printf("%g %s %d %d\n", area(2.5, 4), text, halve(-8, true), halve(-8, false));
+  release(text);
+  return 0;
+}
+#}
+#trust build shapes.ts --library static
+#check exit 0
+#check exists libshapes.a
+#cc main.c libshapes.a -lc++ -lm -o program
+#run program
+#check exit 0
+#check stdout {
+13 hello Ann -4 -8
+#}
+#check stderr {
+#}
