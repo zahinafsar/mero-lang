@@ -385,8 +385,7 @@ bool hasText(const Document &document, const Node &node, std::string_view wanted
 }
 
 double readDouble(const Document &document, const Node &node) {
-  std::string raw(rawText(document, node));
-  return std::strtod(raw.c_str(), nullptr);
+  return readDecimal(rawText(document, node));
 }
 
 template <typename Value> bool readWhole(const Document &document, const Node &node, Value &value) {

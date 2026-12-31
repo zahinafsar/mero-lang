@@ -323,6 +323,8 @@ With 4 threads everything lands between 95,000 and 120,000, which is the limit o
 
 Times from before 2026-12-31 are not comparable: the first four were measured at full speed then. Writing is slower than Rust because each line is built as a string first. Why sorting, the generic heap, errors, maps and generators are slower has not been looked into.
 
+`strtod` in musl is very slow on ARM64, which made the server need 25 µs of CPU per JSON request on Linux, against 20 for Rust (2026-12-31). `readDecimal` in `runtime/number.cpp` now reads ordinary numbers itself and leaves the rest to `strtod`. Bigger number code and a JSON rewrite were built and taken out again on 2027-01-01: the user found them overengineered.
+
 ## Releases
 
 - `make STATIC=1` links LLVM, LLD and zstd into the compiler, so users do not need Homebrew. Homebrew has no static LLD, so `platforms/lld.sh` builds it and `LLD=<folder>` selects it.

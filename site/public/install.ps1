@@ -1,5 +1,71 @@
 param([string]$Version)
 
+function Write-TrustProgress([long]$Received, [long]$Size, [double]$Seconds, [int]$Width) {
+  $culture = [Globalization.CultureInfo]::InvariantCulture
+  $mark = [string][char]0x2501
+  Write-Host "`r  " -NoNewline
+  if ($Size -gt 0) {
+    $share = [Math]::Min(1.0, $Received / $Size)
+    $filled = [int][Math]::Floor($share * $Width)
+    Write-Host ($mark * $filled) -NoNewline -ForegroundColor Cyan
+    Write-Host ($mark * ($Width - $filled)) -NoNewline -ForegroundColor DarkGray
+    $percent = [int][Math]::Floor($share * 100)
+    $text = [string]::Format($culture, "  {0,3}%  {1:0.0} / {2:0.0} MB", $percent, ($Received / 1e6), ($Size / 1e6))
+  } else {
+    $text = [string]::Format($culture, "{0:0.0} MB", ($Received / 1e6))
+  }
+  Write-Host $text -NoNewline
+  $speed = ""
+  if ($Seconds -gt 0.5) {
+    $speed = [string]::Format($culture, "  {0:0.0} MB/s", ($Received / $Seconds / 1e6))
+  }
+  Write-Host $speed.PadRight(14) -NoNewline -ForegroundColor DarkGray
+}
+
+function Save-TrustArchive([string]$Url, [string]$File) {
+  if ($Host.Name -ne "ConsoleHost" -or [Console]::IsOutputRedirected) {
+    Invoke-WebRequest $Url -OutFile $File -UseBasicParsing
+    return
+  }
+
+  $width = [Math]::Max(5, [Math]::Min(30, [Console]::WindowWidth - 50))
+  $response = $null
+  $reader = $null
+  $writer = $null
+  try {
+    [Console]::CursorVisible = $false
+    $response = [Net.WebRequest]::Create($Url).GetResponse()
+    $size = $response.ContentLength
+    $reader = $response.GetResponseStream()
+    $writer = [IO.File]::Create($File)
+    $buffer = New-Object byte[] 131072
+    $received = 0
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $drawn = -100
+    while (($count = $reader.Read($buffer, 0, $buffer.Length)) -gt 0) {
+      $writer.Write($buffer, 0, $count)
+      $received += $count
+      if ($clock.ElapsedMilliseconds - $drawn -ge 100) {
+        $drawn = $clock.ElapsedMilliseconds
+        Write-TrustProgress $received $size $clock.Elapsed.TotalSeconds $width
+      }
+    }
+    Write-TrustProgress $received $size $clock.Elapsed.TotalSeconds $width
+    Write-Host ""
+  } finally {
+    if ($writer) {
+      $writer.Dispose()
+    }
+    if ($reader) {
+      $reader.Dispose()
+    }
+    if ($response) {
+      $response.Dispose()
+    }
+    [Console]::CursorVisible = $true
+  }
+}
+
 function Install-Trust([string]$Version) {
   $ErrorActionPreference = "Stop"
   $ProgressPreference = "SilentlyContinue"
@@ -32,9 +98,9 @@ function Install-Trust([string]$Version) {
   New-Item -ItemType Directory $temporary | Out-Null
   try {
     $file = Join-Path $temporary $archive
-    Write-Host "Downloading $source/$archive"
+    Write-Host "Downloading trust $Version for windows-x64"
     try {
-      Invoke-WebRequest "$source/$archive" -OutFile $file -UseBasicParsing
+      Save-TrustArchive "$source/$archive" $file
       Invoke-WebRequest "$source/$archive.sha256" -OutFile "$file.sha256" -UseBasicParsing
     } catch {
       throw "trust $Version has no download for windows-x64"

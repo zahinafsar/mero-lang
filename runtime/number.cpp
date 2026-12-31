@@ -20,6 +20,44 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+namespace trust {
+
+double readDecimal(std::string_view text) {
+  constexpr double powers[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
+                               1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+  constexpr uint64_t largestExact = uint64_t{1} << 53;
+  size_t index = 0;
+  bool isNegative = text.starts_with('-');
+  if (isNegative || text.starts_with('+')) {
+    index++;
+  }
+  uint64_t digits = 0;
+  size_t decimals = 0;
+  bool hasPoint = false;
+  bool isShort = text.size() - index <= 19;
+  while (isShort && index < text.size()) {
+    char character = text[index++];
+    if (character == '.' && !hasPoint) {
+      hasPoint = true;
+    } else if (character >= '0' && character <= '9') {
+      digits = digits * 10 + static_cast<uint64_t>(character - '0');
+      decimals += static_cast<size_t>(hasPoint);
+    } else {
+      isShort = false;
+    }
+  }
+  if (!isShort || digits > largestExact) {
+    return std::strtod(std::string(text).c_str(), nullptr);
+  }
+  double value = static_cast<double>(digits) / powers[decimals];
+  if (isNegative) {
+    return -value;
+  }
+  return value;
+}
+
+}
+
 using namespace trust;
 
 extern "C" [[noreturn]] void trust_panic_with(const char *message, int64_t length);

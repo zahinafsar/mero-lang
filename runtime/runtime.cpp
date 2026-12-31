@@ -1,4 +1,4 @@
-#include "memory.hpp"
+#include "system.hpp"
 
 #include <charconv>
 #include <cmath>
@@ -379,21 +379,7 @@ double parseNumber(std::string_view text) {
   if (!isDecimal(text)) {
     return std::nan("");
   }
-  char local[128];
-  char *buffer = local;
-  if (text.size() >= sizeof(local)) {
-    buffer = static_cast<char *>(std::malloc(text.size() + 1));
-    if (buffer == nullptr) {
-      return std::nan("");
-    }
-  }
-  std::memcpy(buffer, text.data(), text.size());
-  buffer[text.size()] = '\0';
-  double value = std::strtod(buffer, nullptr);
-  if (buffer != local) {
-    std::free(buffer);
-  }
-  return value;
+  return readDecimal(text);
 }
 
 Text joinParts(const Text *parts, int64_t count, Site site) {

@@ -6,6 +6,100 @@ fail() {
   exit 1
 }
 
+cleanup() {
+  if [ -n "$download" ]; then
+    kill "$download" 2>/dev/null || true
+    wait "$download" 2>/dev/null || true
+    printf '\033[?25h\n'
+  fi
+  rm -rf "$temporary"
+}
+
+draw_progress() {
+  received="$(($(wc -c <"$1")))"
+  elapsed="$(($(date +%s) - started))"
+  LC_ALL=C awk -v received="$received" -v size="$size" -v elapsed="$elapsed" \
+    -v width="$width" -v mark="$mark" -v color="$color" '
+    BEGIN {
+      if (color == "yes") {
+        blue = "\033[38;5;75m"
+        gray = "\033[38;5;240m"
+        reset = "\033[0m"
+        empty = mark
+      } else {
+        empty = " "
+      }
+      line = "\r  "
+      if (size > 0) {
+        share = received / size
+        if (share > 1) {
+          share = 1
+        }
+        filled = int(share * width)
+        line = line blue
+        for (i = 0; i < filled; i++) {
+          line = line mark
+        }
+        line = line reset gray
+        for (i = filled; i < width; i++) {
+          line = line empty
+        }
+        line = line reset sprintf("  %3d%%  %.1f / %.1f MB", int(share * 100), received / 1000000, size / 1000000)
+      } else {
+        line = line sprintf("%.1f MB", received / 1000000)
+      }
+      if (elapsed > 0) {
+        line = line gray sprintf("  %.1f MB/s", received / elapsed / 1000000) reset
+      }
+      printf "%s\033[K", line
+    }'
+}
+
+fetch_archive() {
+  if ! [ -t 1 ] || [ "${TERM-}" = "dumb" ]; then
+    curl -fsSL "$1" -o "$2"
+    return
+  fi
+
+  size="$(curl -fsSLI "$1" 2>/dev/null | tr -d '\r' | awk 'tolower($1) == "content-length:" { size = $2 } END { print size + 0 }')"
+  columns="$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2)" || columns=""
+  width=30
+  if [ -n "$columns" ] && [ "$columns" -gt 0 ] && [ "$columns" -lt 76 ]; then
+    width="$((columns - 46))"
+    if [ "$width" -lt 5 ]; then
+      width=5
+    fi
+  fi
+  mark="="
+  if [ "$(locale charmap 2>/dev/null)" = "UTF-8" ]; then
+    mark="$(printf '\342\224\201')"
+  fi
+  color="yes"
+  if [ -n "${NO_COLOR-}" ]; then
+    color="no"
+  fi
+
+  : >"$2"
+  started="$(date +%s)"
+  printf '\033[?25l'
+  curl -fsSL "$1" -o "$2" &
+  download="$!"
+  while kill -0 "$download" 2>/dev/null; do
+    draw_progress "$2"
+    sleep 0.1
+  done
+  result=0
+  wait "$download" || result="$?"
+  download=""
+  if [ "$result" -eq 0 ]; then
+    draw_progress "$2"
+    printf '\033[?25h\n'
+  else
+    printf '\r\033[K\033[?25h'
+  fi
+  return "$result"
+}
+
 main() {
   case "$(uname -s) $(uname -m)" in
     "Darwin arm64") name="macos-arm64" ;;
@@ -23,7 +117,10 @@ main() {
   releases="https://github.com/zahinafsar/trust-lang/releases"
 
   temporary="$(mktemp -d)"
-  trap 'rm -rf "$temporary"' EXIT
+  download=""
+  trap cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   if [ "$#" -gt 0 ]; then
     version="$1"
@@ -39,8 +136,8 @@ main() {
   fi
   source="$releases/download/$version"
 
-  echo "Downloading $source/$archive"
-  curl -fsSL "$source/$archive" -o "$temporary/$archive" || fail "trust $version has no download for $name"
+  echo "Downloading trust $version for $name"
+  fetch_archive "$source/$archive" "$temporary/$archive" || fail "trust $version has no download for $name"
   curl -fsSL "$source/$archive.sha256" -o "$temporary/$archive.sha256" || fail "the checksum download failed"
   if command -v sha256sum >/dev/null 2>&1; then
     (cd "$temporary" && sha256sum -c "$archive.sha256" >/dev/null) || fail "the checksum does not match"
