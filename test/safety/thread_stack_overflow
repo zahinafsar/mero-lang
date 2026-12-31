@@ -1,0 +1,17 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+function deep(value: number): number {
+  return deep(value + 1) + 1;
+}
+const thread = spawn(() => deep(0));
+console.log(thread.join());
+#}
+#check debug panic {
+panic: stack overflow
+#}
+#check release panic {
+panic: stack overflow
+#}
+#check release-fast panic {
+panic: stack overflow
+#}

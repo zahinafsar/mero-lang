@@ -1,0 +1,17 @@
+#write test.ts {
+import { listen } from "trust:net";
+const first = listen({ port: 0 });
+const second = listen({ port: first.port });
+#}
+#check debug panic {
+uncaught SystemError: cannot listen on '127.0.0.1': Address already in use
+  at test.ts:3:16
+#}
+#check release panic {
+uncaught SystemError: cannot listen on '127.0.0.1': Address already in use
+  at test.ts:3:16
+#}
+#check release-fast panic {
+uncaught SystemError: cannot listen on '127.0.0.1': Address already in use
+  at test.ts:3:16
+#}

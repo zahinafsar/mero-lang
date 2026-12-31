@@ -1,0 +1,19 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const thread = spawn(() => [1, 2]);
+const list = thread.join();
+console.log(list.length);
+#}
+#check debug stdout {
+2
+#}
+#check debug leak {
+leak: 1 allocation was never freed
+  at test.ts:2:28
+#}
+#check release stdout {
+2
+#}
+#check release-fast stdout {
+2
+#}

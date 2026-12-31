@@ -21,8 +21,8 @@ extern "C" [[noreturn]] void trust_panic_with(const char *message, int64_t lengt
 
 namespace {
 
-uint64_t randomState[4];
-bool isSeeded = false;
+thread_local uint64_t randomState[4];
+thread_local bool isSeeded = false;
 
 void fillRandom(void *target, size_t size) {
   if (getentropy(target, size) != 0) {

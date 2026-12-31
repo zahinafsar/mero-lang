@@ -1,0 +1,6 @@
+secure hello
+cannot connect securely to 'example.com': the certificate was refused: hostname mismatch
+cannot read from the connection: ssl/tls alert bad certificate
+cannot connect securely to 'localhost': the certificate was refused: self-signed certificate
+cannot read from the connection: tlsv1 alert unknown ca
+true

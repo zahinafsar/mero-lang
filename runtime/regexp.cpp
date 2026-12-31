@@ -7,7 +7,7 @@ using namespace trust;
 
 namespace {
 
-std::string patternProblem;
+thread_local std::string patternProblem;
 
 Pattern &patternOf(uint64_t handle) {
   return *reinterpret_cast<Pattern *>(static_cast<uintptr_t>(handle));

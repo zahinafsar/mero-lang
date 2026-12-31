@@ -130,6 +130,7 @@ struct KeptSite {
   size_t index;
   std::string name;
   Span span;
+  bool isAwaited = false;
 };
 
 struct DeferredCall {
@@ -392,6 +393,9 @@ public:
     }
     for (size_t file : program.order) {
       checkExports(*units[file]);
+    }
+    if (program.globals.contains("Promise")) {
+      program.promise = units[program.globals.at("Promise")]->classes.at("Promise")->generic.get();
     }
     prepareErrors();
     completeTypes();
@@ -1391,7 +1395,9 @@ private:
   bool isLibraryView(const FunctionStatement &function) const {
     static const std::set<std::string> views = {"dirname", "basename",  "extname",      "exec",        "matchFirst",
                                                 "matchAll", "matchText", "splitPattern", "programName", "describeSignal",
-                                                "at",       "group",     "groupAt",      "asString"};
+                                                "at",       "group",     "groupAt",      "asString",    "header",
+                                                "headerName", "headerValue", "method",     "url",         "path",
+                                                "query",    "body"};
     size_t file = function.span.file;
     return program.isLibrary(file) && file != program.prelude && views.contains(function.name) && !returnsStored(function);
   }
@@ -1401,9 +1407,14 @@ private:
            (function.name == "get" || function.name == "at");
   }
 
+  static bool passesValues(const FunctionStatement &function) {
+    return function.owner != nullptr &&
+           (function.owner->name.starts_with("Thread<") || function.owner->name.starts_with("Channel<"));
+  }
+
   bool isLibraryResult(const FunctionStatement &function) const {
     size_t file = function.span.file;
-    if (program.isLibrary(file) && returnsStored(function)) {
+    if (program.isLibrary(file) && (returnsStored(function) || passesValues(function))) {
       return false;
     }
     bool isView = function.returnsView && function.returnType && hasAlternative(*function.returnType, Type::String);
@@ -2064,7 +2075,9 @@ private:
     BindingScope environment(*this, std::make_shared<const std::map<std::string, Type>>(known));
     for (const TypeParameter &parameter : blueprint.parameters) {
       Type type = known[parameter.name];
-      if (type == Type::Void) {
+      if (type == Type::Void && &blueprint == program.promise) {
+        result[static_cast<size_t>(&parameter - blueprint.parameters.data())] = Type::Undefined;
+      } else if (type == Type::Void) {
         throw CompileError(span, "'" + parameter.name + "' cannot be 'void'");
       }
       if (parameter.constraint) {
@@ -2184,7 +2197,9 @@ private:
 
   std::optional<Type> resolveInstance(const TypeNode &node) {
     Entity found = typeNamed(node.name, node.span);
-    if (found.declaration != nullptr && found.declaration == &generatorClass()) {
+    bool isPromiseClass = found.declaration != nullptr && found.declaration->generic != nullptr &&
+                          found.declaration->generic.get() == program.promise;
+    if (found.declaration != nullptr && (found.declaration == &generatorClass() || isPromiseClass)) {
       TypeNode plain = node;
       for (TypeNode &argument : plain.arguments) {
         bool isOpen = argument.name == "void" || argument.name == "unknown" || argument.name == "any";
@@ -2584,7 +2599,9 @@ private:
           continue;
         }
         if (isFunction) {
-          if (std::optional<TypeNode> signature = functionNode(*node)) {
+          if (checkedArguments.contains(argument.get())) {
+            infer(inference, *node, argument->type, false);
+          } else if (std::optional<TypeNode> signature = functionNode(*node)) {
             inferClosure(inference, *signature, argument);
           }
           continue;
@@ -2908,6 +2925,9 @@ private:
     if (function.isGenerator && function.returnType) {
       openGenerator(function);
     }
+    if (function.isAsync && function.returnType) {
+      openAsync(function);
+    }
     enterFunction(function, functionScope, returns);
 
     if (function.isInstance()) {
@@ -2920,11 +2940,15 @@ private:
         coerce(parameter.defaultValue, parameter.type);
       }
       parameter.variable = createVariable(parameter.name, parameter.type, false);
-      if (parameter.isProperty || function.isGenerator) {
+      if (parameter.isProperty || function.isGenerator || function.isAsync) {
         parameter.variable->keptUses++;
       }
       if (parameter.isRest && function.isGenerator) {
         throw CompileError(parameter.span, "a generator cannot have a rest parameter yet, pass an array instead");
+      }
+      if (parameter.isRest && function.isAsync) {
+        throw CompileError(parameter.span,
+                           "an async function cannot have a rest parameter yet, pass an array instead");
       }
       declare(parameter.span, parameter.name).variable = parameter.variable;
     }
@@ -2944,6 +2968,11 @@ private:
 
     if (function.isGenerator) {
       finishGenerator(function, returns, completes);
+      function.state = CheckState::Done;
+      return;
+    }
+    if (function.isAsync) {
+      finishAsync(function, returns, completes);
       function.state = CheckState::Done;
       return;
     }
@@ -2996,6 +3025,120 @@ private:
       function.returnType = function.generatorType;
     } else if (*function.returnType != function.generatorType) {
       noteConversion(*declaration.shape, *function.returnType->shape, function.span);
+    }
+  }
+
+  bool isPromise(Type type) const {
+    return type.kind == TypeKind::Object && program.promise != nullptr && type.shape->origin == program.promise;
+  }
+
+  Type promiseOf(Type type) {
+    if (type == Type::Void) {
+      type = Type::Undefined;
+    }
+    ClassStatement &declaration = *units[program.globals.at("Promise")]->classes.at("Promise");
+    return objectOf(instantiateClass(declaration, {type}).shape);
+  }
+
+  void openAsync(FunctionStatement &function) {
+    if (!isPromise(*function.returnType)) {
+      throw CompileError(function.span, "an async function returns a promise, such as Promise<" +
+                                            typeName(*function.returnType) + ">");
+    }
+    function.generatorType = *function.returnType;
+    function.resultType = function.returnType->shape->arguments[0];
+  }
+
+  void finishAsync(FunctionStatement &function, const std::vector<ReturnStatement *> &returns, bool completes) {
+    if (!function.returnType) {
+      function.resultType = inferReturnType(returns);
+      if (function.resultType == Type::Void) {
+        function.resultType = Type::Undefined;
+      }
+      function.returnType = promiseOf(function.resultType);
+      function.generatorType = *function.returnType;
+    }
+    bool isOptional = hasAlternative(function.resultType, Type::Undefined);
+    for (ReturnStatement *statement : returns) {
+      if (statement->value && statement->value->type == Type::Void && isOptional) {
+        continue;
+      }
+      if (statement->value) {
+        coerce(statement->value, function.resultType);
+        coerce(statement->value, unionOf({function.resultType, Type::Undefined}));
+      } else if (!isOptional) {
+        throw CompileError(statement->span, "this return needs a " + typeName(function.resultType));
+      }
+    }
+    if (completes && !isOptional) {
+      throw CompileError(function.span, describeFunction(function) + " must return a " + typeName(function.resultType) +
+                                            " on every path");
+    }
+  }
+
+  std::optional<Type> resolvePromiseCall(CallExpression &call) {
+    if (program.promise == nullptr || call.callee->kind != ExpressionKind::Member) {
+      return std::nullopt;
+    }
+    const auto &member = static_cast<const MemberExpression &>(*call.callee);
+    if (member.object->kind != ExpressionKind::Identifier) {
+      return std::nullopt;
+    }
+    const Symbol *symbol = lookup(static_cast<const IdentifierExpression &>(*member.object).name);
+    if (symbol == nullptr || symbol->declaration == nullptr || symbol->declaration->generic.get() != program.promise) {
+      return std::nullopt;
+    }
+    static const std::map<std::string, std::string> targets = {
+        {"all", "promiseAll"}, {"race", "promiseRace"}, {"resolve", "promiseResolve"}, {"reject", "promiseReject"},
+    };
+    auto target = targets.find(member.property);
+    if (target == targets.end()) {
+      throw CompileError(member.span, "'Promise." + member.property + "' is not supported yet");
+    }
+    std::string name = target->second;
+    if (name == "promiseAll" && call.arguments.size() == 1 && call.arguments[0]->kind == ExpressionKind::Array) {
+      auto &list = static_cast<ArrayExpression &>(*call.arguments[0]);
+      bool hasSpread = std::any_of(list.elements.begin(), list.elements.end(), [](const ExpressionPointer &element) {
+        return element->kind == ExpressionKind::Spread;
+      });
+      if (!hasSpread && !list.elements.empty() && list.elements.size() <= 8) {
+        name += std::to_string(list.elements.size());
+        std::vector<ExpressionPointer> elements = std::move(list.elements);
+        call.arguments = std::move(elements);
+      }
+    }
+    if (name == "promiseResolve" && call.arguments.empty()) {
+      call.arguments.push_back(std::make_unique<IdentifierExpression>(call.span, "undefined"));
+    }
+    return resolveFunctionCall(call, libraryFunction("Promise", name));
+  }
+
+  Type resolveAwait(AwaitExpression &await) {
+    if (currentFunction != nullptr && !currentFunction->isAsync) {
+      throw CompileError(await.span, "'await' needs an async function, so write 'async' before this one");
+    }
+    size_t sites = keptSites.size();
+    Type type = checkExpression(await.operand);
+    if (!isPromise(type)) {
+      throw CompileError(await.span, "only a promise can be awaited, not '" + typeName(type) + "'");
+    }
+    if (await.operand->kind == ExpressionKind::Call) {
+      const auto &call = static_cast<const CallExpression &>(*await.operand);
+      bool isPassing = call.function != nullptr && (call.function->name.starts_with("promiseRace") ||
+                                                    call.function->name.starts_with("promiseResolve"));
+      await.isFresh = call.function != nullptr && isLibraryResult(*call.function) && !isPassing;
+      for (size_t index = sites; index < keptSites.size(); index++) {
+        keptSites[index].isAwaited = keptSites[index].callee == call.function && call.function->isAsync;
+      }
+    }
+    noteValueCall(await.span);
+    return type.shape->arguments[0];
+  }
+
+  void refuseForgotten(const Expression &expression) const {
+    if (isPromise(expression.type)) {
+      throw CompileError(expression.span, "nobody waits for this promise, so write 'await' before it, or "
+                                          "'detach(...)' around it to let it run on its own");
     }
   }
 
@@ -3160,7 +3303,7 @@ private:
   }
 
   void noteThrow(FunctionStatement &function, Span span) {
-    if (isProtected || function.isGenerator) {
+    if (isProtected || function.isGenerator || function.isAsync) {
       return;
     }
     if (insideDefer) {
@@ -3185,7 +3328,7 @@ private:
     if (function.throws || (function.callsValues && valuesThrow)) {
       return true;
     }
-    auto isThrowing = [](const FunctionStatement *other) { return other->throws && !other->isGenerator; };
+    auto isThrowing = [](const FunctionStatement *other) { return other->throws && !other->isGenerator && !other->isAsync; };
     if (function.overridden != nullptr && isThrowing(function.overridden)) {
       return true;
     }
@@ -3202,14 +3345,14 @@ private:
           function->throws = true;
           changed = true;
         }
-        if (function->throws && (function->isValue || function->isGenerator) && !program.valuesThrow) {
+        if (function->throws && (function->isValue || function->isGenerator || function->isAsync) && !program.valuesThrow) {
           program.valuesThrow = true;
           changed = true;
         }
       }
     }
     for (FunctionStatement *function : program.functions) {
-      function->throws = function->throws && !function->isGenerator;
+      function->throws = function->throws && !function->isGenerator && !function->isAsync;
     }
     for (const FunctionStatement *function : program.functions) {
       if (function->throws && function->kind == FunctionKind::Method && function->name == "dispose") {
@@ -3385,7 +3528,7 @@ private:
       }
     }
     for (FunctionStatement *function : program.functions) {
-      if (!function->isKept) {
+      if (!function->isKept && !function->isAsync) {
         continue;
       }
       for (Variable *variable : function->captures) {
@@ -3405,7 +3548,7 @@ private:
     }
     for (const KeptSite &site : keptSites) {
       const Variable *parameter = site.callee->parameters[site.index].variable;
-      if (!site.closure->captures.empty() && parameter != nullptr && parameter->keptUses > 0) {
+      if (!site.closure->captures.empty() && !site.isAwaited && parameter != nullptr && parameter->keptUses > 0) {
         throw CompileError(site.span, "'" + site.name + "' keeps this function after the call, so store it in a "
                                           "variable first and free it when you are done");
       }
@@ -4203,6 +4346,7 @@ private:
       if (checkExpression(static_cast<ExpressionStatement &>(statement).expression) == Type::Never) {
         flow = unreachable;
       }
+      refuseForgotten(*static_cast<ExpressionStatement &>(statement).expression);
       return;
     case StatementKind::Throw:
       checkThrow(static_cast<ThrowStatement &>(statement));
@@ -4292,8 +4436,17 @@ private:
         const Type *expected = nullptr;
         if (currentFunction->returnType) {
           expected = &*currentFunction->returnType;
+          if (currentFunction->isAsync) {
+            expected = &currentFunction->resultType;
+          }
         }
         checkExpression(result.value, expected);
+        if (currentFunction->isAsync && isPromise(result.value->type)) {
+          auto await = std::make_unique<AwaitExpression>(result.value->span, std::move(result.value));
+          await->type = await->operand->type.shape->arguments[0];
+          noteValueCall(await->span);
+          result.value = std::move(await);
+        }
         checkReturnedMemory(*result.value);
       }
       currentReturns->push_back(&result);
@@ -4527,6 +4680,9 @@ private:
     }
     coerce(declarator.initializer, type);
     if (statement.isUsing) {
+      if (isPromise(declarator.initializer->type) && !program.isLibrary(declarator.span.file)) {
+        throw CompileError(declarator.span, "'await' frees a promise, so use 'const' instead of 'using'");
+      }
       checkFreeable(*declarator.initializer);
     }
     return type;
@@ -5368,6 +5524,8 @@ private:
       return resolveAs(expression);
     case ExpressionKind::Yield:
       return resolveYield(static_cast<YieldExpression &>(*expression));
+    case ExpressionKind::Await:
+      return resolveAwait(static_cast<AwaitExpression &>(*expression));
     case ExpressionKind::Cast:
       return expression->type;
     case ExpressionKind::Null:
@@ -6424,8 +6582,30 @@ private:
     return count;
   }
 
+  size_t addOwnership(std::vector<ExpressionPointer> &arguments, const FunctionStatement &function, Span span) const {
+    if (!program.isLibrary(function.span.file) || program.isLibrary(span.file)) {
+      return 0;
+    }
+    size_t added = 0;
+    for (size_t index = 1; index < function.parameters.size(); index++) {
+      if (function.parameters[index].name != "ownsCallback" || index > arguments.size()) {
+        continue;
+      }
+      bool isWritten = arguments[index - 1]->kind == ExpressionKind::Function;
+      if (arguments[index - 1]->kind == ExpressionKind::Identifier) {
+        const Symbol *symbol = lookup(static_cast<const IdentifierExpression &>(*arguments[index - 1]).name);
+        isWritten = symbol != nullptr && symbol->function != nullptr;
+      }
+      arguments.insert(arguments.begin() + static_cast<std::ptrdiff_t>(index),
+                       std::make_unique<BooleanExpression>(span, isWritten));
+      added++;
+    }
+    return added;
+  }
+
   size_t matchArguments(std::vector<ExpressionPointer> &arguments, FunctionStatement &function,
                         const std::string &name, Span span) {
+    size_t hidden = addOwnership(arguments, function, span);
     std::vector<Parameter> &parameters = function.parameters;
     bool hasRest = !parameters.empty() && parameters.back().isRest;
     size_t maximum = parameters.size();
@@ -6440,6 +6620,9 @@ private:
     }
     size_t count = arguments.size();
     if (count < minimum || (count > maximum && !hasRest)) {
+      minimum = std::max(minimum, hidden) - hidden;
+      maximum -= hidden;
+      count -= hidden;
       std::string expected = std::to_string(minimum);
       if (hasRest) {
         expected = "at least " + expected;
@@ -6465,6 +6648,9 @@ private:
         checkExpression(argument, &parameters[position].type);
       }
       coerce(argument, parameters[position].type);
+      if (position + 1 < parameters.size() && parameters[position + 1].name == "ownsCallback" && hidden > 0) {
+        continue;
+      }
       markCallback(*argument);
       if (FunctionStatement *closure = closureOf(*argument)) {
         keptSites.push_back({closure, &function, position, name, argument->span});
@@ -7382,6 +7568,9 @@ private:
     if (isConsoleLog(*call.callee) && lookup("console") == nullptr) {
       return resolveConsoleLog(call);
     }
+    if (std::optional<Type> result = resolvePromiseCall(call)) {
+      return *result;
+    }
     if (isSuper(*call.callee)) {
       return resolveSuperConstructor(call);
     }
@@ -7510,6 +7699,9 @@ private:
   }
 
   Type resolveObjectMethod(CallExpression &call, MemberExpression &member) {
+    if (isPromise(member.object->type)) {
+      throw CompileError(member.span, "'" + member.property + "' on a promise is not supported yet, use await");
+    }
     const Member &found = requireMember(member, member.object->type);
     if (found.kind != MemberKind::Method) {
       return resolveValueCall(call);
@@ -7725,9 +7917,22 @@ private:
       checkExpression(call.arguments[1]);
       return useBuiltin(call, Builtin::SameValue, Type::Boolean);
     }
+    if (program.isLibrary(call.span.file) && (name == "taskOf" || name == "addressOf")) {
+      checkExpression(call.arguments[0]);
+      Builtin builtin = Builtin::AddressOf;
+      if (name == "taskOf") {
+        builtin = Builtin::TaskOf;
+      }
+      return useBuiltin(call, builtin, Type::Unumber64);
+    }
+    if (program.isLibrary(call.span.file) && name == "parkTask") {
+      return useBuiltin(call, Builtin::ParkTask, Type::Void);
+    }
     if (name == "free") {
       requireCount(call, name, 1, 1);
-      checkExpression(call.arguments[0]);
+      if (isPromise(checkExpression(call.arguments[0])) && !program.isLibrary(call.span.file)) {
+        throw CompileError(call.span, "'await' frees a promise, so do not free it yourself");
+      }
       checkFreeable(*call.arguments[0]);
       return useBuiltin(call, Builtin::Free, Type::Void);
     }
@@ -7816,6 +8021,10 @@ private:
     }
     call.arguments.insert(call.arguments.begin(), std::move(member.object));
     return result;
+  }
+
+  FunctionStatement &siblingFunction(const FunctionStatement &function, const std::string &name) const {
+    return *units[function.span.file]->root.symbols.at(name).function;
   }
 
   FunctionStatement &libraryFunction(const std::string &global, const std::string &name) const {
@@ -8064,6 +8273,17 @@ private:
   Type resolveFunctionCall(CallExpression &call, FunctionStatement &declared) {
     if (isEarly) {
       prepareFunction(declared);
+    }
+    if (program.isLibrary(declared.span.file) && declared.name == "spawn" && declared.generic && !call.arguments.empty() &&
+        !program.isLibrary(call.span.file)) {
+      Type given = checkExpression(call.arguments[0]);
+      checkedArguments.insert(call.arguments[0].get());
+      if (given.kind == TypeKind::Function && given.signature->result == Type::Void) {
+        return resolveFunctionCall(call, siblingFunction(declared, "spawnPlain"));
+      }
+      if (given.kind == TypeKind::Function && isPromise(given.signature->result)) {
+        return resolveFunctionCall(call, siblingFunction(declared, "spawnAsync"));
+      }
     }
     FunctionStatement &function = chooseFunction(call, declared);
     call.callKind = CallKind::Function;

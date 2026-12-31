@@ -1,0 +1,13 @@
+finally 1
+value 10
+finally 2
+caught 2
+finally 3
+value 30
+TimeoutError timed out after 2
+rejected
+later
+attempt 1 failed 1
+attempt 2 failed 2
+3
+x-y-z

@@ -1,0 +1,24 @@
+#modes debug
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+import { sleep } from "trust:time";
+class Box {
+  value: number = 0;
+}
+const box = new Box();
+const one = spawn(() => {
+  box.value = 1;
+});
+const two = spawn(() => {
+  sleep(200);
+  box.value = 2;
+});
+one.join();
+two.join();
+free(box);
+#}
+#check debug panic {
+panic: data race: two threads use this value at the same time without a lock
+  at test.ts:12:13
+  changed by another thread at test.ts:8:13
+#}

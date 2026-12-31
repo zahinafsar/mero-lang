@@ -1,0 +1,26 @@
+#modes debug
+#write test.ts {
+import { Response, fetch, serve } from "trust:http";
+import { delay } from "trust:time";
+let count = 0;
+const server = serve({ port: 0, threads: 3 }, async (request) => {
+  count++;
+  await delay(300);
+  return new Response("ok");
+});
+const url = `http://127.0.0.1:${server.port}/`;
+const one = fetch(url);
+await delay(50);
+const two = fetch(url);
+await delay(50);
+const three = fetch(url);
+free(await one);
+free(await two);
+free(await three);
+await server.close();
+#}
+#check debug panic {
+panic: data race: two threads use this value at the same time without a lock
+  at test.ts:5:8
+  changed by another thread at test.ts:5:8
+#}

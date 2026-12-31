@@ -1,0 +1,17 @@
+#write test.ts {
+import { Response, serve } from "trust:http";
+const server = serve({ port: 0 }, async (request) => new Response("ok"));
+free(server);
+#}
+#check debug panic {
+panic: close this server with 'await server.close()' before you free it
+  at test.ts:3:1
+#}
+#check release panic {
+panic: close this server with 'await server.close()' before you free it
+  at test.ts:3:1
+#}
+#check release-fast panic {
+panic: close this server with 'await server.close()' before you free it
+  at test.ts:3:1
+#}

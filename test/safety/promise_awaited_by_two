@@ -1,0 +1,22 @@
+#write test.ts {
+const task = new Promise<number>((resolve) => {
+  setTimeout(() => resolve(1), 5);
+});
+async function use(): Promise<void> {
+  await task;
+}
+detach(use());
+await use();
+#}
+#check debug panic {
+panic: this promise is already being awaited
+  at test.ts:5:3
+#}
+#check release panic {
+panic: this promise is already being awaited
+  at test.ts:5:3
+#}
+#check release-fast panic {
+panic: this promise is already being awaited
+  at test.ts:5:3
+#}

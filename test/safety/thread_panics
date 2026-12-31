@@ -1,0 +1,15 @@
+#modes debug release
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const list = [1];
+const thread = spawn(() => list[4]);
+console.log(thread.join());
+#}
+#check debug panic {
+panic: index 4 is out of bounds for length 1
+  at test.ts:3:32
+#}
+#check release panic {
+panic: index 4 is out of bounds for length 1
+  at test.ts:3:32
+#}

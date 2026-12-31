@@ -44,7 +44,7 @@ xattr -dr com.apple.quarantine trust
 Building needs Homebrew's LLVM 22:
 
 ```sh
-brew install llvm@22
+brew install llvm@22 openssl@3
 git clone https://github.com/zahinafsar/trust-lang.git
 cd trust-lang
 make

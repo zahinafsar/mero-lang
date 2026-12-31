@@ -45,8 +45,8 @@ const SignalName signalNames[] = {
 
 volatile sig_atomic_t pendingSignals[NSIG] = {};
 [[maybe_unused]] bool watchesSignals = false;
-int pipes[3] = {-1, -1, -1};
-std::string captured[2];
+thread_local int pipes[3] = {-1, -1, -1};
+thread_local std::string captured[2];
 
 #ifndef __wasm__
 
@@ -210,7 +210,7 @@ Array *trust_list_variables() {
 }
 
 [[noreturn]] void trust_exit_process(int32_t code) {
-  std::exit(code);
+  endProcess(code);
 }
 
 double trust_find_process_id() {

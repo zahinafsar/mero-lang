@@ -200,6 +200,9 @@ bool Type::operator==(const Type &other) const {
 
 Type functionOf(std::vector<Type> parameters, Type result) {
   static std::vector<std::unique_ptr<Signature>> known;
+  while (!parameters.empty() && parameters.back() == Type::Undefined) {
+    parameters.pop_back();
+  }
   known.push_back(std::make_unique<Signature>(Signature{std::move(parameters), result}));
   Type type;
   type.kind = TypeKind::Function;

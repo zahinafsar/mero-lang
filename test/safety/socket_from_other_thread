@@ -1,0 +1,22 @@
+#write test.ts {
+import { connect, listen } from "trust:net";
+import { spawn } from "trust:thread";
+const listener = listen({ port: 0 });
+const socket = await connect("127.0.0.1", listener.port);
+const thread = spawn(async () => {
+  free(await socket.readText());
+});
+thread.join();
+#}
+#check debug panic {
+panic: this connection belongs to another thread
+  at test.ts:6:21
+#}
+#check release panic {
+panic: this connection belongs to another thread
+  at test.ts:6:21
+#}
+#check release-fast panic {
+panic: this connection belongs to another thread
+  at test.ts:6:21
+#}

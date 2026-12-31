@@ -1,0 +1,7 @@
+#write test.ts {
+async function load(): Promise<void> {}
+load();
+#}
+#check errors {
+test.ts:2:1: error: nobody waits for this promise, so write 'await' before it, or 'detach(...)' around it to let it run on its own
+#}

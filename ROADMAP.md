@@ -13,7 +13,6 @@ The library of milestone 5 is done. What is left of it:
 ## Open decisions
 
 - [ ] Add a typed IR between the checker and LLVM, or keep generating directly from the syntax tree
-- [ ] How async works without a garbage collector
 - [ ] License
 
 ## Milestones
@@ -150,15 +149,15 @@ Release:
 - [ ] Cross-compilation
 - [ ] WebAssembly
 
-### 8. Concurrency and servers
+### 8. Concurrency and servers (done)
 
-- [ ] Threads, atomics, mutexes, channels
-- [ ] Data race detection in debug
-- [ ] `async`, `await`, `Promise` and an event loop
-- [ ] TCP, UDP and DNS
-- [ ] TLS and cryptography through a proven library, not our own
-- [ ] HTTP client and server
-- [ ] Server benchmarks against Rust, Go and Node
+- [x] Threads, atomics, mutexes, channels
+- [x] Data race detection in debug
+- [x] `async`, `await`, `Promise` and an event loop
+- [x] TCP, UDP and DNS
+- [x] TLS and cryptography through a proven library, not our own
+- [x] HTTP client and server
+- [x] Server benchmarks against Rust, Go and Node
 
 ### 9. Packages and remaining TypeScript
 
@@ -223,5 +222,9 @@ All of these must be true before 1.0:
 - Plain `number` is always a 64-bit float. Use `number32` in hot loops
 - `JSON.stringify` does not call `toJSON` on your own classes, and has no replacer
 - Regular expressions have no `\p{...}`, and some patterns can take extremely long on certain text
-- There is no `setTimeout`, because there is no event loop
+- Promises have no `.then`, `Promise.allSettled` or `Promise.any`, and there are no async generators
+- An error that `catch` received cannot be kept or passed to `reject`, because `catch` frees it
+- HTTP has no HTTP/2, WebSockets, compression or streamed bodies
+- Data races are only found in debug builds, and only in code that ran
+- Release binaries carry Homebrew's OpenSSL, which is built for the macOS version it was installed on
 - `%` on plain `number` is about 14 times slower than in Node

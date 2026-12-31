@@ -1,0 +1,35 @@
+/user 201 application/json {"name":"Ada","older":37}
+/search?q=a%20b+c&x=1 200 text/plain; charset=utf-8 a b c|none
+/slow 200 text/plain; charset=utf-8 slow
+/page 200 text/html; charset=utf-8 <p>hi</p>
+/old 200 text/plain; charset=utf-8 GET from=old []
+/loop 302 text/plain; charset=utf-8 
+/empty 204 none 
+/header 200 text/plain; charset=utf-8 yes
+/page 200 text/html; charset=utf-8 
+/any?x 200 text/plain; charset=utf-8 PUT /any?x body
+pipelined HTTP/1.1 200 OK; GET /2 
+chunked HTTP/1.1 200 OK; POST /c abc0123456789
+old HTTP/1.1 200 OK;connection: close; GET /o 
+absolute HTTP/1.1 200 OK;connection: close; <p>hi</p>
+no host HTTP/1.1 400 Bad Request;connection: close; 
+two hosts HTTP/1.1 400 Bad Request;connection: close; 
+both lengths HTTP/1.1 400 Bad Request;connection: close; 
+two lengths HTTP/1.1 400 Bad Request;connection: close; 
+negative length HTTP/1.1 400 Bad Request;connection: close; 
+space in name HTTP/1.1 400 Bad Request;connection: close; 
+folded HTTP/1.1 400 Bad Request;connection: close; 
+bare newline  
+bad chunk HTTP/1.1 400 Bad Request;connection: close; 
+short chunk HTTP/1.1 400 Bad Request;connection: close; 
+other coding HTTP/1.1 400 Bad Request;connection: close; 
+too large HTTP/1.1 413 Content Too Large;connection: close; 
+version HTTP/1.1 400 Bad Request;connection: close; 
+noise HTTP/1.1 400 Bad Request;connection: close; 
+nothing  
+180
+'ftp://a/' is not a valid http address
+'http://' is not a valid http address
+'http://a b/' is not a valid http address
+'http://user@host/' is not a valid http address
+'http://a:99999/' is not a valid http address

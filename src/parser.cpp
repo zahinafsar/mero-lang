@@ -54,7 +54,7 @@ const std::unordered_set<std::string> compoundAssignments = {
 };
 
 const std::unordered_set<std::string> declarationWords = {
-    "namespace", "module", "declare", "async",
+    "namespace", "module", "declare",
 };
 
 const std::unordered_set<std::string> modifiers = {
@@ -803,6 +803,9 @@ private:
       if (token.text == "declare" && startsDeclaration && following().text == "function") {
         return parseNative();
       }
+      if (startsAsyncFunction()) {
+        return parseFunction();
+      }
       if (declarationWords.contains(token.text) && startsDeclaration && following().text != "in" &&
           following().text != "instanceof") {
         fail("'" + token.text + "' is not supported yet");
@@ -981,7 +984,8 @@ private:
     static const std::unordered_set<std::string> keywords = {"let", "const", "var", "function", "class", "enum"};
     static const std::unordered_set<std::string> words = {"abstract", "interface", "type"};
     bool isDeclaration = (current().kind == TokenKind::Keyword && keywords.contains(current().text)) ||
-                         (current().kind == TokenKind::Identifier && words.contains(current().text));
+                         (current().kind == TokenKind::Identifier && words.contains(current().text)) ||
+                         startsAsyncFunction();
     if (!isDeclaration) {
       fail("expected a declaration after 'export' but found " + describe(current()));
     }
@@ -1033,7 +1037,8 @@ private:
 
   void parseDefaultExport(Module &module, Span span) {
     bool isClass = isKeyword("class") || (isWord("abstract") && following().text == "class");
-    bool isFunction = isKeyword("function") && !isPunctuatorAt(index + 1, "(");
+    bool isFunction = (isKeyword("function") && !isPunctuatorAt(index + 1, "(")) ||
+                      (startsAsyncFunction() && !isPunctuatorAt(index + 2, "("));
     bool isInterface = isWord("interface") && following().kind == TokenKind::Identifier;
     if (isKeyword("class") && following().kind != TokenKind::Identifier) {
       fail("a class needs a name here");
@@ -1122,7 +1127,8 @@ private:
       fail("this 'else' has no matching 'if'");
     }
     if (token.text == "true" || token.text == "false" || token.text == "this" || token.text == "super" ||
-        token.text == "new" || token.text == "null" || token.text == "typeof" || token.text == "yield") {
+        token.text == "new" || token.text == "null" || token.text == "typeof" || token.text == "yield" ||
+        token.text == "await") {
       return parseExpressionStatement();
     }
     fail("'" + token.text + "' is not supported yet");
@@ -1536,12 +1542,10 @@ private:
       fail("static blocks are not supported yet");
     }
     Modifiers flags = parseModifiers();
+    bool isAsync = acceptAsync();
     bool isGenerator = acceptPunctuator("*");
     if (isPunctuator("@")) {
       fail("decorators are not supported yet");
-    }
-    if (isWord("async") && following().kind != TokenKind::Punctuator) {
-      fail("'async' is not supported yet");
     }
     std::string accessor;
     if (startsAccessor()) {
@@ -1569,6 +1573,10 @@ private:
         throw CompileError(name.span, "abstract methods need an abstract class");
       }
       method->isGenerator = isGenerator;
+      method->isAsync = isAsync;
+      if (isAsync && (isConstructor || !accessor.empty())) {
+        throw CompileError(name.span, "this kind of member cannot be 'async'");
+      }
       parseFunctionRest(*method);
       if (!pendingOverloads.empty() && pendingOverloads[0]->name != method->name) {
         throw CompileError(pendingOverloads.back()->span, "'" + pendingOverloads[0]->name + "' has no body");
@@ -1723,11 +1731,30 @@ private:
     return function;
   }
 
+  bool acceptAsync() {
+    if (!isWord("async") || following().newlineBefore ||
+        (following().kind == TokenKind::Punctuator && following().text != "*" && following().text != "[")) {
+      return false;
+    }
+    take();
+    if (isPunctuator("*") || (isKeyword("function") && isPunctuatorAt(index + 1, "*"))) {
+      fail("async generators are not supported yet");
+    }
+    return true;
+  }
+
+  bool startsAsyncFunction() const {
+    return isWord("async") && following().kind == TokenKind::Keyword && following().text == "function" &&
+           !following().newlineBefore;
+  }
+
   StatementPointer parseFunction() {
     size_t start = index;
     std::vector<std::unique_ptr<FunctionStatement>> overloads;
     while (true) {
+      bool isAsync = acceptAsync();
       auto function = std::make_unique<FunctionStatement>(take().span);
+      function->isAsync = isAsync;
       function->isGenerator = acceptPunctuator("*");
       function->name = expectIdentifier("a function name").text;
       function->generic = parseTypeParameters();
@@ -1745,7 +1772,7 @@ private:
       overloads.push_back(std::move(function));
       acceptKeyword("export");
       acceptKeyword("default");
-      if (!isKeyword("function")) {
+      if (!isKeyword("function") && !startsAsyncFunction()) {
         throw CompileError(span, "'" + name + "' has no body");
       }
     }
@@ -1888,9 +1915,21 @@ private:
     return isArrow;
   }
 
-  ExpressionPointer parseArrow() {
+  bool startsAsyncArrow() {
+    if (!isWord("async") || following().newlineBefore ||
+        (following().kind != TokenKind::Identifier && !isPunctuatorAt(index + 1, "("))) {
+      return false;
+    }
+    index++;
+    bool isArrow = startsArrow();
+    index--;
+    return isArrow;
+  }
+
+  ExpressionPointer parseArrow(bool isAsync) {
     Span span = current().span;
     auto function = std::make_unique<FunctionStatement>(span);
+    function->isAsync = isAsync;
     function->kind = FunctionKind::Closure;
     std::vector<StatementPointer> prologue;
     if (current().kind == TokenKind::Identifier) {
@@ -1920,8 +1959,10 @@ private:
   }
 
   ExpressionPointer parseFunctionExpression() {
+    bool isAsync = acceptAsync();
     Span span = take().span;
     auto function = std::make_unique<FunctionStatement>(span);
+    function->isAsync = isAsync;
     function->kind = FunctionKind::Closure;
     function->isGenerator = acceptPunctuator("*");
     if (current().kind == TokenKind::Identifier) {
@@ -1946,9 +1987,7 @@ private:
         if (startsAccessor()) {
           fail("getters and setters need a class");
         }
-        if (isWord("async") && following().kind != TokenKind::Punctuator) {
-          fail("'async' is not supported yet");
-        }
+        bool isAsync = acceptAsync();
         Token name = expectMemberName();
         entry.name = name.text;
         if (acceptPunctuator(":")) {
@@ -1956,6 +1995,7 @@ private:
         } else if (isPunctuator("(")) {
           auto function = std::make_unique<FunctionStatement>(name.span);
           function->kind = FunctionKind::Closure;
+          function->isAsync = isAsync;
           parseFunctionRest(*function);
           entry.value = std::make_unique<FunctionExpression>(name.span, std::move(function));
         } else if (name.kind == TokenKind::Identifier) {
@@ -2198,9 +2238,13 @@ private:
     if (isKeyword("yield")) {
       return parseYield();
     }
-    if (startsArrow()) {
+    bool isAsync = startsAsyncArrow();
+    if (isAsync) {
+      take();
+    }
+    if (isAsync || startsArrow()) {
       bool wasInGenerator = std::exchange(isInGenerator, false);
-      ExpressionPointer arrow = parseArrow();
+      ExpressionPointer arrow = parseArrow(isAsync);
       isInGenerator = wasInGenerator;
       return arrow;
     }
@@ -2314,8 +2358,11 @@ private:
 
   ExpressionPointer parseUnary() {
     const Token &token = current();
-    if (token.kind == TokenKind::Keyword && (token.text == "void" || token.text == "delete" ||
-                                             token.text == "await")) {
+    if (isKeyword("await")) {
+      Span span = take().span;
+      return std::make_unique<AwaitExpression>(span, parseUnary());
+    }
+    if (token.kind == TokenKind::Keyword && (token.text == "void" || token.text == "delete")) {
       fail("'" + token.text + "' is not supported yet");
     }
     if (isKeyword("typeof")) {
@@ -2529,7 +2576,7 @@ private:
     if (isKeyword("this") || isKeyword("super")) {
       return refer(span, take().text);
     }
-    if (isKeyword("function")) {
+    if (isKeyword("function") || startsAsyncFunction()) {
       return parseFunctionExpression();
     }
     if (isKeyword("class")) {

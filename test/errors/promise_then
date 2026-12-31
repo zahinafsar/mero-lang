@@ -1,0 +1,7 @@
+#write test.ts {
+async function load(): Promise<void> {}
+load().then(() => {});
+#}
+#check errors {
+test.ts:2:8: error: 'then' on a promise is not supported yet, use await
+#}

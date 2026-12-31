@@ -1,0 +1,18 @@
+#write test.ts {
+async function load(): Promise<void> {
+  throw new Error("broken");
+}
+await load();
+#}
+#check debug panic {
+uncaught Error: broken
+  at test.ts:2:9
+#}
+#check release panic {
+uncaught Error: broken
+  at test.ts:2:9
+#}
+#check release-fast panic {
+uncaught Error: broken
+  at test.ts:2:9
+#}

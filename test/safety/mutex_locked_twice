@@ -1,0 +1,18 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const lock = new Mutex();
+lock.lock();
+lock.lock();
+#}
+#check debug panic {
+panic: this thread already holds this lock, so it would wait for itself
+  at test.ts:4:6
+#}
+#check release panic {
+panic: this thread already holds this lock, so it would wait for itself
+  at test.ts:4:6
+#}
+#check release-fast panic {
+panic: this thread already holds this lock, so it would wait for itself
+  at test.ts:4:6
+#}

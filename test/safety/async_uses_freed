@@ -1,0 +1,16 @@
+#modes debug
+#write test.ts {
+const list = [1, 2];
+async function load(): Promise<void> {
+  await Promise.resolve(1);
+  console.log(list[0]);
+}
+const task = load();
+free(list);
+await task;
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:4:19
+  freed at test.ts:7:1
+#}

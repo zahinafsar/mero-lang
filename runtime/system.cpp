@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,7 +26,8 @@ namespace trust {
 
 namespace {
 
-int failure = 0;
+thread_local int failure = 0;
+thread_local std::string failureDetail;
 
 struct FailureName {
   int code;
@@ -219,6 +221,7 @@ struct Output {
 };
 
 Output *openOutputs = nullptr;
+std::mutex outputGuard;
 
 Output &outputOf(uint64_t handle) {
   return *reinterpret_cast<Output *>(static_cast<uintptr_t>(handle));
@@ -237,6 +240,7 @@ bool flushOutput(Output &output) {
 }
 
 void flushOutputs() {
+  std::lock_guard<std::mutex> lock(outputGuard);
   for (Output *output = openOutputs; output != nullptr; output = output->next) {
     flushOutput(*output);
   }
@@ -270,6 +274,16 @@ struct stat details;
 
 void setFailure(int code) {
   failure = code;
+  failureDetail.clear();
+}
+
+void setFailure(int code, std::string detail) {
+  failure = code;
+  failureDetail = std::move(detail);
+}
+
+bool hasFailure() {
+  return failure != 0;
 }
 
 void clearFailure() {
@@ -298,6 +312,13 @@ using namespace trust;
 
 extern "C" {
 
+int32_t trust_has_failed() {
+  if (failure != 0) {
+    return 1;
+  }
+  return 0;
+}
+
 int32_t trust_take_failure() {
   int result = failure;
   failure = 0;
@@ -314,6 +335,9 @@ Text trust_failure_code(int32_t code) {
 }
 
 Text trust_failure_text(int32_t code) {
+  if (!failureDetail.empty()) {
+    return copyText(std::exchange(failureDetail, ""));
+  }
   return copyText(std::strerror(code));
 }
 
@@ -860,7 +884,9 @@ uint64_t trust_create_output(int32_t descriptor) {
   } else {
     static const int registered = std::atexit(flushOutputs);
     static_cast<void>(registered);
+    flushFiles = flushOutputs;
     output->buffer = std::make_unique_for_overwrite<char[]>(outputCapacity);
+    std::lock_guard<std::mutex> lock(outputGuard);
     output->next = openOutputs;
     if (openOutputs != nullptr) {
       openOutputs->previous = output;
@@ -925,6 +951,7 @@ void trust_close_output(uint64_t handle) {
     if (close(output->descriptor) != 0 && failure == 0) {
       failure = errno;
     }
+    std::lock_guard<std::mutex> lock(outputGuard);
     if (output->previous != nullptr) {
       output->previous->next = output->next;
     } else {

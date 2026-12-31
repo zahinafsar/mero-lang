@@ -32,6 +32,7 @@ greet("world");
 - **Manual memory.** No garbage collector. Clean up with `using`, `defer` or an arena.
 - **Statically typed.** Type inference, generics, unions and narrowing.
 - **Built-in library.** Files, processes, typed JSON, regular expressions and dates.
+- **Ready for servers.** Async, threads, HTTP, TLS and cryptography.
 - **Checked.** Debug builds catch integer overflow, use after free, double frees and leaks.
 
 > [!WARNING]
@@ -39,11 +40,11 @@ greet("world");
 
 ## Getting started
 
-Building the compiler requires Apple's command line tools and LLVM 22:
+Building the compiler requires Apple's command line tools, LLVM 22 and OpenSSL 3:
 
 ```sh
 xcode-select --install
-brew install llvm@22
+brew install llvm@22 openssl@3
 git clone https://github.com/zahinafsar/trust-lang.git
 cd trust-lang
 make
@@ -62,7 +63,7 @@ Or build an optimized binary:
 ./hello
 ```
 
-The [documentation](https://zahinafsar.github.io/trust-lang/docs/introduction/) covers the language, and the [benchmarks](https://zahinafsar.github.io/trust-lang/docs/benchmarks/) compare it with Rust and Node.
+The [documentation](https://zahinafsar.github.io/trust-lang/docs/introduction/) covers the language, and the [benchmarks](https://zahinafsar.github.io/trust-lang/docs/benchmarks/) compare it with Rust, Go and Node.
 
 ## Contributing
 

@@ -1,0 +1,22 @@
+outer start
+a 0
+b 0
+outer middle
+a 1
+b 1
+a 2
+outer end 5
+done
+timer 0
+interval 1
+interval 2
+interval 3
+fast
+Ada 36
+17 12
+runs now
+1
+1000
+text
+timer 700
+timer 900

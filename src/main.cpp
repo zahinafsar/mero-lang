@@ -142,25 +142,31 @@ Arguments parseArguments(int count, char **values) {
   return arguments;
 }
 
-fs::path findRuntime() {
+fs::path findRuntime(const std::string &name) {
   uint32_t size = 0;
   _NSGetExecutablePath(nullptr, &size);
   std::string buffer(size, '\0');
   if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
     throw std::runtime_error("cannot find the trust executable");
   }
-  fs::path runtime = fs::canonical(buffer.c_str()).parent_path() / "runtime.o";
+  fs::path runtime = fs::canonical(buffer.c_str()).parent_path() / name;
   if (!fs::exists(runtime)) {
     throw std::runtime_error("cannot find the trust runtime at " + runtime.string());
   }
   return runtime;
 }
 
-void link(const std::string &object, const fs::path &output) {
+void link(const std::string &object, const fs::path &output, bool usesSecurity) {
   std::vector<std::string> command = {
       "/usr/bin/clang++", "-mmacosx-version-min=13.3", "-Wl,-dead_strip", object,
-      findRuntime().string(), "-o", fs::absolute(output).string(),
+      findRuntime("runtime.o").string(), "-o", fs::absolute(output).string(),
   };
+  if (usesSecurity) {
+    for (const char *name : {"secure.o", "libssl.a", "libcrypto.a"}) {
+      command.push_back(findRuntime(name).string());
+    }
+    command.push_back("-Wl,-w");
+  }
   std::vector<char *> values;
   for (std::string &value : command) {
     values.push_back(value.data());
@@ -194,7 +200,7 @@ void build(const Arguments &arguments, std::vector<trust::SourceFile> &sources) 
   options.sources = sources;
   options.objectPath = object.path;
   trust::generateObject(program, options);
-  link(object.path, arguments.output);
+  link(object.path, arguments.output, program.usesSecurity);
 }
 
 int run(const fs::path &program, std::vector<std::string> passed) {

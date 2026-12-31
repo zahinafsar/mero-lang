@@ -1,0 +1,23 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const list = [0, 0];
+const one = spawn(() => {
+  list[0] = 1;
+});
+const two = spawn(() => {
+  list[1] = 2;
+});
+one.join();
+two.join();
+console.log(list[0], list[1]);
+free(list);
+#}
+#check debug stdout {
+1 2
+#}
+#check release stdout {
+1 2
+#}
+#check release-fast stdout {
+1 2
+#}

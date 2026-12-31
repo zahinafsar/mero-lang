@@ -1,0 +1,19 @@
+#modes debug
+#write test.ts {
+import { Response, fetch, serve } from "trust:http";
+const names: string[] = [];
+const server = serve({ port: 0 }, async (request) => {
+  names.push(`name ${request.path}`);
+  return new Response("ok");
+});
+const reply = await fetch(`http://127.0.0.1:${server.port}/`);
+free(reply);
+await server.close();
+free(server);
+free(names[0]);
+#}
+#check debug panic {
+panic: double free
+  at test.ts:11:1
+  first freed at test.ts:3:16
+#}

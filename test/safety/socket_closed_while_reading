@@ -1,0 +1,19 @@
+#write test.ts {
+import { connect, listen } from "trust:net";
+const listener = listen({ port: 0 });
+const socket = await connect("127.0.0.1", listener.port);
+setTimeout(() => socket.close(), 5);
+free(await socket.readText());
+#}
+#check debug panic {
+uncaught SystemError: the connection was closed
+  at test.ts:5:19
+#}
+#check release panic {
+uncaught SystemError: the connection was closed
+  at test.ts:5:19
+#}
+#check release-fast panic {
+uncaught SystemError: the connection was closed
+  at test.ts:5:19
+#}

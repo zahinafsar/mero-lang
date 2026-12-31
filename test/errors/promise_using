@@ -1,0 +1,7 @@
+#write test.ts {
+async function load(): Promise<void> {}
+using task = load();
+#}
+#check errors {
+test.ts:2:7: error: 'await' frees a promise, so use 'const' instead of 'using'
+#}

@@ -1,0 +1,21 @@
+#write test.ts {
+import { spawn } from "trust:thread";
+import { delay } from "trust:time";
+const waiting = delay(20);
+const thread = spawn(async () => {
+  await waiting;
+});
+thread.join();
+#}
+#check debug panic {
+panic: this promise belongs to another thread, so it cannot be awaited here
+  at test.ts:5:3
+#}
+#check release panic {
+panic: this promise belongs to another thread, so it cannot be awaited here
+  at test.ts:5:3
+#}
+#check release-fast panic {
+panic: this promise belongs to another thread, so it cannot be awaited here
+  at test.ts:5:3
+#}

@@ -32,6 +32,9 @@ A compiled language that looks like TypeScript. `trust build main.ts` produces a
 | Who frees an error | The `catch` block, unless it throws the error again (chosen 2026-12-28) |
 | A wrong `as` | Checked when the program runs, panics in every build (chosen 2026-12-28) |
 | Library | Own modules, `import { readFile } from "trust:fs"`, with calls that block. Not Node's names and not globals (chosen 2026-12-31) |
+| Async | `await` frees the promise, and the caller owns the result. Awaiting twice panics in debug. A promise nobody awaits is a leak, unless `detach(promise)` is called (chosen 2026-12-31) |
+| Threads | Shared memory with `Mutex`, `Atomic` and `Channel`. Debug builds detect data races (chosen 2026-12-31) |
+| TLS and cryptography | OpenSSL, linked statically, only into programs that use it (chosen 2026-12-31) |
 | First platform | macOS arm64 only |
 | Marketing | Present trust as its own new language. Never brand it as TypeScript on the site, in the docs or in the README intro |
 | Site look | Yellow and black, own layout that must not look like a copy of deno.com |
@@ -44,7 +47,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 1. Files stay `.ts` for now. A custom extension comes with an editor plugin.
 2. Generics make one compiled copy per set of type arguments (built this way on 2026-12-28).
 3. `Math`, `JSON`, `Date` and `RegExp` are globals as in TypeScript, everything else is imported (built this way on 2026-12-31).
-4. Signals are polled, there is no `setTimeout` before the event loop of milestone 8, and a line from `lines()` is a view that is valid until the next one (2026-12-31).
+4. Signals are polled, and a line from `lines()` is a view that is valid until the next one (2026-12-31).
 
 ## Status
 
@@ -55,7 +58,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 - [ ] **Milestone 5, CLI library:** the library is done (2026-12-31). The release list is not: `trust check`, signing, Homebrew, a real tool written in trust
 - [ ] **Milestone 6, developer tools:** debug info, language server, formatter, test runner
 - [ ] **Milestone 7, platforms:** C interop, Linux, Windows, cross-compilation
-- [ ] **Milestone 8, servers:** threads, async, networking, HTTP
+- [x] **Milestone 8, servers:** threads, async, networking, TLS, HTTP (built 2026-12-31, before milestones 6 and 7)
 - [ ] **Milestone 9, ecosystem:** packages, remaining TypeScript, dynamic features
 - [ ] **Milestone 10, production ready:** 1.0
 
@@ -69,6 +72,8 @@ Later on 2026-12-28, after the rest of milestone 4, all 867 cases passed. The co
 
 On 2026-12-31, after the library of milestone 5, all 902 cases passed. With a sanitized compiler and runtime only `safety/out_of_memory` failed, for the known reason. The behavior programs were clean under the guard allocator. Random checks against Node: 100,000 regular expressions, dates in 6 time zones including every clock change, and 20,000 JSON texts, all matching in the end. Real bugs found this way and fixed: static text returned from a library function, the repeated hour when clocks go back, and leaked default options in `run`. Not bugs: Morocco differs from 2027 on because macOS and Node ship different time zone data, and Node printed wrong JSON keys in rare cases where Python agreed with trust. The older benchmarks did not change. `primes` measured 4.5 percent slower with identical machine code, so it is code placement.
 
+Later on 2026-12-31, after milestone 8, all 951 cases passed. With a sanitized runtime, the behavior and safety cases were clean apart from `safety/out_of_memory`. The async, thread and network cases were also clean under the thread sanitizer, and so was the benchmark server with 4 threads under load. 10,000 malformed or split requests against a sanitized server gave no report and no hang. `async_order` and `async_errors` print the same as Node. Real bugs found this way and fixed: a panic ended the process through `exit` while other threads still used global locks, and library task functions took 32-bit pointers in the browser. The older benchmarks stayed within about 5 percent of the previous commit, after the first version had made allocation 6 to 14 percent slower through `thread_local`.
+
 ## Build and use
 
 ```
@@ -81,7 +86,7 @@ make
 
 Options: `-o <path>`, `--release`, `--release-fast`, `--native`. Debug is the default.
 
-Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake is not used. Compiled programs target macOS 13.3 and the M1 unless `--native` is passed.
+Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22`, `openssl@3` at `/opt/homebrew/opt/openssl@3`, and Apple clang. CMake is not used. Compiled programs target macOS 13.3 and the M1 unless `--native` is passed.
 
 ## Code layout
 
@@ -91,7 +96,7 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `src/modules.cpp` | Finds and loads imported files, and decides the order they run in |
 | `src/parser.cpp`, `src/ast.hpp` | Tokens to syntax tree, with "not supported yet" errors |
 | `src/checker.cpp` | Type checking, inference, number conversions, initialization order |
-| `library/` | The library, written in trust. `embed.sh` puts it into the compiler as `build/library.inc`, and `src/library.cpp` serves it. `math`, `json`, `date`, `regexp` and `system` cannot be imported by users |
+| `library/` | The library, written in trust. `embed.sh` puts it into the compiler as `build/library.inc`, and `src/library.cpp` serves it. `math`, `json`, `date`, `regexp`, `system` and `promise` cannot be imported by users |
 | `src/prelude.hpp` | Built-in classes and types written in trust: `Error`, `Map`, `Set`, `Generator`, `Partial` and others |
 | `src/types.cpp` | Type names, widths, widening rules |
 | `src/codegen.cpp` | Syntax tree to LLVM IR, optimization, object file |
@@ -100,6 +105,10 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `runtime/runtime.cpp` | Printing, string and array operations, number parsing, power. Both are linked into every program as `build/runtime.o` |
 | `runtime/system.cpp`, `runtime/process.cpp`, `runtime/number.cpp` | Files and streams, processes and signals, maths, random numbers and time zones |
 | `runtime/pattern.cpp`, `runtime/regexp.cpp`, `runtime/json.cpp` | The regular expression engine (also linked into the compiler to check literals), its entry points, and JSON |
+| `runtime/tasks.cpp` | The event loop: tasks, timers, kqueue, results from other threads |
+| `runtime/threads.cpp` | Threads, locks, atomics and the data race detector |
+| `runtime/net.cpp`, `runtime/http.cpp`, `runtime/encoding.cpp` | Sockets and host names, the HTTP parser and server workers, hex and base64. Empty in the browser |
+| `runtime/secure/` | TLS and cryptography on OpenSSL. Built as `build/secure.o` and linked, with `libssl.a` and `libcrypto.a`, only if a program loads `trust:tls` or `trust:crypto` (`Program::usesSecurity`). `trust:http` loads `trust:tls`, and the linker drops OpenSSL again if nothing uses it |
 | `lib/trust.d.ts`, `tsconfig.json` | Editor support for the number types and the library. Written by hand: update it with `library/` |
 | `test/` | Test cases and `run.py`, the runner behind `make test` |
 | `.github/workflows/` | `ci.yml` tests, `release.yml` publishes when `VERSION` on `main` has no tag yet, `site.yml` deploys the website |
@@ -107,7 +116,7 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `site/src/playground/` | The playground page: editor, workers and example programs |
 | `site/` | Marketing page, docs and `install.sh`. Astro, hosted on GitHub Pages |
 | `book/` | A simple book about the design and implementation, as of milestone 3 |
-| `examples/`, `benchmarks/` | Sample programs, and matching trust and Rust benchmarks |
+| `examples/`, `benchmarks/` | Sample programs, and matching trust and Rust benchmarks. `benchmarks/server/` has the web server in trust, Rust, Go and Node |
 
 There is no separate typed IR yet: codegen works directly from the checked syntax tree.
 
@@ -138,8 +147,9 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - The compiler and the running program use separate workers, so Stop can end a program without loading the compiler again.
 - The editor is CodeMirror 6. Monaco was tried on 2026-12-28 and dropped because it was too heavy. The page HTML already contains the first file and the tree, so code shows before any script loads, and `loader.ts` starts the compiler download before the editor loads.
 - `wasm/build.sh` writes to `site/public/playground`, which is not committed. `site.yml` builds it.
-- There are no files, processes or signals in the browser: those calls throw a `SystemError`, through stubs in `wasm/runtime.cpp`. The page provides the clock and random numbers (`program.ts`). About 530 KB compressed on 2026-12-31.
-- `python3 test/run.py --compiler wasm/trust.mjs behavior errors safety` tests it. Six cases fail there because they need files, processes or signals: `child_processes`, `files`, `signals_and_time`, `library_error_uncaught`, `library_result_leak` and `line_view_kept`. The `cli` cases are only for the native compiler.
+- There are no files, processes or signals in the browser: those calls throw a `SystemError`, through stubs in `wasm/runtime.cpp`. The page provides the clock and random numbers (`program.ts`). About 540 KB compressed on 2026-12-31. `trust:net`, `trust:tls`, `trust:http` and `trust:crypto` are compile errors there, and starting a thread panics. Async and timers work. Library functions in C++ must take handles as `uint64_t`, because pointers are 32 bits on wasm.
+- `fetch` in the playground through the browser's own `fetch` was written and removed again on 2026-12-31. The user does not want it for now.
+- `python3 test/run.py --compiler wasm/trust.mjs behavior errors safety` tests it. 35 cases fail there because they need files, processes, signals, threads or networking. The `cli` cases are only for the native compiler.
 
 ## Memory design
 
@@ -205,8 +215,27 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - `JSON.parse<T>` and `JSON.stringify` generate trust source for each type in the checker (`resolveJson`). Parsing builds a document in C++, checks it against one schema for the whole program (`Program::jsonSchema`), and only then creates values, so a failure leaks nothing.
 - File writers have their own 64 KB buffer and are flushed at exit. `stdout` goes through stdio, so it keeps its order with `console.log`.
 
+## Async, thread and server design
+
+- An `async` function is an LLVM coroutine that starts at once. `Promise` is a class in `library/promise.ts` whose first field holds the C++ `Task`. The resume order matches JavaScript.
+- Each task has its own `Context` (current allocator, caller position), swapped when it pauses and resumes. Before the first `spawn` the context is a plain global (`mainContext`), because `thread_local` costs a call on macOS. Keep it that way.
+- Coroutine promises are zero-filled and never run the constructor, so their optional fields use `undefined`, not `null`.
+- Library natives that wait: register `currentTask()`, then `parkTask()`, then read `taskSignal()` (0 ready, 1 timeout, 2 closed, 3 cancelled). A library `async` function must copy borrowed text before it first pauses, unless its only callers await it directly.
+- A library parameter called `ownsCallback` right after a callback is filled in by the checker. If it is true, the library frees the function.
+- `spawn` picks `spawnPlain` or `spawnAsync` by the type of the function (`siblingFunction`).
+- The race detector uses vector clocks. Codegen calls `trust_check_race` for fields, elements, array lengths, globals and boxes, only in debug builds and only if `trust:thread` is loaded (`Program::usesThreads`). Code in `trust:thread` and `trust:promise` is exempt.
+- A panic or `exit` with threads running ends through `endProcess`, which skips static destructors.
+- A `Stream` has buffered input and output and an optional `Cipher`, so TCP and TLS share all code. A socket joins an event loop at its first wait, so a fresh one can be handed to another thread.
+- A server accepts on one thread and gives each connection to the worker with the fewest. macOS does not balance shared listeners.
+- Each connection has an arena that is current while the handler runs and is reset after the response. The request's text points into the input buffer.
+- The HTTP parser is strict on purpose: no bare newlines, folded headers, repeated lengths, or length together with chunked.
+- Library calls also free arrays and text nested in literal arguments (`freeWritten`).
+
 ## Known gaps
 
+- Async: no `.then`, `allSettled`, `any`, async generators, `for await` or rest parameters. An error from `catch` cannot be given to `reject`. `const timer = setInterval(() => clearInterval(timer))` is refused, use `let timer = 0` first. `return promise` takes 1 turn, not 3 as in Node.
+- HTTP: no HTTP/2, WebSockets, compression, streamed bodies, or handlers that are not `async`. `readLine` and `readAll` on a socket have no size limit.
+- Race detection only covers code that ran in a debug build.
 - Library: no `toLocaleString`, `\p{...}`, JSON replacer, reviver or `toJSON` on own classes, `parseInt`, `toFixed`, file watching or locks. `String(date)` needs `date.toString()`. A pattern such as `(a+)+b` can take exponential time.
 - A function that takes a new iterator or object as an argument does not free it, only library functions do.
 
@@ -271,6 +300,15 @@ All measured in one run, one program at a time, on battery in Low Power Mode. Me
 | maps (against `HashMap`, which keeps no order) | 373 ms | 241 ms |  |
 | generators (against a hand-written Rust iterator) | 1426 ms | 628 ms |  |
 
+Web servers, one thread, 128 connections, `oha` for 4 seconds, median of 3, requests per second (`benchmarks/server/`):
+
+| Test | trust | Rust (hyper) | Go | Node |
+|---|---|---|---|---|
+| Plain text | 133272 | 131830 | 86131 | 69365 |
+| JSON in and out | 101713 | 116389 | 45091 | 49299 |
+
+With 4 threads everything lands between 95,000 and 120,000, which is the limit of the load generator and loopback.
+
 Times from before 2026-12-31 are not comparable: the first four were measured at full speed then. Writing is slower than Rust because each line is built as a string first. Why sorting, the generic heap, errors, maps and generators are slower has not been looked into.
 
 ## Releases
@@ -278,6 +316,7 @@ Times from before 2026-12-31 are not comparable: the first four were measured at
 - `make STATIC=1` links LLVM and zstd into the compiler, so users do not need Homebrew. They still need Apple's command line tools for linking.
 - Release binaries need macOS 15, because Homebrew's static LLVM is built for the runner's macOS version.
 - Binaries are signed ad hoc, not notarized.
+- The package must contain `runtime.o`, `secure.o`, `libssl.a` and `libcrypto.a` next to `trust`. Homebrew builds OpenSSL for the runner's macOS version, so programs using it are not guaranteed to run on macOS 13. The linker warning about that is silenced.
 - `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `trust --version` prints it.
 - CI and the website workflow pass. The release workflow and static build have never run (as of 2026-12-28).
 - When a feature lands, update `site/src/content/docs/status.md` and the language pages.

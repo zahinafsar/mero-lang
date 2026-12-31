@@ -1,3 +1,5 @@
+export { delay } from "trust:promise";
+
 declare function monotonicTime(): number;
 declare function pauseFor(milliseconds: number): boolean;
 

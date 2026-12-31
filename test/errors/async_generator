@@ -1,0 +1,6 @@
+#write test.ts {
+async function* load() {}
+#}
+#check errors {
+test.ts:1:7: error: async generators are not supported yet
+#}

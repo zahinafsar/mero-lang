@@ -1,0 +1,8 @@
+#write test.ts {
+async function load(): Promise<void> {}
+const task = load();
+free(task);
+#}
+#check errors {
+test.ts:3:1: error: 'await' frees a promise, so do not free it yourself
+#}

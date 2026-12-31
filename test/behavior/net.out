@@ -1,0 +1,10 @@
+echo hello a | echo again | 0
+echo hello b | echo again | 0
+echo hello c | echo again | 0
+3000000
+the connection took too long
+SystemError cannot connect to '127.0.0.1': Connection refused
+cannot find the host 'nothing.invalid': no such host
+1 127.0.0.1
+ping 127.0.0.1 true
+pong 4

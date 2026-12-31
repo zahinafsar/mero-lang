@@ -8,6 +8,8 @@
 namespace trust {
 
 void setFailure(int code);
+void setFailure(int code, std::string detail);
+bool hasFailure();
 void clearFailure();
 Text copyText(std::string_view text);
 Text staticText(const char *text);

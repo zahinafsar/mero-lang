@@ -1,0 +1,15 @@
+#modes debug
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const thread = spawn(() => 1);
+console.log(thread.join());
+console.log(thread.join());
+#}
+#check debug stdout {
+1
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:4:20
+  freed at test.ts:3:20
+#}

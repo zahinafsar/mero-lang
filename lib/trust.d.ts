@@ -41,6 +41,7 @@ interface Allocator {
 }
 
 declare function free(value: string | object): void;
+declare function detach<T>(promise: Promise<T>): void;
 declare function createArena(): Allocator;
 declare function resetArena(arena: Allocator): void;
 declare function getAllocator(): Allocator;
@@ -276,6 +277,7 @@ declare module "trust:process" {
 declare module "trust:time" {
   export function now(): number;
   export function sleep(milliseconds: number): boolean;
+  export function delay(milliseconds: number): Promise<void>;
 }
 
 declare module "trust:random" {
@@ -288,4 +290,258 @@ declare module "trust:random" {
     next(): number;
     integer(minimum: number, maximum: number): number;
   }
+}
+
+declare module "trust:thread" {
+  export class Thread<T> {
+    private constructor();
+    join(): T;
+    finished(): Promise<T>;
+  }
+
+  export function spawn<T>(work: () => Promise<T>): Thread<T>;
+  export function spawn<T>(work: () => T): Thread<T>;
+  export function cpuCount(): number;
+
+  export class Mutex {
+    lock(): void;
+    tryLock(): boolean;
+    unlock(): void;
+    dispose(): void;
+  }
+
+  export class Atomic {
+    constructor(value?: number64);
+    load(): number64;
+    store(value: number64): void;
+    add(amount: number64): number64;
+    subtract(amount: number64): number64;
+    exchange(value: number64): number64;
+    compareExchange(expected: number64, value: number64): boolean;
+  }
+
+  export class Channel<T> {
+    constructor(capacity?: number32);
+    readonly length: number32;
+    send(value: T): void;
+    receive(): T | undefined;
+    tryReceive(): T | undefined;
+    close(): void;
+    [Symbol.iterator](): Iterator<T>;
+    dispose(): void;
+  }
+}
+
+declare module "trust:net" {
+  export { SystemError } from "trust:fs";
+
+  export interface ConnectOptions {
+    timeout?: number;
+  }
+
+  export interface ListenOptions {
+    port: number;
+    host?: string;
+    backlog?: number;
+  }
+
+  export interface UdpOptions {
+    port?: number;
+    host?: string;
+  }
+
+  export class Socket {
+    private constructor();
+    timeout: number;
+    readonly isOpen: boolean;
+    remoteAddress(): string;
+    remotePort(): number;
+    read(buffer: Slice<unumber8> | unumber8[]): Promise<number>;
+    readText(): Promise<string>;
+    readLine(): Promise<string | null>;
+    readAll(): Promise<string>;
+    write(text: string): Promise<void>;
+    writeBytes(bytes: Slice<unumber8> | unumber8[]): Promise<void>;
+    end(): void;
+    close(): void;
+    dispose(): void;
+  }
+
+  export class Listener {
+    private constructor();
+    readonly port: number;
+    readonly isOpen: boolean;
+    accept(): Promise<Socket>;
+    close(): void;
+    dispose(): void;
+  }
+
+  export class Datagram {
+    private constructor();
+    readonly text: string;
+    readonly address: string;
+    readonly port: number;
+    bytes(): unumber8[];
+    dispose(): void;
+  }
+
+  export class UdpSocket {
+    private constructor();
+    readonly port: number;
+    timeout: number;
+    send(text: string, host: string, port: number): Promise<void>;
+    receive(): Promise<Datagram>;
+    close(): void;
+    dispose(): void;
+  }
+
+  export function connect(host: string, port: number, options?: ConnectOptions): Promise<Socket>;
+  export function listen(options: ListenOptions): Listener;
+  export function lookup(host: string): Promise<string[]>;
+  export function openUdp(options?: UdpOptions): UdpSocket;
+}
+
+declare module "trust:tls" {
+  import { Socket } from "trust:net";
+  export { Socket, SystemError } from "trust:net";
+
+  export interface SecureConnectOptions {
+    timeout?: number;
+    authorities?: string;
+    name?: string;
+  }
+
+  export interface SecureListenOptions {
+    port: number;
+    host?: string;
+    backlog?: number;
+    certificate: string;
+    key: string;
+  }
+
+  export class SecureListener {
+    private constructor();
+    readonly port: number;
+    accept(): Promise<Socket>;
+    close(): void;
+    dispose(): void;
+  }
+
+  export function connectSecure(host: string, port: number, options?: SecureConnectOptions): Promise<Socket>;
+  export function listenSecure(options: SecureListenOptions): SecureListener;
+}
+
+declare module "trust:http" {
+  export { SystemError } from "trust:fs";
+
+  export type HeaderList = readonly (readonly [string, string])[];
+
+  export interface ResponseOptions {
+    status?: number32;
+    headers?: HeaderList;
+  }
+
+  export interface ServeOptions {
+    port: number;
+    host?: string;
+    backlog?: number;
+    threads?: number;
+    timeout?: number;
+    bodyLimit?: number;
+  }
+
+  export interface SecureServeOptions extends ServeOptions {
+    certificate: string;
+    key: string;
+  }
+
+  export interface FetchOptions {
+    method?: string;
+    headers?: HeaderList;
+    body?: string;
+    timeout?: number;
+    redirects?: number32;
+    bodyLimit?: number;
+    authorities?: string;
+  }
+
+  export class Request {
+    private constructor();
+    readonly method: string;
+    readonly url: string;
+    readonly path: string;
+    readonly query: string;
+    readonly body: string;
+    readonly headerCount: number32;
+    header(name: string): string | undefined;
+    headerName(index: number32): string;
+    headerValue(index: number32): string;
+    parameter(name: string): string | undefined;
+    remoteAddress(): string;
+  }
+
+  export class Response {
+    constructor(body?: string, options?: ResponseOptions);
+    status: number32;
+    readonly body: string;
+    contentType: string;
+    setHeader(name: string, value: string): void;
+    dispose(): void;
+  }
+
+  export class Server {
+    private constructor();
+    readonly port: number;
+    close(): Promise<void>;
+    dispose(): void;
+  }
+
+  export class FetchResponse {
+    private constructor();
+    readonly status: number32;
+    readonly ok: boolean;
+    readonly body: string;
+    readonly headerCount: number32;
+    header(name: string): string | undefined;
+    headerName(index: number32): string;
+    headerValue(index: number32): string;
+    dispose(): void;
+  }
+
+  export function json(body: string, status?: number32): Response;
+  export function html(body: string, status?: number32): Response;
+  export function serve(options: ServeOptions, handler: (request: Request) => Promise<Response>): Server;
+  export function serveSecure(options: SecureServeOptions, handler: (request: Request) => Promise<Response>): Server;
+  export function fetch(url: string, options?: FetchOptions): Promise<FetchResponse>;
+}
+
+declare module "trust:crypto" {
+  export { randomBytes } from "trust:random";
+
+  export type HashName = "sha256" | "sha384" | "sha512" | "sha1" | "md5";
+  type Bytes = Slice<unumber8> | unumber8[];
+
+  export class Hasher {
+    constructor(name: HashName);
+    update(text: string): void;
+    updateBytes(bytes: Bytes): void;
+    finish(): unumber8[];
+    dispose(): void;
+  }
+
+  export function hash(name: HashName, text: string): unumber8[];
+  export function hashOfBytes(name: HashName, bytes: Bytes): unumber8[];
+  export function hmac(name: HashName, key: Bytes, text: string): unumber8[];
+  export function scrypt(password: string, salt: Bytes, length?: number32, cost?: number): unumber8[];
+  export function encrypt(key: Bytes, text: string): unumber8[];
+  export function decrypt(key: Bytes, bytes: Bytes): string;
+  export function equalBytes(left: Bytes, right: Bytes): boolean;
+  export function toHex(bytes: Bytes): string;
+  export function fromHex(text: string): unumber8[];
+  export function toBase64(bytes: Bytes): string;
+  export function toBase64Url(bytes: Bytes): string;
+  export function fromBase64(text: string): unumber8[];
+  export function toBytes(text: string): unumber8[];
+  export function toText(bytes: Bytes): string;
+  export function randomUuid(): string;
 }

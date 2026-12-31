@@ -46,7 +46,9 @@ sleep(5);
 console.log(now() - start >= 5);
 ```
 
-`now()` counts milliseconds, never goes backwards, and suits measuring. `sleep` returns `false` if a [watched signal](../processes/#signals) ended it early. There is no `setTimeout`, because programs have no event loop yet.
+`now()` counts milliseconds, never goes backwards, and suits measuring. `sleep` returns `false` if a [watched signal](../processes/#signals) ended it early.
+
+`sleep` stops the whole thread. In [async](../async/) code, use `await delay(5)` from the same module.
 
 ## Random numbers
 

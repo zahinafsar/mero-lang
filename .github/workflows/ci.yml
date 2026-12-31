@@ -20,8 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install LLVM
-        run: brew install llvm@22
+      - name: Install LLVM and OpenSSL
+        run: brew install llvm@22 openssl@3
 
       - name: Build
         run: make -j"$(sysctl -n hw.ncpu)"

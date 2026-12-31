@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -50,7 +51,7 @@ struct Document {
   std::vector<int32_t> slots;
 };
 
-std::string problem;
+thread_local std::string problem;
 
 void appendCharacter(std::string &output, uint32_t character) {
   if (character < 0x80) {
@@ -893,8 +894,12 @@ extern "C" {
 [[noreturn]] void trust_panic_with(const char *message, int64_t length);
 
 uint64_t trust_open_document(const char *text, int64_t length, const char *schema, int64_t schemaLength, int32_t type) {
-  if (schemas.empty()) {
-    loadSchemas({schema, static_cast<size_t>(schemaLength)});
+  {
+    static std::mutex guard;
+    std::lock_guard<std::mutex> lock(guard);
+    if (schemas.empty()) {
+      loadSchemas({schema, static_cast<size_t>(schemaLength)});
+    }
   }
   auto document = std::make_unique<Document>();
   document->text = {text, static_cast<size_t>(length)};

@@ -1,0 +1,40 @@
+#write test.ts {
+import { Response, fetch, serve } from "trust:http";
+const server = serve({ port: 0 }, async (request) => {
+  if (request.path === "/header") {
+    return new Response("x", { headers: [["x-a", "1\r\nx-b: 2"]] });
+  }
+  throw new Error("broken");
+});
+for (const path of ["/", "/header"]) {
+  const reply = await fetch(`http://127.0.0.1:${server.port}${path}`);
+  console.log(reply.status, reply.header("x-b") ?? "none");
+  free(reply);
+}
+await server.close();
+free(server);
+#}
+#check debug stdout {
+500 none
+500 none
+#}
+#check debug leak {
+the request handler failed: broken
+the request handler failed: this header has a name or a value that is not allowed
+#}
+#check release stdout {
+500 none
+500 none
+#}
+#check release leak {
+the request handler failed: broken
+the request handler failed: this header has a name or a value that is not allowed
+#}
+#check release-fast stdout {
+500 none
+500 none
+#}
+#check release-fast leak {
+the request handler failed: broken
+the request handler failed: this header has a name or a value that is not allowed
+#}

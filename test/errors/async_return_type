@@ -1,0 +1,8 @@
+#write test.ts {
+async function load(): number {
+  return 1;
+}
+#}
+#check errors {
+test.ts:1:7: error: an async function returns a promise, such as Promise<number>
+#}

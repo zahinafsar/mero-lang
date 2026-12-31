@@ -1,0 +1,29 @@
+#write test.ts {
+async function load(): Promise<void> {
+  await Promise.resolve(1);
+  throw new Error("broken");
+}
+detach(load());
+console.log("end");
+#}
+#check debug stdout {
+end
+#}
+#check debug panic {
+uncaught Error: broken
+  at test.ts:3:9
+#}
+#check release stdout {
+end
+#}
+#check release panic {
+uncaught Error: broken
+  at test.ts:3:9
+#}
+#check release-fast stdout {
+end
+#}
+#check release-fast panic {
+uncaught Error: broken
+  at test.ts:3:9
+#}

@@ -1,0 +1,19 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const thread = spawn((): number => {
+  throw new Error("broken");
+});
+thread.join();
+#}
+#check debug panic {
+uncaught Error: broken
+  at test.ts:3:9
+#}
+#check release panic {
+uncaught Error: broken
+  at test.ts:3:9
+#}
+#check release-fast panic {
+uncaught Error: broken
+  at test.ts:3:9
+#}

@@ -165,6 +165,7 @@ enum class ExpressionKind {
   Chain,
   As,
   Yield,
+  Await,
 };
 
 struct Expression {
@@ -399,6 +400,9 @@ enum class Builtin {
   ResumeGenerator,
   CloseGenerator,
   DestroyGenerator,
+  TaskOf,
+  AddressOf,
+  ParkTask,
   Map,
   Filter,
   ForEach,
@@ -444,6 +448,14 @@ struct YieldExpression : Expression {
   bool isDelegate = false;
   bool isUsed = true;
   std::shared_ptr<Statement> loop;
+};
+
+struct AwaitExpression : Expression {
+  AwaitExpression(Span span, ExpressionPointer operand)
+      : Expression(ExpressionKind::Await, span), operand(std::move(operand)) {}
+
+  ExpressionPointer operand;
+  bool isFresh = false;
 };
 
 struct AsExpression : Expression {
@@ -615,6 +627,7 @@ struct FunctionStatement : Statement {
   bool isNative = false;
   bool returnsView = false;
   bool isGenerator = false;
+  bool isAsync = false;
   std::vector<std::unique_ptr<FunctionStatement>> overloads;
   Type generatorType = Type::Void;
   Type yieldType = Type::Void;
@@ -864,6 +877,9 @@ struct Program {
   size_t prelude = 0;
   const ClassStatement *errorClass = nullptr;
   bool valuesThrow = false;
+  const Blueprint *promise = nullptr;
+  bool usesThreads = false;
+  bool usesSecurity = false;
   std::map<std::string, size_t> globals;
   std::string jsonSchema;
 

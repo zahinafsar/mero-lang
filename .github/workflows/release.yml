@@ -52,8 +52,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install LLVM
-        run: brew install llvm@22
+      - name: Install LLVM and OpenSSL
+        run: brew install llvm@22 openssl@3
 
       - name: Build with LLVM included
         run: make STATIC=1 -j"$(sysctl -n hw.ncpu)"
@@ -74,10 +74,11 @@ jobs:
           mkdir -p package/trust/bin package/trust/lib package/trust/licenses dist
           strip -x build/trust
           codesign --force --sign - build/trust
-          cp build/trust build/runtime.o package/trust/bin/
+          cp build/trust build/runtime.o build/secure.o build/libssl.a build/libcrypto.a package/trust/bin/
           cp lib/trust.d.ts package/trust/lib/
           cp /opt/homebrew/opt/llvm@22/LICENSE.TXT package/trust/licenses/LLVM.txt
           cp /opt/homebrew/opt/zstd/LICENSE package/trust/licenses/zstd.txt
+          cp /opt/homebrew/opt/openssl@3/LICENSE.txt package/trust/licenses/OpenSSL.txt
           tar -czf dist/trust-macos-arm64.tar.gz -C package trust
           cd dist
           shasum -a 256 trust-macos-arm64.tar.gz > trust-macos-arm64.tar.gz.sha256

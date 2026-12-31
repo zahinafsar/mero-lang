@@ -1,0 +1,22 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+let data = 0;
+const ready = new Atomic();
+const thread = spawn(() => {
+  data = 5;
+  ready.store(1);
+});
+while (ready.load() === 0) {}
+console.log(data);
+thread.join();
+free(ready);
+#}
+#check debug stdout {
+5
+#}
+#check release stdout {
+5
+#}
+#check release-fast stdout {
+5
+#}

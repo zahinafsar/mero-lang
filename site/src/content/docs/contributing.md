@@ -56,7 +56,7 @@ The same tests run against this version of the compiler:
 python3 test/run.py --compiler wasm/trust.mjs behavior errors safety
 ```
 
-Six cases fail there, because a browser has no files, processes or signals: `child_processes`, `files`, `signals_and_time`, `library_error_uncaught`, `library_result_leak` and `line_view_kept`.
+Cases that need files, processes, signals, threads, servers or cryptography fail there, because a browser does not have them.
 
 The website works without it, except for the playground.
 

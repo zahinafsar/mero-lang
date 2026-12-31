@@ -1,0 +1,17 @@
+#modes debug
+#write test.ts {
+async function load(): Promise<number> {
+  return 1;
+}
+const task = load();
+console.log(await task);
+console.log(await task);
+#}
+#check debug stdout {
+1
+#}
+#check debug panic {
+panic: this promise was already awaited
+  at test.ts:6:13
+  first awaited at test.ts:5:13
+#}

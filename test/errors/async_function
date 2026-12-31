@@ -1,7 +1,0 @@
-#write test.ts {
-async function f() {
-}
-#}
-#check errors {
-test.ts:1:1: error: 'async' is not supported yet
-#}

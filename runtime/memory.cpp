@@ -5,6 +5,8 @@
 #include <cstring>
 #include <deque>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,8 +14,8 @@
 #ifndef __wasm__
 #include <pthread.h>
 #include <signal.h>
-#include <unistd.h>
 #endif
+#include <unistd.h>
 
 namespace trust {
 
@@ -44,6 +46,35 @@ struct Allocator {
 
 namespace {
 
+Allocator general;
+
+}
+
+Context mainContext = {&general, {}, 0};
+bool isThreaded = false;
+
+bool isMainThread() {
+#ifdef __wasm__
+  return true;
+#else
+  return pthread_main_np() != 0;
+#endif
+}
+
+Context &threadContext() {
+  thread_local Context context = {&general, {}, 0};
+  thread_local Context *current = nullptr;
+  if (current == nullptr) {
+    current = &context;
+    if (isMainThread()) {
+      current = &mainContext;
+    }
+  }
+  return *current;
+}
+
+namespace {
+
 struct Block {
   size_t size;
   Site site;
@@ -53,6 +84,7 @@ struct Block {
   Site freedAt;
   bool isCallback = false;
   bool isPermanent = false;
+  uint64_t id = 0;
 };
 
 constexpr size_t cacheSize = 1024;
@@ -88,18 +120,15 @@ bool isBuiltIn(int32_t line) {
   return sourceCount > 0 && sourcePaths[fileOf(line)][0] == '<';
 }
 
-Site callerSite;
-int permanentDepth = 0;
-
 Site settle(Site site) {
-  if (callerSite.line != 0 && (site.line == 0 || isBuiltIn(site.line))) {
-    return callerSite;
+  if (currentContext().caller.line != 0 && (site.line == 0 || isBuiltIn(site.line))) {
+    return currentContext().caller;
   }
   return site;
 }
 
 bool isLibraryStart(Site site) {
-  return callerSite.line == 0 && (site.line == 0 || std::strncmp(sourcePaths[fileOf(site.line)], "<trust:", 7) == 0);
+  return currentContext().caller.line == 0 && (site.line == 0 || std::strncmp(sourcePaths[fileOf(site.line)], "<trust:", 7) == 0);
 }
 
 void printSite(const char *detail, Site site) {
@@ -115,8 +144,27 @@ void printSite(const char *detail, Site site) {
   std::fprintf(stderr, "%s:%d:%d\n", sourcePaths[file], site.line - sourceLines[file] + 1, site.column);
 }
 Tracker *tracker = nullptr;
-Allocator general;
-Allocator *current = &general;
+std::recursive_mutex trackerGuard;
+uint64_t blockIds = 0;
+
+class TrackerLock {
+public:
+  TrackerLock() : isLocked(isThreaded && tracker != nullptr) {
+    if (isLocked) {
+      trackerGuard.lock();
+    }
+  }
+
+  ~TrackerLock() {
+    if (isLocked) {
+      trackerGuard.unlock();
+    }
+  }
+
+private:
+  bool isLocked;
+};
+
 
 size_t bytesFor(int64_t count, int64_t elementSize, Site site) {
   size_t size = 0;
@@ -146,7 +194,8 @@ Block *findBlock(uintptr_t address) {
 }
 
 void *trackedAllocate(size_t size, Allocator *owner, bool isPart, Site site) {
-  bool isPermanent = permanentDepth > 0 || isLibraryStart(site);
+  TrackerLock lock;
+  bool isPermanent = currentContext().permanentDepth > 0 || isLibraryStart(site);
   site = settle(site);
   size_t reserved = size;
   if (reserved == 0) {
@@ -154,7 +203,7 @@ void *trackedAllocate(size_t size, Allocator *owner, bool isPart, Site site) {
   }
   void *memory = requireMemory(std::malloc(reserved), site);
   std::memset(memory, 0xAA, reserved);
-  tracker->blocks[reinterpret_cast<uintptr_t>(memory)] = {reserved,       site,  owner, isPart || isPermanent, false, {}, false, isPermanent};
+  tracker->blocks[reinterpret_cast<uintptr_t>(memory)] = {reserved,       site,  owner, isPart || isPermanent, false, {}, false, isPermanent, ++blockIds};
   return memory;
 }
 
@@ -170,6 +219,7 @@ void evict() {
 }
 
 void trackedRelease(void *memory, Site site) {
+  TrackerLock lock;
   uintptr_t address = reinterpret_cast<uintptr_t>(memory);
   Block &block = tracker->blocks.at(address);
   std::memset(memory, 0xAA, block.size);
@@ -182,6 +232,7 @@ void trackedRelease(void *memory, Site site) {
 }
 
 void checkLive(const void *memory, Site site) {
+  TrackerLock lock;
   uintptr_t address = reinterpret_cast<uintptr_t>(memory);
   auto &slot = tracker->cache[(address >> 4) % cacheSize];
   if (slot.address == address && slot.generation == tracker->generation) {
@@ -195,6 +246,7 @@ void checkLive(const void *memory, Site site) {
 }
 
 void requireOwned(const void *memory, size_t size, Site site) {
+  TrackerLock lock;
   auto entry = tracker->blocks.find(reinterpret_cast<uintptr_t>(memory));
   if (entry == tracker->blocks.end()) {
     const Block *block = findBlock(reinterpret_cast<uintptr_t>(memory));
@@ -239,6 +291,7 @@ void *allocate(Allocator &allocator, size_t size, bool isPart, Site site) {
   if (tracker != nullptr) {
     void *memory = trackedAllocate(size, &allocator, isPart, site);
     if (allocator.isArena) {
+      trust_check_race(&allocator, 1, site.line, site.column);
       allocator.tracked->push_back(memory);
     }
     return memory;
@@ -260,6 +313,42 @@ void release(Allocator &allocator, void *memory, Site site) {
   }
 }
 
+[[gnu::noinline, gnu::cold]] void releaseChecked(void *memory, size_t size, const char *problem, Site site) {
+  TrackerLock lock;
+  requireOwned(memory, size, site);
+  if (findBlock(reinterpret_cast<uintptr_t>(memory))->owner != currentContext().allocator) {
+    fail(problem, site);
+  }
+  trackedRelease(memory, site);
+}
+
+void requireLiveAllocator(const Allocator *allocator, Site site) {
+  if (tracker != nullptr) {
+    checkLive(allocator, site);
+  }
+}
+
+[[gnu::noinline, gnu::cold]] void *allocateChecked(size_t size, Site site) {
+  Allocator &allocator = *currentContext().allocator;
+  requireLiveAllocator(&allocator, site);
+  return allocate(allocator, size, false, site);
+}
+
+inline void *allocateCurrent(size_t size, Site site) {
+  if (tracker != nullptr) [[unlikely]] {
+    return allocateChecked(size, site);
+  }
+  Allocator &allocator = *currentContext().allocator;
+  if (allocator.isArena) {
+    return arenaAllocate(allocator, size, site);
+  }
+  void *memory = std::malloc(size);
+  if (memory == nullptr) [[unlikely]] {
+    requireMemory(nullptr, site);
+  }
+  return memory;
+}
+
 void *grow(Allocator &allocator, void *memory, size_t oldSize, size_t newSize, Site site) {
   if (tracker == nullptr && !allocator.isArena) {
     return requireMemory(std::realloc(memory, newSize), site);
@@ -277,12 +366,6 @@ void *grow(Allocator &allocator, void *memory, size_t oldSize, size_t newSize, S
   return replacement;
 }
 
-void requireLiveAllocator(const Allocator *allocator, Site site) {
-  if (tracker != nullptr) {
-    checkLive(allocator, site);
-  }
-}
-
 void requireArena(const Allocator *allocator, Site site) {
   if (allocator == &general) {
     fail("only an arena can be freed or reset", site);
@@ -290,8 +373,13 @@ void requireArena(const Allocator *allocator, Site site) {
 }
 
 void releaseBox(Box *box, Site site) {
-  box->count--;
-  if (box->count == 0) {
+  int64_t left = 0;
+  if (isThreaded) {
+    left = __atomic_sub_fetch(&box->count, 1, __ATOMIC_ACQ_REL);
+  } else {
+    left = --box->count;
+  }
+  if (left == 0) {
     release(general, box, site);
   }
 }
@@ -304,6 +392,7 @@ void releaseBoxes(Closure &closure, Site site) {
 }
 
 void emptyArena(Allocator &arena, bool keepsChunk, Site site) {
+  TrackerLock lock;
   for (Closure *closure = arena.closures; closure != nullptr; closure = closure->next) {
     releaseBoxes(*closure, site);
   }
@@ -338,8 +427,8 @@ void watchFaults() {}
 
 #else
 
-uintptr_t stackLow = 0;
-uintptr_t stackHigh = 0;
+thread_local uintptr_t stackLow = 0;
+thread_local uintptr_t stackHigh = 0;
 
 void onFault(int, siginfo_t *information, void *) {
   uintptr_t address = reinterpret_cast<uintptr_t>(information->si_addr);
@@ -355,16 +444,6 @@ void onFault(int, siginfo_t *information, void *) {
 }
 
 void watchFaults() {
-  static char handlerStack[64 * 1024];
-  pthread_t thread = pthread_self();
-  stackHigh = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(thread));
-  stackLow = stackHigh - pthread_get_stacksize_np(thread) - (size_t(2) << 20);
-
-  stack_t stack = {};
-  stack.ss_sp = handlerStack;
-  stack.ss_size = sizeof(handlerStack);
-  sigaltstack(&stack, nullptr);
-
   struct sigaction action = {};
   action.sa_sigaction = onFault;
   action.sa_flags = SA_SIGINFO | SA_ONSTACK;
@@ -377,11 +456,63 @@ void watchFaults() {
 
 }
 
+void (*flushFiles)() = nullptr;
+
+void endProcess(int code) {
+  if (!isThreaded) {
+    std::exit(code);
+  }
+  if (flushFiles != nullptr) {
+    flushFiles();
+  }
+  std::fflush(stdout);
+  _exit(code);
+}
+
+#ifndef __wasm__
+
+void watchStack() {
+  constexpr size_t handlerSize = 64 * 1024;
+  thread_local std::unique_ptr<char[]> handlerStack = std::make_unique<char[]>(handlerSize);
+  pthread_t thread = pthread_self();
+  stackHigh = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(thread));
+  stackLow = stackHigh - pthread_get_stacksize_np(thread) - (size_t(2) << 20);
+  stack_t stack = {};
+  stack.ss_sp = handlerStack.get();
+  stack.ss_size = handlerSize;
+  sigaltstack(&stack, nullptr);
+}
+
+void unwatchStack() {
+  stack_t stack = {};
+  stack.ss_flags = SS_DISABLE;
+  sigaltstack(&stack, nullptr);
+}
+
+#endif
+
+bool isDebugging() {
+  return tracker != nullptr;
+}
+
+uint64_t blockOf(const void *memory) {
+  TrackerLock lock;
+  const Block *block = findBlock(reinterpret_cast<uintptr_t>(memory));
+  if (block == nullptr) {
+    return 0;
+  }
+  return block->id;
+}
+
+Site settleSite(Site site) {
+  return settle(site);
+}
+
 void fail(const char *message, Site site) {
   std::fflush(stdout);
   std::fprintf(stderr, "panic: %s\n", message);
   printSite(nullptr, settle(site));
-  std::exit(1);
+  endProcess(1);
 }
 
 void fail(const char *message, Site site, const char *detail, Site origin) {
@@ -389,46 +520,45 @@ void fail(const char *message, Site site, const char *detail, Site origin) {
   std::fprintf(stderr, "panic: %s\n", message);
   printSite(nullptr, settle(site));
   printSite(detail, origin);
-  std::exit(1);
+  endProcess(1);
 }
 
 Site librarySite() {
-  return callerSite;
+  return currentContext().caller;
 }
 
 Text lendText(const char *data, int64_t length) {
   if (tracker == nullptr || length == 0) {
     return {data, length};
   }
-  void *copy = trackedAllocate(static_cast<size_t>(length), &general, true, callerSite);
+  void *copy = trackedAllocate(static_cast<size_t>(length), &general, true, currentContext().caller);
   std::memcpy(copy, data, static_cast<size_t>(length));
   return {static_cast<const char *>(copy), length};
 }
 
 void reclaimText(Text text) {
   if (tracker != nullptr && text.length > 0) {
-    trackedRelease(const_cast<char *>(text.data), callerSite);
+    trackedRelease(const_cast<char *>(text.data), currentContext().caller);
   }
 }
 
 char *allocateText(int64_t length, Site site) {
-  requireLiveAllocator(current, site);
-  return static_cast<char *>(allocate(*current, static_cast<size_t>(length), false, site));
+  return static_cast<char *>(allocateCurrent(static_cast<size_t>(length), site));
 }
 
 Array *createArray(int64_t length, int64_t elementSize, bool isZeroed, Site site) {
-  requireLiveAllocator(current, site);
-  auto *array = static_cast<Array *>(allocate(*current, sizeof(Array), false, site));
+  requireLiveAllocator(currentContext().allocator, site);
+  auto *array = static_cast<Array *>(allocate(*currentContext().allocator, sizeof(Array), false, site));
   size_t size = bytesFor(length, elementSize, site);
-  *array = {nullptr, length, length, current};
+  *array = {nullptr, length, length, currentContext().allocator};
   if (size == 0) {
     return array;
   }
-  if (isZeroed && tracker == nullptr && !current->isArena) {
+  if (isZeroed && tracker == nullptr && !currentContext().allocator->isArena) {
     array->data = static_cast<char *>(requireMemory(std::calloc(size, 1), site));
     return array;
   }
-  array->data = static_cast<char *>(allocate(*current, size, true, site));
+  array->data = static_cast<char *>(allocate(*currentContext().allocator, size, true, site));
   if (isZeroed) {
     std::memset(array->data, 0, size);
   }
@@ -449,6 +579,9 @@ void trust_start(int32_t isDebug, const char *const *paths, const int32_t *lines
     tracker = new Tracker();
   }
   watchFaults();
+#ifndef __wasm__
+  watchStack();
+#endif
 }
 
 void trust_finish() {
@@ -480,26 +613,26 @@ void trust_finish() {
 }
 
 uint64_t trust_enter_library(int32_t line, int32_t column) {
-  uint64_t previous = (static_cast<uint64_t>(static_cast<uint32_t>(callerSite.line)) << 32) |
-                      static_cast<uint32_t>(callerSite.column);
-  callerSite = {line, column};
+  uint64_t previous = (static_cast<uint64_t>(static_cast<uint32_t>(currentContext().caller.line)) << 32) |
+                      static_cast<uint32_t>(currentContext().caller.column);
+  currentContext().caller = {line, column};
   return previous;
 }
 
 void trust_leave_library(uint64_t previous) {
-  callerSite = {static_cast<int32_t>(previous >> 32), static_cast<int32_t>(previous)};
+  currentContext().caller = {static_cast<int32_t>(previous >> 32), static_cast<int32_t>(previous)};
 }
 
 int32_t trust_error_line(int32_t line) {
-  if (callerSite.line != 0) {
-    return callerSite.line;
+  if (currentContext().caller.line != 0) {
+    return currentContext().caller.line;
   }
   return line;
 }
 
 int32_t trust_error_column(int32_t column) {
-  if (callerSite.line != 0) {
-    return callerSite.column;
+  if (currentContext().caller.line != 0) {
+    return currentContext().caller.column;
   }
   return column;
 }
@@ -543,7 +676,7 @@ void trust_free_arena(Allocator *arena, int32_t line, int32_t column) {
   if (tracker != nullptr) {
     requireOwned(arena, 0, site);
   }
-  if (arena == current) {
+  if (arena == currentContext().allocator) {
     fail("this arena is still the current allocator", site);
   }
   emptyArena(*arena, false, site);
@@ -552,26 +685,23 @@ void trust_free_arena(Allocator *arena, int32_t line, int32_t column) {
 }
 
 Allocator *trust_get_allocator() {
-  return current;
+  return currentContext().allocator;
 }
 
 Allocator *trust_set_allocator(Allocator *allocator, int32_t line, int32_t column) {
   requireLiveAllocator(allocator, {line, column});
-  return std::exchange(current, allocator);
+  return std::exchange(currentContext().allocator, allocator);
 }
 
 void trust_free_string(char *data, int64_t length, int32_t line, int32_t column) {
   if (length == 0) {
     return;
   }
-  Site site = {line, column};
-  if (tracker != nullptr) {
-    requireOwned(data, static_cast<size_t>(length), site);
-    if (findBlock(reinterpret_cast<uintptr_t>(data))->owner != current) {
-      fail("this string belongs to another allocator", site);
-    }
+  if (tracker != nullptr) [[unlikely]] {
+    releaseChecked(data, static_cast<size_t>(length), "this string belongs to another allocator", {line, column});
+  } else if (!currentContext().allocator->isArena) {
+    std::free(data);
   }
-  release(*current, data, site);
 }
 
 void trust_free_array(Array *array, int32_t line, int32_t column) {
@@ -616,8 +746,7 @@ void trust_grow_array(Array *array, int64_t elementSize, int32_t line, int32_t c
 
 void *trust_create_object(int64_t size, int32_t line, int32_t column) {
   Site site = {line, column};
-  requireLiveAllocator(current, site);
-  return allocate(*current, static_cast<size_t>(size), false, site);
+  return allocateCurrent(static_cast<size_t>(size), site);
 }
 
 void *trust_create_error(int64_t size, int32_t line, int32_t column) {
@@ -630,6 +759,38 @@ void trust_free_error(void *error, int32_t line, int32_t column) {
 
 void *trust_create_generator(int64_t size, int32_t line, int32_t column) {
   return trust_create_object(size, line, column);
+}
+
+void *trust_create_promise(int64_t size, int32_t line, int32_t column) {
+  return allocate(general, static_cast<size_t>(size), false, {line, column});
+}
+
+void trust_free_promise(void *promise, int32_t line, int32_t column) {
+  release(general, promise, {line, column});
+}
+
+void trust_check_promise(const void *promise, int32_t line, int32_t column) {
+  TrackerLock lock;
+  const Block *block = findBlock(reinterpret_cast<uintptr_t>(promise));
+  if (block != nullptr && block->isFreed) {
+    fail("this promise was already awaited", {line, column}, "first awaited", block->freedAt);
+  }
+}
+
+void trust_place_promise(const void *promise, int32_t line, int32_t column) {
+  TrackerLock lock;
+  Block *block = findBlock(reinterpret_cast<uintptr_t>(promise));
+  if (block != nullptr && !block->isFreed) {
+    block->site = settle({line, column});
+  }
+}
+
+void trust_retain_box(Box *box) {
+  if (isThreaded) {
+    __atomic_add_fetch(&box->count, 1, __ATOMIC_RELAXED);
+  } else {
+    box->count++;
+  }
 }
 
 uint64_t trust_hash_text(const char *data, int64_t length) {
@@ -677,7 +838,7 @@ void trust_free_error_text(char *data, int64_t length, int32_t line, int32_t col
   }
   std::fputc('\n', stderr);
   printSite(nullptr, {line, column});
-  std::exit(1);
+  endProcess(1);
 }
 
 void trust_check_owned(const void *object, int32_t line, int32_t column) {
@@ -685,14 +846,11 @@ void trust_check_owned(const void *object, int32_t line, int32_t column) {
 }
 
 void trust_free_object(void *object, int32_t line, int32_t column) {
-  Site site = {line, column};
-  if (tracker != nullptr) {
-    requireOwned(object, 0, site);
-    if (findBlock(reinterpret_cast<uintptr_t>(object))->owner != current) {
-      fail("this object belongs to another allocator", site);
-    }
+  if (tracker != nullptr) [[unlikely]] {
+    releaseChecked(object, 0, "this object belongs to another allocator", {line, column});
+  } else if (!currentContext().allocator->isArena) {
+    std::free(object);
   }
-  release(*current, object, site);
 }
 
 Box *trust_create_box(int64_t size, int32_t line, int32_t column) {
@@ -707,15 +865,15 @@ void trust_release_box(Box *box, int32_t line, int32_t column) {
 
 Closure *trust_create_closure(int64_t size, int64_t boxCount, int32_t line, int32_t column) {
   Site site = {line, column};
-  requireLiveAllocator(current, site);
-  auto *closure = static_cast<Closure *>(allocate(*current, static_cast<size_t>(size), false, site));
-  *closure = {current, nullptr, nullptr, boxCount};
-  if (current->isArena && boxCount > 0) {
-    closure->next = current->closures;
+  requireLiveAllocator(currentContext().allocator, site);
+  auto *closure = static_cast<Closure *>(allocate(*currentContext().allocator, static_cast<size_t>(size), false, site));
+  *closure = {currentContext().allocator, nullptr, nullptr, boxCount};
+  if (currentContext().allocator->isArena && boxCount > 0) {
+    closure->next = currentContext().allocator->closures;
     if (closure->next != nullptr) {
       closure->next->previous = closure;
     }
-    current->closures = closure;
+    currentContext().allocator->closures = closure;
   }
   return closure;
 }
@@ -726,6 +884,7 @@ void trust_free_closure(Closure *closure, int32_t line, int32_t column) {
   }
   Site site = {line, column};
   if (tracker != nullptr) {
+    TrackerLock lock;
     requireOwned(closure, 0, site);
     const Block *block = findBlock(reinterpret_cast<uintptr_t>(closure));
     if (block->isCallback) {
@@ -748,6 +907,7 @@ void trust_free_closure(Closure *closure, int32_t line, int32_t column) {
 }
 
 void *trust_create_callback(int64_t size, int32_t line, int32_t column) {
+  TrackerLock lock;
   void *memory = allocate(general, static_cast<size_t>(size), true, {line, column});
   tracker->blocks.at(reinterpret_cast<uintptr_t>(memory)).isCallback = true;
   return memory;
@@ -758,6 +918,7 @@ void trust_end_callback(void *memory, int32_t line, int32_t column) {
 }
 
 void trust_check_closure(const void *closure, int32_t line, int32_t column) {
+  TrackerLock lock;
   if (closure == nullptr) {
     return;
   }
@@ -783,17 +944,17 @@ extern "C" {
 
 [[noreturn]] void trust_panic_with(const char *message, int64_t length) {
   std::string text(message, static_cast<size_t>(length));
-  fail(text.c_str(), callerSite);
+  fail(text.c_str(), currentContext().caller);
 }
 
 Allocator *trust_enter_permanent() {
-  permanentDepth++;
-  return std::exchange(current, &general);
+  currentContext().permanentDepth++;
+  return std::exchange(currentContext().allocator, &general);
 }
 
 void trust_leave_permanent(Allocator *previous) {
-  permanentDepth--;
-  current = previous;
+  currentContext().permanentDepth--;
+  currentContext().allocator = previous;
 }
 
 }

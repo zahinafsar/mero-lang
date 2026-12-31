@@ -1,0 +1,21 @@
+#write test.ts {
+function run(work: () => Promise<number>): Promise<number> {
+  return work();
+}
+let count = 1;
+const task = run(async () => {
+  await Promise.resolve(1);
+  return count;
+});
+count = 5;
+console.log(await task);
+#}
+#check debug stdout {
+5
+#}
+#check release stdout {
+5
+#}
+#check release-fast stdout {
+5
+#}

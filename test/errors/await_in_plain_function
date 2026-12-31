@@ -1,0 +1,11 @@
+#write test.ts {
+async function load(): Promise<number> {
+  return 1;
+}
+function use(): number {
+  return await load();
+}
+#}
+#check errors {
+test.ts:5:10: error: 'await' needs an async function, so write 'async' before this one
+#}

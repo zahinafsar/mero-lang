@@ -1,0 +1,17 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const lock = new Mutex();
+lock.unlock();
+#}
+#check debug panic {
+panic: this thread does not hold this lock, so it cannot unlock it
+  at test.ts:3:6
+#}
+#check release panic {
+panic: this thread does not hold this lock, so it cannot unlock it
+  at test.ts:3:6
+#}
+#check release-fast panic {
+panic: this thread does not hold this lock, so it cannot unlock it
+  at test.ts:3:6
+#}

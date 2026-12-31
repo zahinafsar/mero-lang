@@ -28,9 +28,12 @@ const LibraryGlobal libraryGlobals[] = {
     {"Math", "math"},     {"JSON", "json"},           {"JsonValue", "json"},
     {"JsonError", "json"},
     {"Date", "date"},     {"RegExp", "regexp"},       {"RegExpMatch", "regexp"},
+    {"Promise", "promise"},         {"async", "promise"},           {"await", "promise"},
+    {"detach", "promise"},          {"setTimeout", "promise"},      {"clearTimeout", "promise"},
+    {"setInterval", "promise"},     {"clearInterval", "promise"},
 };
 
-const std::set<std::string> hiddenLibraries = {"math", "json", "date", "regexp", "system"};
+const std::set<std::string> hiddenLibraries = {"math", "json", "date", "regexp", "system", "promise"};
 
 bool mentions(const std::string &text, const std::string &name) {
   auto isPart = [](char character) {
@@ -102,17 +105,19 @@ private:
 
   void loadGlobals() {
     for (const LibraryGlobal &global : libraryGlobals) {
-      if (!usesGlobal(global)) {
-        continue;
-      }
       std::optional<LibraryFile> library = findLibrary(global.file);
-      if (!library) {
+      bool isLoaded = library && std::string(global.file) == "promise" && files.contains(library->path);
+      if (!library || (!isLoaded && !usesGlobal(global))) {
         continue;
       }
       if (!files.contains(library->path)) {
         visit(library->path, true);
       }
-      program.globals[global.name] = files.at(library->path);
+      for (const LibraryGlobal &other : libraryGlobals) {
+        if (std::string(other.file) == global.file) {
+          program.globals[other.name] = files.at(library->path);
+        }
+      }
     }
     std::stable_partition(program.order.begin(), program.order.end(),
                           [this](size_t file) { return program.modules[file]->isLibrary; });
@@ -136,6 +141,8 @@ private:
     files[keyOf(path)] = file;
     program.modules.push_back(nullptr);
     program.modules[file] = std::make_unique<Module>(parse(sources[file].text, file));
+    program.usesThreads = program.usesThreads || path == "<trust:thread>";
+    program.usesSecurity = program.usesSecurity || path == "<trust:tls>" || path == "<trust:crypto>";
     Module &module = *program.modules[file];
     module.isEvaluated = isEvaluated || isLibrary(path);
     module.isLibrary = isLibrary(path);
@@ -152,6 +159,11 @@ private:
 
   fs::path resolveLibrary(const std::string &name, Span span) const {
     std::optional<LibraryFile> found = findLibrary(name);
+#ifdef __EMSCRIPTEN__
+    if (name == "net" || name == "tls" || name == "http" || name == "crypto") {
+      throw CompileError(span, "'trust:" + name + "' does not work in the browser");
+    }
+#endif
     if (found && (!hiddenLibraries.contains(name) || isLibrary(sources[span.file].path))) {
       return found->path;
     }

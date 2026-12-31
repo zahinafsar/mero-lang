@@ -1,0 +1,18 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const channel = new Channel<number>();
+channel.close();
+channel.send(1);
+#}
+#check debug panic {
+uncaught Error: this channel is closed
+  at test.ts:4:9
+#}
+#check release panic {
+uncaught Error: this channel is closed
+  at test.ts:4:9
+#}
+#check release-fast panic {
+uncaught Error: this channel is closed
+  at test.ts:4:9
+#}

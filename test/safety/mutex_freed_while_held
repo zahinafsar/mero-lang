@@ -1,0 +1,18 @@
+#write test.ts {
+import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+const lock = new Mutex();
+lock.lock();
+free(lock);
+#}
+#check debug panic {
+panic: this lock is still held, so it cannot be freed
+  at test.ts:4:1
+#}
+#check release panic {
+panic: this lock is still held, so it cannot be freed
+  at test.ts:4:1
+#}
+#check release-fast panic {
+panic: this lock is still held, so it cannot be freed
+  at test.ts:4:1
+#}

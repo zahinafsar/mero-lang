@@ -18,7 +18,7 @@ const installs = [
   { tab: "Script", commands: [`curl -fsSL ${absolute("/install.sh", Astro.site)} | sh`] },
   {
     tab: "From source",
-    commands: ["brew install llvm@22", `git clone ${repository}.git`, "cd trust-lang && make"],
+    commands: ["brew install llvm@22 openssl@3", `git clone ${repository}.git`, "cd trust-lang && make"],
   },
 ];
 
@@ -114,10 +114,10 @@ const scenarios: {
 
 const ready = [
   "Sized integers and floats", "Type inference", "Functions and recursion",
-  "Strings and arrays", "Objects and interfaces", "Classes and closures", "Unions and generics", "Map, Set and generators", "Error handling", "Programs with several files", "Memory and overflow checks", "Native programs for Apple silicon",
+  "Strings and arrays", "Objects and interfaces", "Classes and closures", "Unions and generics", "Map, Set and generators", "Error handling", "Programs with several files", "Files and JSON", "Async and threads", "HTTP servers", "Memory and overflow checks", "Native programs for Apple silicon",
 ];
 const missing = [
-  "Packages", "Files and networking", "Linux and Windows",
+  "Packages", "C libraries", "Linux and Windows",
 ];
 ---
 

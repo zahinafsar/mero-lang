@@ -164,8 +164,8 @@ Text formatPart(const Part &part, Scratch &scratch) {
   return {};
 }
 
-std::string errorLine;
-bool printsError = false;
+thread_local std::string errorLine;
+thread_local bool printsError = false;
 
 void print(Text text) {
   if (printsError) {
@@ -515,6 +515,14 @@ void trust_print_part(const Part *part) {
 
 void trust_print_space() {
   print({" ", 1});
+}
+
+void trust_lock_output() {
+  flockfile(stdout);
+}
+
+void trust_unlock_output() {
+  funlockfile(stdout);
 }
 
 void trust_print_error() {
