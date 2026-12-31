@@ -25,8 +25,15 @@ RUNTIME_OBJECTS := $(RUNTIME_SOURCES:runtime/%.cpp=build/runtime/%.o)
 
 all: build/trust build/runtime.o
 
-build/trust: $(OBJECTS)
-	$(CXX) $(OBJECTS) $(LDFLAGS) -o $@
+build/trust: $(OBJECTS) build/runtime/pattern.o
+	$(CXX) $^ $(LDFLAGS) -o $@
+
+build/library.inc: library/embed.sh $(wildcard library/*.ts) | build
+	library/embed.sh > $@.tmp
+	mv $@.tmp $@
+
+build/library.o: build/library.inc
+build/library.o: CXXFLAGS += -Ibuild
 
 build/main.o: VERSION
 build/main.o: CXXFLAGS += -DTRUST_VERSION='"$(TRUST_VERSION)"'

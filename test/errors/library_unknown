@@ -1,0 +1,6 @@
+#write test.ts {
+import { a } from "trust:nothing";
+#}
+#check errors {
+test.ts:1:19: error: there is no library 'trust:nothing', use one of trust:fs, trust:io, trust:path, trust:process, trust:random, trust:time
+#}

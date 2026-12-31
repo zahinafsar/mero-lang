@@ -1,0 +1,37 @@
+[/a/b.txt] /a [b.txt] [.txt] true
+/a/b.txt
+[a/b/] a [b] [] false
+a/b/
+[/] / [] [] true
+/
+[] . [] [] false
+.
+[a] . [a] [] false
+a
+[.hidden] . [.hidden] [] false
+.hidden
+[a.b.c] . [a.b.c] [.c] false
+a.b.c
+[../x/./y//z] ../x/./y [z] [] false
+../x/y/z
+[/..] / [..] [] true
+/
+[a/..] a [..] [] false
+.
+[x.] . [x.] [.] false
+x.
+[//a] / [a] [] true
+/a
+[a//b] a [b] [] false
+a/b
+[..] . [..] [] false
+..
+[/a/b/../../..] /a/b/../.. [..] [] true
+/
+b b.txt
+b/c.txt /a/b a/b .
+[../../d]
+[b]
+[]
+[x/y]
+[../..]

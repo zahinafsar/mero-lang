@@ -2,7 +2,7 @@
 
 Context for anyone (or any AI session) picking this project up. Update it when a decision, milestone or known gap changes.
 
-Last updated: 2026-12-28
+Last updated: 2026-12-31
 
 ## Goal
 
@@ -31,6 +31,7 @@ A compiled language that looks like TypeScript. `trust build main.ts` produces a
 | What can be thrown | Only `Error` and classes that extend it (chosen 2026-12-28) |
 | Who frees an error | The `catch` block, unless it throws the error again (chosen 2026-12-28) |
 | A wrong `as` | Checked when the program runs, panics in every build (chosen 2026-12-28) |
+| Library | Own modules, `import { readFile } from "trust:fs"`, with calls that block. Not Node's names and not globals (chosen 2026-12-31) |
 | First platform | macOS arm64 only |
 | Marketing | Present trust as its own new language. Never brand it as TypeScript on the site, in the docs or in the README intro |
 | Site look | Yellow and black, own layout that must not look like a copy of deno.com |
@@ -42,6 +43,8 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 
 1. Files stay `.ts` for now. A custom extension comes with an editor plugin.
 2. Generics make one compiled copy per set of type arguments (built this way on 2026-12-28).
+3. `Math`, `JSON`, `Date` and `RegExp` are globals as in TypeScript, everything else is imported (built this way on 2026-12-31).
+4. Signals are polled, there is no `setTimeout` before the event loop of milestone 8, and a line from `lines()` is a view that is valid until the next one (2026-12-31).
 
 ## Status
 
@@ -49,7 +52,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 - [x] **Milestone 2, memory:** allocators, `defer`, `using`, strings, arrays, reports for leaks, double frees and use-after-free. Left over: allocators written in trust
 - [x] **Milestone 3, types:** objects, interfaces, enums, classes, closures, destructuring, `switch`
 - [x] **Milestone 4, full typing:** unions, narrowing, generics, modules, errors, tuples, casts, type operators, overloads, iterators, generators, `Map` and `Set`
-- [ ] **Milestone 5, CLI library:** files, args, env, process. First useful release
+- [ ] **Milestone 5, CLI library:** the library is done (2026-12-31). The release list is not: `trust check`, signing, Homebrew, a real tool written in trust
 - [ ] **Milestone 6, developer tools:** debug info, language server, formatter, test runner
 - [ ] **Milestone 7, platforms:** C interop, Linux, Windows, cross-compilation
 - [ ] **Milestone 8, servers:** threads, async, networking, HTTP
@@ -64,6 +67,8 @@ On 2026-12-28, after unions, generics and modules, all 795 cases passed, also wi
 
 Later on 2026-12-28, after the rest of milestone 4, all 867 cases passed. The compile error cases and every behavior program were clean with a sanitized compiler. With a sanitized runtime only `safety/out_of_memory` failed, because the sanitizer itself refuses the huge allocation. The behavior programs and 30 random programs were clean under the guard allocator. 420 random programs with errors, generators, tuples, `Map` and `Set` ran against Node in all three modes: one differed (`-0` as a `Set` value, fixed). The benchmarks built before and after gave the same times within noise (`push` was 10 percent slower in one run and equal when repeated).
 
+On 2026-12-31, after the library of milestone 5, all 902 cases passed. With a sanitized compiler and runtime only `safety/out_of_memory` failed, for the known reason. The behavior programs were clean under the guard allocator. Random checks against Node: 100,000 regular expressions, dates in 6 time zones including every clock change, and 20,000 JSON texts, all matching in the end. Real bugs found this way and fixed: static text returned from a library function, the repeated hour when clocks go back, and leaked default options in `run`. Not bugs: Morocco differs from 2027 on because macOS and Node ship different time zone data, and Node printed wrong JSON keys in rare cases where Python agreed with trust. The older benchmarks did not change. `primes` measured 4.5 percent slower with identical machine code, so it is code placement.
+
 ## Build and use
 
 ```
@@ -72,7 +77,7 @@ make
 ./build/trust build examples/hello.ts -o hello --release
 ```
 
-`trust run main.ts` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `trust main.ts` form (user's choice). Added 2026-12-28, not built or tested yet.
+`trust run main.ts` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `trust main.ts` form (user's choice). `trust run main.ts -- a b` passes arguments on.
 
 Options: `-o <path>`, `--release`, `--release-fast`, `--native`. Debug is the default.
 
@@ -86,13 +91,16 @@ Needs Homebrew `llvm@22` at `/opt/homebrew/opt/llvm@22` and Apple clang. CMake i
 | `src/modules.cpp` | Finds and loads imported files, and decides the order they run in |
 | `src/parser.cpp`, `src/ast.hpp` | Tokens to syntax tree, with "not supported yet" errors |
 | `src/checker.cpp` | Type checking, inference, number conversions, initialization order |
+| `library/` | The library, written in trust. `embed.sh` puts it into the compiler as `build/library.inc`, and `src/library.cpp` serves it. `math`, `json`, `date`, `regexp` and `system` cannot be imported by users |
 | `src/prelude.hpp` | Built-in classes and types written in trust: `Error`, `Map`, `Set`, `Generator`, `Partial` and others |
 | `src/types.cpp` | Type names, widths, widening rules |
 | `src/codegen.cpp` | Syntax tree to LLVM IR, optimization, object file |
 | `src/main.cpp` | Command line and linking |
 | `runtime/memory.cpp` | Allocators, the debug memory tracker, panics, stack overflow detection |
 | `runtime/runtime.cpp` | Printing, string and array operations, number parsing, power. Both are linked into every program as `build/runtime.o` |
-| `lib/trust.d.ts`, `tsconfig.json` | Editor support for the new number types |
+| `runtime/system.cpp`, `runtime/process.cpp`, `runtime/number.cpp` | Files and streams, processes and signals, maths, random numbers and time zones |
+| `runtime/pattern.cpp`, `runtime/regexp.cpp`, `runtime/json.cpp` | The regular expression engine (also linked into the compiler to check literals), its entry points, and JSON |
+| `lib/trust.d.ts`, `tsconfig.json` | Editor support for the number types and the library. Written by hand: update it with `library/` |
 | `test/` | Test cases and `run.py`, the runner behind `make test` |
 | `.github/workflows/` | `ci.yml` tests, `release.yml` publishes when `VERSION` on `main` has no tag yet, `site.yml` deploys the website |
 | `wasm/` | The playground compiler: `build.sh`, its entry point, the backend that replaces LLVM, the extra runtime parts for wasm, and Node wrappers used by the tests |
@@ -130,7 +138,8 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - The compiler and the running program use separate workers, so Stop can end a program without loading the compiler again.
 - The editor is CodeMirror 6. Monaco was tried on 2026-12-28 and dropped because it was too heavy. The page HTML already contains the first file and the tree, so code shows before any script loads, and `loader.ts` starts the compiler download before the editor loads.
 - `wasm/build.sh` writes to `site/public/playground`, which is not committed. `site.yml` builds it.
-- `python3 test/run.py --compiler wasm/trust.mjs behavior errors safety` tests it. The `cli` cases are only for the native compiler.
+- There are no files, processes or signals in the browser: those calls throw a `SystemError`, through stubs in `wasm/runtime.cpp`. The page provides the clock and random numbers (`program.ts`). About 530 KB compressed on 2026-12-31.
+- `python3 test/run.py --compiler wasm/trust.mjs behavior errors safety` tests it. Six cases fail there because they need files, processes or signals: `child_processes`, `files`, `signals_and_time`, `library_error_uncaught`, `library_result_leak` and `line_view_kept`. The `cli` cases are only for the native compiler.
 
 ## Memory design
 
@@ -185,7 +194,21 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - An overload's result is cast from the body's type and checked when the program runs.
 - A tight generator loop took 0.27 s of CPU time for 100 million values, against 1.65 s in Node. `%` on `number` is much slower than in Node (2.7 s against 0.2 s for 100 million): not looked into.
 
+## Library design
+
+- `trust:name` is a file in `library/` with the path `<trust:name>`. The globals are loaded only if a file mentions their name or contains a pattern.
+- `declare function` works only in library files and calls the C symbol `trust_<snake_case>`. A string becomes a pointer and a length, a boolean an `int32_t`, a handle an `unumber64`.
+- A library call from user code records its position (`trust_enter_library`), so leaks, panics and uncaught errors point at the user's line. What a library file creates at its top level is permanent and never reported.
+- Library functions borrow every argument. Temporaries, including object literals, are freed after the call (`freeBorrowedArguments`). Results are new memory, except for the names in `isLibraryView`. A library function must therefore never return a literal or a stored object as a new string: use `String("...")`.
+- A failed system call stores its code, and `checkFailure` throws the `SystemError`.
+- A pattern literal is one static object per place in the code, made on first use. `match[1]` turns into `groupAt(1)`. String methods with a pattern turn into functions of `library/regexp.ts`. The engine backtracks and works on code points.
+- `JSON.parse<T>` and `JSON.stringify` generate trust source for each type in the checker (`resolveJson`). Parsing builds a document in C++, checks it against one schema for the whole program (`Program::jsonSchema`), and only then creates values, so a failure leaks nothing.
+- File writers have their own 64 KB buffer and are flushed at exit. `stdout` goes through stdio, so it keeps its order with `console.log`.
+
 ## Known gaps
+
+- Library: no `toLocaleString`, `\p{...}`, JSON replacer, reviver or `toJSON` on own classes, `parseInt`, `toFixed`, file watching or locks. `String(date)` needs `date.toString()`. A pattern such as `(a+)+b` can take exponential time.
+- A function that takes a new iterator or object as an argument does not free it, only library functions do.
 
 - Errors have no `cause` or `stack`, and `catch` cannot destructure. An error freed through an interface type leaks its message.
 - Tuples have no optional or rest elements. A class cannot be combined with `&`. `Record<string, T>` is refused in favour of `Map`.
@@ -221,39 +244,34 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - No dedicated pass turns plain `number` counters into integers. Use `number32` in hot loops.
 - Editors treat every sized type as `number`, so only the compiler reports missing conversions.
 
-## Benchmarks (2026-12-17, M3 Pro)
+## Benchmarks (2026-12-31, M3 Pro)
 
-Median times. 7 runs for trust and Rust, 3 for Node. trust `--release` on LLVM 22, Rust `opt-level=3` on LLVM 23.
+All measured in one run, one program at a time, on battery in Low Power Mode. Median of 5 for trust and Rust, 3 for Node 24. trust `--release` on LLVM 22, Rust 1.99 `opt-level=3` on LLVM 23. The same numbers are in `site/src/content/docs/benchmarks.md`, and the first four in `site/src/lib/benchmarks.ts` for the home page.
 
 | Program | trust | Rust | Node |
 |---|---|---|---|
-| fib | 2636 ms | 2751 ms | 7538 ms |
-| primes | 901 ms | 846 ms | 1409 ms |
-| collatz | 1194 ms | 1194 ms | 18763 ms |
-| mandelbrot | 1282 ms | 1277 ms | 1315 ms |
+| fib | 3998 ms | 4252 ms | 10768 ms |
+| primes | 1378 ms | 1307 ms | 2106 ms |
+| collatz | 1847 ms | 1848 ms | 28084 ms |
+| mandelbrot | 1983 ms | 1973 ms | 2032 ms |
+| sieve | 1452 ms | 1192 ms |  |
+| matrix | 680 ms | 681 ms |  |
+| push | 421 ms | 415 ms |  |
+| strings | 738 ms | 830 ms |  |
+| arena (strings with an arena) | 699 ms |  |  |
+| shapes (virtual calls) | 553 ms | 543 ms |  |
+| trees (objects) | 506 ms | 472 ms |  |
+| callbacks (map, filter, reduce) | 556 ms | 505 ms |  |
+| sort | 564 ms | 262 ms |  |
+| unions (against a Rust enum) | 305 ms | 330 ms |  |
+| generics (binary heap) | 261 ms | 185 ms |  |
+| read (30 million lines) | 501 ms | 873 ms |  |
+| write (20 million lines) | 1062 ms | 623 ms |  |
+| errors (against `Result` with a boxed error) | 645 ms | 409 ms |  |
+| maps (against `HashMap`, which keeps no order) | 373 ms | 241 ms |  |
+| generators (against a hand-written Rust iterator) | 1426 ms | 628 ms |  |
 
-These cover only math, loops and calls.
-
-All other benchmarks, 2026-12-28, same machine on battery in Low Power Mode, median of 5, runs interleaved with Rust. Do not compare them with the table above.
-
-| Program | trust | Rust |
-|---|---|---|
-| sieve | 1493 ms | 1221 ms |
-| matrix | 678 ms | 680 ms |
-| push | 424 ms | 415 ms |
-| strings | 882 ms | 913 ms |
-| arena (strings with an arena) | 693 ms | |
-| shapes (virtual calls) | 553 ms | 544 ms |
-| trees (objects) | 590 ms | 569 ms |
-| callbacks (map, filter, reduce) | 560 ms | 495 ms |
-| sort | 568 ms | 262 ms |
-| unions (against a Rust enum) | 305 ms | 328 ms |
-| generics (binary heap) | 287 ms | 200 ms |
-| errors (against `Result` with a boxed error) | 842 ms | 593 ms |
-| maps (against `HashMap`, which keeps no order) | 427 ms | 260 ms |
-| generators (against a hand-written Rust iterator) | 1430 ms | 583 ms |
-
-The last three are the median of 11 runs. Why these three and the generic heap are slower than Rust has not been looked into.
+Times from before 2026-12-31 are not comparable: the first four were measured at full speed then. Writing is slower than Rust because each line is built as a string first. Why sorting, the generic heap, errors, maps and generators are slower has not been looked into.
 
 ## Releases
 

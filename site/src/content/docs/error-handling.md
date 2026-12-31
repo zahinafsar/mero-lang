@@ -105,6 +105,10 @@ uncaught Error: broken
   at main.ts:4:9
 ```
 
+## Errors from the library
+
+A failed file or process call throws a [`SystemError`](../files/#errors) with a `code`. Text that is not valid [JSON](../json/#reading) throws a `JsonError`. Both extend `Error`.
+
 ## What it costs
 
 A function that can throw returns the error next to its result, and the caller checks for it. Functions that cannot throw are unchanged.

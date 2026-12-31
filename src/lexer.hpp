@@ -16,6 +16,7 @@ enum class TokenKind {
   String,
   Punctuator,
   Template,
+  Pattern,
 };
 
 struct Token {
@@ -24,6 +25,7 @@ struct Token {
   Span span;
   bool newlineBefore = false;
   NumericConstant number;
+  std::string flags;
   bool startsTemplate = false;
   bool endsTemplate = false;
 };

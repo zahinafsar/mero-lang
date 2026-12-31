@@ -4,9 +4,47 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <errno.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 extern "C" {
+
+int __syscall_chdir(const char *) {
+  return -ENOTSUP;
+}
+
+int __syscall_chmod(const char *, mode_t) {
+  return -ENOTSUP;
+}
+
+int __syscall_getcwd(char *, size_t) {
+  return -ENOTSUP;
+}
+
+int __syscall_getdents64(int, void *, size_t) {
+  return -ENOTSUP;
+}
+
+int __syscall_readlinkat(int, const char *, char *, size_t) {
+  return -ENOTSUP;
+}
+
+int __syscall_renameat(int, const char *, int, const char *) {
+  return -ENOTSUP;
+}
+
+int __syscall_rmdir(const char *) {
+  return -ENOTSUP;
+}
+
+int __syscall_symlinkat(const char *, int, const char *) {
+  return -ENOTSUP;
+}
+
+int __syscall_unlinkat(int, const char *, int) {
+  return -ENOTSUP;
+}
 
 void __wasm_call_ctors();
 

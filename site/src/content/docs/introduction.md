@@ -21,7 +21,7 @@ It is also strict about numbers. Integers have an exact size, debug builds check
 
 ## What to expect today
 
-trust is early. Functions, strings, arrays, objects, classes, generics, modules and error handling work on Macs with Apple silicon. Files, networking and packages do not exist yet.
+trust is early. Functions, strings, arrays, objects, classes, generics, modules, error handling, files, processes and JSON work on Macs with Apple silicon. Networking and packages do not exist yet.
 
 The [status page](../status/) lists what works and what comes next.
 

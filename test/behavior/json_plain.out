@@ -1,0 +1,38 @@
+1 é
+"q"/ undefined a,b 25 -0.5 true
+open p
+close 3
+["a",1,true,null] 4
+k 2
+{"b":1,"a":[{"c":"x"}],"n":null,"u":"\u0001\t\\","big":1e+21,"small":1e-7,"bad":null}
+{
+  "list": [],
+  "object": {
+    "a": [
+      []
+    ]
+  },
+  "two": [
+    1,
+    2
+  ]
+}
+[
+--{
+----"a": 1
+--}
+]
+"café 😀" 1 false null
+{"when":"1970-01-01T00:00:00.000Z"}
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+refused

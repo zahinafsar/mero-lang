@@ -1,0 +1,16 @@
+#write test.ts {
+const value: number = JSON.parse("x");
+console.log(value);
+#}
+#check debug panic {
+uncaught JsonError: the JSON is not valid at line 1, column 1: 'x' is not allowed here
+  at test.ts:1:28
+#}
+#check release panic {
+uncaught JsonError: the JSON is not valid at line 1, column 1: 'x' is not allowed here
+  at test.ts:1:28
+#}
+#check release-fast panic {
+uncaught JsonError: the JSON is not valid at line 1, column 1: 'x' is not allowed here
+  at test.ts:1:28
+#}

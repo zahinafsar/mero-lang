@@ -20,7 +20,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-const char *usage = "Usage: trust run <file.ts> [options]\n"
+const char *usage = "Usage: trust run <file.ts> [options] [-- <program arguments>]\n"
                     "       trust build <file.ts> [options]\n"
                     "       trust --version\n"
                     "\n"
@@ -36,6 +36,7 @@ struct Arguments {
   trust::BuildMode mode = trust::BuildMode::Debug;
   bool tuneForHost = false;
   bool runs = false;
+  std::vector<std::string> passed;
 };
 
 class TemporaryFile {
@@ -95,6 +96,10 @@ Arguments parseArguments(int count, char **values) {
   }
   for (int index = 2; index < count; index++) {
     std::string value = values[index];
+    if (value == "--" && arguments.runs) {
+      arguments.passed.assign(values + index + 1, values + count);
+      break;
+    }
     if (value == "-o" && arguments.runs) {
       throw std::runtime_error("-o only works with trust build");
     }
@@ -192,9 +197,13 @@ void build(const Arguments &arguments, std::vector<trust::SourceFile> &sources) 
   link(object.path, arguments.output);
 }
 
-int run(const fs::path &program) {
-  std::string path = program.string();
-  char *values[] = {path.data(), nullptr};
+int run(const fs::path &program, std::vector<std::string> passed) {
+  passed.insert(passed.begin(), program.string());
+  std::vector<char *> values;
+  for (std::string &value : passed) {
+    values.push_back(value.data());
+  }
+  values.push_back(nullptr);
   sigset_t defaults;
   sigemptyset(&defaults);
   sigaddset(&defaults, SIGINT);
@@ -207,7 +216,7 @@ int run(const fs::path &program) {
   std::signal(SIGQUIT, SIG_IGN);
 
   pid_t process = 0;
-  int error = posix_spawn(&process, values[0], nullptr, &attributes, values, environ);
+  int error = posix_spawn(&process, values[0], nullptr, &attributes, values.data(), environ);
   posix_spawnattr_destroy(&attributes);
   if (error != 0) {
     throw std::runtime_error(std::string("cannot run the program: ") + std::strerror(error));
@@ -246,7 +255,7 @@ int main(int count, char **values) {
       return 1;
     }
     if (arguments.runs) {
-      return run(arguments.output);
+      return run(arguments.output, arguments.passed);
     }
   } catch (const std::exception &error) {
     std::cerr << error.what() << "\n";

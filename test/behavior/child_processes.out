@@ -1,0 +1,11 @@
+0 true a b $HOME
+typed
+7 false bad
+/
+hi
+SIGTERM false
+cannot run '/no/such/program': No such file or directory
+streamed
+0
+SIGTERM
+1000000

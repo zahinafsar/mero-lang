@@ -1,0 +1,7 @@
+#write test.ts {
+import { basename } from "trust:path";
+free(basename("a/b"));
+#}
+#check errors {
+test.ts:2:6: error: this does not own any memory, so it cannot be freed
+#}

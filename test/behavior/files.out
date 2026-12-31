@@ -1,0 +1,23 @@
+one
+two
+three!
+15 true false file true
+384
+[one]
+[two]
+[three!]
+two
+23894 true
+0 255 10 13
+false true true true false
+copy.txt
+true
+copy.txt file
+e directory
+link link
+moved.bin file
+cannot remove the directory 'd': Directory not empty
+false
+SystemError cannot read 'missing.txt': No such file or directory
+ENOENT
+0

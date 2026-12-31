@@ -5,6 +5,7 @@
 #include <cstring>
 #include <deque>
 #include <map>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -51,6 +52,7 @@ struct Block {
   bool isFreed;
   Site freedAt;
   bool isCallback = false;
+  bool isPermanent = false;
 };
 
 constexpr size_t cacheSize = 1024;
@@ -86,7 +88,24 @@ bool isBuiltIn(int32_t line) {
   return sourceCount > 0 && sourcePaths[fileOf(line)][0] == '<';
 }
 
+Site callerSite;
+int permanentDepth = 0;
+
+Site settle(Site site) {
+  if (callerSite.line != 0 && (site.line == 0 || isBuiltIn(site.line))) {
+    return callerSite;
+  }
+  return site;
+}
+
+bool isLibraryStart(Site site) {
+  return callerSite.line == 0 && (site.line == 0 || std::strncmp(sourcePaths[fileOf(site.line)], "<trust:", 7) == 0);
+}
+
 void printSite(const char *detail, Site site) {
+  if (site.line == 0) {
+    return;
+  }
   int32_t file = fileOf(site.line);
   if (detail != nullptr) {
     std::fprintf(stderr, "  %s at ", detail);
@@ -127,13 +146,15 @@ Block *findBlock(uintptr_t address) {
 }
 
 void *trackedAllocate(size_t size, Allocator *owner, bool isPart, Site site) {
+  bool isPermanent = permanentDepth > 0 || isLibraryStart(site);
+  site = settle(site);
   size_t reserved = size;
   if (reserved == 0) {
     reserved = 1;
   }
   void *memory = requireMemory(std::malloc(reserved), site);
   std::memset(memory, 0xAA, reserved);
-  tracker->blocks[reinterpret_cast<uintptr_t>(memory)] = {reserved, site, owner, isPart, false, {}, false};
+  tracker->blocks[reinterpret_cast<uintptr_t>(memory)] = {reserved,       site,  owner, isPart || isPermanent, false, {}, false, isPermanent};
   return memory;
 }
 
@@ -153,7 +174,7 @@ void trackedRelease(void *memory, Site site) {
   Block &block = tracker->blocks.at(address);
   std::memset(memory, 0xAA, block.size);
   block.isFreed = true;
-  block.freedAt = site;
+  block.freedAt = settle(site);
   tracker->quarantine.push_back(address);
   tracker->quarantined += block.size;
   tracker->generation++;
@@ -185,7 +206,7 @@ void requireOwned(const void *memory, size_t size, Site site) {
   if (entry->second.isFreed) {
     fail("double free", site, "first freed", entry->second.freedAt);
   }
-  if (size != 0 && size != entry->second.size) {
+  if (entry->second.isPermanent || (size != 0 && size != entry->second.size)) {
     fail("this does not own any memory, so it cannot be freed", site);
   }
 }
@@ -359,16 +380,35 @@ void watchFaults() {
 void fail(const char *message, Site site) {
   std::fflush(stdout);
   std::fprintf(stderr, "panic: %s\n", message);
-  printSite(nullptr, site);
+  printSite(nullptr, settle(site));
   std::exit(1);
 }
 
 void fail(const char *message, Site site, const char *detail, Site origin) {
   std::fflush(stdout);
   std::fprintf(stderr, "panic: %s\n", message);
-  printSite(nullptr, site);
+  printSite(nullptr, settle(site));
   printSite(detail, origin);
   std::exit(1);
+}
+
+Site librarySite() {
+  return callerSite;
+}
+
+Text lendText(const char *data, int64_t length) {
+  if (tracker == nullptr || length == 0) {
+    return {data, length};
+  }
+  void *copy = trackedAllocate(static_cast<size_t>(length), &general, true, callerSite);
+  std::memcpy(copy, data, static_cast<size_t>(length));
+  return {static_cast<const char *>(copy), length};
+}
+
+void reclaimText(Text text) {
+  if (tracker != nullptr && text.length > 0) {
+    trackedRelease(const_cast<char *>(text.data), callerSite);
+  }
 }
 
 char *allocateText(int64_t length, Site site) {
@@ -437,6 +477,31 @@ void trust_finish() {
     std::fprintf(stderr, "leak: %zu allocation%s never freed\n", count, ending);
     printSite(nullptr, {site.first, site.second});
   }
+}
+
+uint64_t trust_enter_library(int32_t line, int32_t column) {
+  uint64_t previous = (static_cast<uint64_t>(static_cast<uint32_t>(callerSite.line)) << 32) |
+                      static_cast<uint32_t>(callerSite.column);
+  callerSite = {line, column};
+  return previous;
+}
+
+void trust_leave_library(uint64_t previous) {
+  callerSite = {static_cast<int32_t>(previous >> 32), static_cast<int32_t>(previous)};
+}
+
+int32_t trust_error_line(int32_t line) {
+  if (callerSite.line != 0) {
+    return callerSite.line;
+  }
+  return line;
+}
+
+int32_t trust_error_column(int32_t column) {
+  if (callerSite.line != 0) {
+    return callerSite.column;
+  }
+  return column;
 }
 
 void trust_check_memory(const void *memory, int32_t line, int32_t column) {
@@ -710,6 +775,25 @@ char *trust_create_buffer(int64_t size, int32_t line, int32_t column) {
 
 void trust_free_buffer(char *buffer) {
   std::free(buffer);
+}
+
+}
+
+extern "C" {
+
+[[noreturn]] void trust_panic_with(const char *message, int64_t length) {
+  std::string text(message, static_cast<size_t>(length));
+  fail(text.c_str(), callerSite);
+}
+
+Allocator *trust_enter_permanent() {
+  permanentDepth++;
+  return std::exchange(current, &general);
+}
+
+void trust_leave_permanent(Allocator *previous) {
+  permanentDepth--;
+  current = previous;
 }
 
 }

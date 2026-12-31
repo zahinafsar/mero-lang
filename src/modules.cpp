@@ -1,17 +1,49 @@
 #include "modules.hpp"
 
+#include "library.hpp"
 #include "parser.hpp"
 #include "prelude.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <optional>
+#include <set>
+#include <utility>
 
 namespace trust {
 
 namespace {
 
 namespace fs = std::filesystem;
+
+struct LibraryGlobal {
+  const char *name;
+  const char *file;
+};
+
+const LibraryGlobal libraryGlobals[] = {
+    {"Math", "math"},     {"JSON", "json"},           {"JsonValue", "json"},
+    {"JsonError", "json"},
+    {"Date", "date"},     {"RegExp", "regexp"},       {"RegExpMatch", "regexp"},
+};
+
+const std::set<std::string> hiddenLibraries = {"math", "json", "date", "regexp", "system"};
+
+bool mentions(const std::string &text, const std::string &name) {
+  auto isPart = [](char character) {
+    return std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == '$';
+  };
+  for (size_t start = text.find(name); start != std::string::npos; start = text.find(name, start + 1)) {
+    size_t end = start + name.size();
+    if ((start == 0 || !isPart(text[start - 1])) && (end == text.size() || !isPart(text[end]))) {
+      return true;
+    }
+  }
+  return false;
+}
 
 class Loader {
 public:
@@ -21,17 +53,19 @@ public:
     visit(input, true);
     for (size_t index = 0; index < typeOnly.size(); index++) {
       fs::path path = typeOnly[index];
-      if (!files.contains(fs::canonical(path))) {
+      if (!files.contains(keyOf(path))) {
         visit(path, false);
       }
     }
+    loadGlobals();
     program.prelude = sources.size();
     sources.push_back({preludePath, preludeSource});
     program.modules.push_back(std::make_unique<Module>(parse(preludeSource, program.prelude)));
+    program.modules.back()->isLibrary = true;
     program.order.insert(program.order.begin(), program.prelude);
     for (const std::unique_ptr<Module> &module : program.modules) {
       for (ModuleRequest &request : module->requests) {
-        request.file = files.at(fs::canonical(request.path));
+        request.file = files.at(keyOf(request.path));
       }
     }
     return std::move(program);
@@ -43,7 +77,52 @@ private:
   std::map<fs::path, size_t> files;
   std::vector<fs::path> typeOnly;
 
+  static bool isLibrary(const fs::path &path) {
+    return path.string().starts_with("<trust:");
+  }
+
+  static fs::path keyOf(const fs::path &path) {
+    if (isLibrary(path)) {
+      return path;
+    }
+    return fs::canonical(path);
+  }
+
+  bool usesGlobal(const LibraryGlobal &global) const {
+    for (size_t file = 0; file < program.modules.size(); file++) {
+      const Module &module = *program.modules[file];
+      bool needsPattern = (module.hasPattern || mentions(sources[file].text, "replaceAll")) &&
+                          std::string(global.file) == "regexp";
+      if (!module.isLibrary && (needsPattern || mentions(sources[file].text, global.name))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void loadGlobals() {
+    for (const LibraryGlobal &global : libraryGlobals) {
+      if (!usesGlobal(global)) {
+        continue;
+      }
+      std::optional<LibraryFile> library = findLibrary(global.file);
+      if (!library) {
+        continue;
+      }
+      if (!files.contains(library->path)) {
+        visit(library->path, true);
+      }
+      program.globals[global.name] = files.at(library->path);
+    }
+    std::stable_partition(program.order.begin(), program.order.end(),
+                          [this](size_t file) { return program.modules[file]->isLibrary; });
+  }
+
   static SourceFile read(const fs::path &path) {
+    if (isLibrary(path)) {
+      std::string name = path.string();
+      return {name, findLibrary(name.substr(7, name.size() - 8))->text};
+    }
     std::ifstream stream(path, std::ios::binary);
     if (!stream) {
       throw std::runtime_error("cannot read " + path.string());
@@ -54,24 +133,42 @@ private:
   void visit(const fs::path &path, bool isEvaluated) {
     size_t file = sources.size();
     sources.push_back(read(path));
-    files[fs::canonical(path)] = file;
+    files[keyOf(path)] = file;
     program.modules.push_back(nullptr);
     program.modules[file] = std::make_unique<Module>(parse(sources[file].text, file));
     Module &module = *program.modules[file];
-    module.isEvaluated = isEvaluated;
+    module.isEvaluated = isEvaluated || isLibrary(path);
+    module.isLibrary = isLibrary(path);
     for (ModuleRequest &request : module.requests) {
       request.path = resolve(path, request);
       if (request.isTypeOnly) {
         typeOnly.push_back(request.path);
-      } else if (!files.contains(fs::canonical(request.path))) {
+      } else if (!files.contains(keyOf(request.path))) {
         visit(request.path, isEvaluated);
       }
     }
     program.order.push_back(file);
   }
 
-  static fs::path resolve(const fs::path &importer, const ModuleRequest &request) {
+  fs::path resolveLibrary(const std::string &name, Span span) const {
+    std::optional<LibraryFile> found = findLibrary(name);
+    if (found && (!hiddenLibraries.contains(name) || isLibrary(sources[span.file].path))) {
+      return found->path;
+    }
+    std::string shown;
+    for (const std::string &known : libraryNames()) {
+      if (!hiddenLibraries.contains(known)) {
+        shown += ", trust:" + known;
+      }
+    }
+    throw CompileError(span, "there is no library 'trust:" + name + "', use one of" + shown.substr(1));
+  }
+
+  fs::path resolve(const fs::path &importer, const ModuleRequest &request) const {
     const std::string &name = request.specifier;
+    if (name.starts_with("trust:")) {
+      return resolveLibrary(name.substr(6), request.span);
+    }
     if (!name.starts_with("./") && !name.starts_with("../")) {
       throw CompileError(request.span, "packages are not supported yet, import a file such as './" + name + "'");
     }

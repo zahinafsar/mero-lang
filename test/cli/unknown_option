@@ -8,7 +8,7 @@ console.log("hello");
 #check stderr {
 unknown option --fast
 
-Usage: trust run <file.ts> [options]
+Usage: trust run <file.ts> [options] [-- <program arguments>]
        trust build <file.ts> [options]
        trust --version
 

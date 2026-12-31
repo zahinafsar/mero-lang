@@ -338,7 +338,7 @@ constexpr AllocFnKind operator|(AllocFnKind left, AllocFnKind right) {
 }
 
 struct Attribute {
-  enum AttrKind { NoUnwind, NonNull, NoUndef, NoReturn, Cold, NoAlias, AllocKind, AllocatedPointer };
+  enum AttrKind { AlwaysInline, NoUnwind, NonNull, NoUndef, NoReturn, Cold, NoAlias, AllocKind, AllocatedPointer };
   template <typename... Arguments>
   static Attribute get(Arguments &&...) { return {}; }
   template <typename... Arguments>

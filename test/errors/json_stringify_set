@@ -1,0 +1,6 @@
+#write test.ts {
+console.log(JSON.stringify(new Set<number>()));
+#}
+#check errors {
+test.ts:1:18: error: 'Set<number>' cannot be turned into JSON
+#}

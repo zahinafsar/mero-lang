@@ -26,7 +26,7 @@ wait_for_jobs() {
 runtime_objects=()
 for file in "$root"/runtime/*.cpp "$root/wasm/runtime.cpp"; do
   object="$output/runtime/$(basename "$(dirname "$file")")-$(basename "$file" .cpp).o"
-  em++ -std=c++20 -O3 -Wall -Wextra -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
+  em++ -std=c++20 -O3 -Wall -Wextra -Wno-unused-parameter -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections \
     -c "$file" -o "$object" &
   runtime_objects+=("$object")
 done
@@ -44,13 +44,14 @@ embuilder build libclang_rt.builtins libstandalonewasm-nocatch-memgrow libc libc
 "$tools/wasm-opt" -O3 --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int \
   --enable-mutable-globals --enable-multivalue "$output/runtime.wasm" -o "$output/root/lib/trust/runtime.wasm"
 
+"$root/library/embed.sh" >"$output/library.inc"
 compiler_objects=()
-for file in "$root"/src/*.cpp "$root"/wasm/{builder,backend,compiler}.cpp; do
+for file in "$root"/src/*.cpp "$root"/wasm/{builder,backend,compiler}.cpp "$root/runtime/pattern.cpp"; do
   if [[ "$file" == "$root/src/main.cpp" ]]; then
     continue
   fi
   object="$output/$(basename "$(dirname "$file")")-$(basename "$file" .cpp).o"
-  em++ -std=c++20 -Oz -Wall -Wextra -fwasm-exceptions -fno-rtti -Wno-trigraphs -c "$file" -o "$object" &
+  em++ -std=c++20 -Oz -Wall -Wextra -fwasm-exceptions -fno-rtti -Wno-trigraphs -I"$output" -c "$file" -o "$object" &
   compiler_objects+=("$object")
 done
 wait_for_jobs

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <string_view>
 
 using namespace trust;
@@ -163,7 +164,14 @@ Text formatPart(const Part &part, Scratch &scratch) {
   return {};
 }
 
+std::string errorLine;
+bool printsError = false;
+
 void print(Text text) {
+  if (printsError) {
+    errorLine.append(text.data, static_cast<size_t>(text.length));
+    return;
+  }
   std::fwrite(text.data, 1, static_cast<size_t>(text.length), stdout);
 }
 
@@ -460,6 +468,16 @@ Part readElement(const char *address, PartKind kind, int32_t size) {
 
 }
 
+namespace trust {
+
+std::string formatNumber(double value) {
+  Scratch scratch;
+  Text text = formatFloat(value, scratch);
+  return {text.data, static_cast<size_t>(text.length)};
+}
+
+}
+
 extern "C" {
 
 void trust_print_number(double value) {
@@ -499,8 +517,18 @@ void trust_print_space() {
   print({" ", 1});
 }
 
+void trust_print_error() {
+  printsError = true;
+}
+
 void trust_print_newline() {
   print({"\n", 1});
+  if (printsError) {
+    printsError = false;
+    std::fflush(stdout);
+    std::fwrite(errorLine.data(), 1, errorLine.size(), stderr);
+    errorLine.clear();
+  }
 }
 
 double trust_power(double base, double exponent) {

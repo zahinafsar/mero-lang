@@ -22,6 +22,7 @@ const badDescriptor = 8;
 const invalidSeek = 70;
 const notSupported = 52;
 const characterDevice = 2;
+const realTimeClock = 0;
 
 const describeTrap = (error: unknown, stackPointer: number) => {
   if (error instanceof RangeError || stackPointer < 1024) {
@@ -39,6 +40,18 @@ export const runProgram = async (bytes: BufferSource, write: Write) => {
   const system: Record<string, (...values: number[]) => number> = {
     proc_exit: (code) => {
       throw new Exit(code);
+    },
+    clock_time_get: (clock, _precision, address) => {
+      let time = Date.now();
+      if (clock !== realTimeClock) {
+        time = performance.now();
+      }
+      view().setBigUint64(address, BigInt(Math.round(time * 1000)) * 1000n, true);
+      return 0;
+    },
+    random_get: (address, length) => {
+      crypto.getRandomValues(new Uint8Array(program.memory.buffer, address, length));
+      return 0;
     },
     fd_close: () => 0,
     fd_seek: () => invalidSeek,

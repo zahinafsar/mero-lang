@@ -1,0 +1,6 @@
+#write test.ts {
+import { nothing } from "trust:fs";
+#}
+#check errors {
+test.ts:1:10: error: 'trust:fs' does not export 'nothing'
+#}

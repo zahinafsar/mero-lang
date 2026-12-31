@@ -1,0 +1,6 @@
+#write test.ts {
+const a = JSON.parse<{ b: () => void }>("{}");
+#}
+#check errors {
+test.ts:1:16: error: '{ b: () => void }' cannot be read from JSON, because 'b' is a function
+#}

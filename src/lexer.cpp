@@ -88,6 +88,8 @@ public:
       bool newline = skipTrivia();
       Token token = next();
       token.newlineBefore = newline;
+      endsValue = isValueEnd(token);
+      afterDot = token.text == "." || token.text == "?.";
       tokens.push_back(token);
       if (token.kind == TokenKind::End) {
         return tokens;
@@ -99,6 +101,25 @@ private:
   const std::string &text;
   Span position;
   std::vector<int> templateDepths;
+  bool endsValue = false;
+  bool afterDot = false;
+
+  bool isValueEnd(const Token &token) const {
+    const std::string &text = token.text;
+    if (token.kind == TokenKind::Keyword) {
+      return afterDot || text == "this" || text == "super" || text == "null" || text == "true" || text == "false";
+    }
+    if (token.kind == TokenKind::Template) {
+      return token.endsTemplate;
+    }
+    if (token.kind != TokenKind::Punctuator) {
+      return true;
+    }
+    if (text == "++" || text == "--" || text == "!") {
+      return endsValue && !token.newlineBefore;
+    }
+    return text == ")" || text == "]" || text == "}";
+  }
 
   bool atEnd() const {
     return position.offset >= text.size();
@@ -191,6 +212,8 @@ private:
       advance();
       templateDepths.pop_back();
       readTemplate(token);
+    } else if (character == '/' && !endsValue) {
+      readPattern(token);
     } else {
       readPunctuator(token);
     }
@@ -484,6 +507,29 @@ private:
       templateDepths.back()++;
     } else if (punctuator == "}") {
       templateDepths.back()--;
+    }
+  }
+
+  void readPattern(Token &token) {
+    token.kind = TokenKind::Pattern;
+    advance();
+    bool isInSet = false;
+    while (isInSet || peek() != '/') {
+      if (atEnd() || peek() == '\n' || peek() == '\r') {
+        throw CompileError(token.span, "this regular expression is never closed");
+      }
+      if (peek() == '[') {
+        isInSet = true;
+      } else if (peek() == ']') {
+        isInSet = false;
+      } else if (peek() == '\\' && peek(1) != '\n' && peek(1) != '\0') {
+        token.text += advance();
+      }
+      token.text += advance();
+    }
+    advance();
+    while (!atEnd() && isIdentifierPart(peek()) && !startsWith("\xC2\xA0")) {
+      token.flags += advance();
     }
   }
 

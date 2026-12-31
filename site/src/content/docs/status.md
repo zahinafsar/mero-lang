@@ -3,7 +3,7 @@ title: Status and roadmap
 description: What works in trust today, what does not, and the order it will be built in.
 ---
 
-trust has finished 4 of 10 milestones. It is ready to try, but not to build real software with.
+trust has finished 4 of 10 milestones, and the library of the fifth. It is ready to try, but not to build real software with.
 
 ## Works today
 
@@ -29,7 +29,10 @@ trust has finished 4 of 10 milestones. It is ready to try, but not to build real
 - Functions and recursion
 - `if`, `while`, `do`, `for`, `for...of`, `switch` and labels
 - Arithmetic, comparison, bitwise and logical operators
-- `console.log`
+- `console.log`, `console.error` and the other printing methods
+- Files, folders, paths, and streams
+- Arguments, environment variables, other programs and signals
+- JSON, regular expressions, `Math`, dates and random numbers
 - Debug and release builds for macOS on Apple silicon
 
 ## Not supported yet
@@ -37,7 +40,7 @@ trust has finished 4 of 10 milestones. It is ready to try, but not to build real
 - Printing a whole object or array
 - `any` and `unknown`
 - Packages
-- Files, arguments, networking and `async`
+- Networking, `setTimeout` and `async`
 - Linux and Windows
 
 ## Roadmap
@@ -48,7 +51,7 @@ trust has finished 4 of 10 milestones. It is ready to try, but not to build real
 | 2. Memory | Done |
 | 3. Types | Done |
 | 4. Full typing | Done |
-| 5. Command line tools | Files, arguments and processes |
+| 5. Command line tools | The library is done. `trust check`, a signed download and Homebrew are left |
 | 6. Developer tools | Debug info, language server, formatter and test runner |
 | 7. Platforms | C interop, Linux and Windows |
 | 8. Servers | Threads, async, networking and HTTP |

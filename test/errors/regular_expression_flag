@@ -1,0 +1,6 @@
+#write test.ts {
+let a = /a/q;
+#}
+#check errors {
+test.ts:1:9: error: this regular expression is not valid: the flag 'q' is not supported
+#}

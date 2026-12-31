@@ -4,6 +4,7 @@ import { link } from "./site";
 const outline = [
   { title: "Get started", pages: ["introduction", "installation", "first-program", "editor-setup"] },
   { title: "Language", pages: ["variables", "number-types", "operators", "control-flow", "functions", "strings", "arrays", "objects", "classes", "unions", "tuples-and-casts", "generics", "type-operators", "collections", "iterators", "error-handling", "modules", "memory"] },
+  { title: "Library", pages: ["files", "processes", "json", "regular-expressions", "math-and-time"] },
   { title: "Compiler", pages: ["command-line", "build-modes", "errors"] },
   { title: "Project", pages: ["status", "benchmarks", "contributing"] },
 ];

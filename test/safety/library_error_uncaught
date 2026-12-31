@@ -1,0 +1,18 @@
+#write test.ts {
+import { readFile } from "trust:fs";
+
+const text = readFile("missing");
+free(text);
+#}
+#check debug panic {
+uncaught SystemError: cannot read 'missing': No such file or directory
+  at test.ts:3:14
+#}
+#check release panic {
+uncaught SystemError: cannot read 'missing': No such file or directory
+  at test.ts:3:14
+#}
+#check release-fast panic {
+uncaught SystemError: cannot read 'missing': No such file or directory
+  at test.ts:3:14
+#}

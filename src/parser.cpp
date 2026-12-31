@@ -101,10 +101,12 @@ public:
         module.statements.push_back(parseStatement());
       }
     }
+    module.hasPattern = hasPattern;
     return module;
   }
 
 private:
+  bool hasPattern = false;
   std::vector<Token> tokens;
   size_t index = 0;
   size_t temporaries = 0;
@@ -797,6 +799,9 @@ private:
       if (startsDeclaration && following().kind == TokenKind::Identifier &&
           (token.text == "type" || token.text == "interface")) {
         return parseTypeDeclaration();
+      }
+      if (token.text == "declare" && startsDeclaration && following().text == "function") {
+        return parseNative();
       }
       if (declarationWords.contains(token.text) && startsDeclaration && following().text != "in" &&
           following().text != "instanceof") {
@@ -1705,6 +1710,19 @@ private:
     return statement;
   }
 
+  StatementPointer parseNative() {
+    Span span = take().span;
+    take();
+    auto function = std::make_unique<FunctionStatement>(span);
+    function->name = expectIdentifier("a function name").text;
+    function->isNative = true;
+    parseFunctionRest(*function);
+    if (!function->isSignature || !function->returnTypeNode) {
+      throw CompileError(span, "a declared function needs a return type and no body");
+    }
+    return function;
+  }
+
   StatementPointer parseFunction() {
     size_t start = index;
     std::vector<std::unique_ptr<FunctionStatement>> overloads;
@@ -2467,6 +2485,20 @@ private:
     }
   }
 
+  ExpressionPointer parseRegularExpression() {
+    Token token = take();
+    hasPattern = true;
+    TypeNode type;
+    type.span = token.span;
+    type.name = "RegExp";
+    std::vector<ExpressionPointer> arguments;
+    arguments.push_back(std::make_unique<StringExpression>(token.span, token.text));
+    arguments.push_back(std::make_unique<StringExpression>(token.span, token.flags));
+    auto expression = std::make_unique<NewExpression>(token.span, std::move(type), std::move(arguments));
+    expression->isCached = true;
+    return expression;
+  }
+
   ExpressionPointer parsePrimary() {
     const Token &token = current();
     Span span = token.span;
@@ -2478,6 +2510,9 @@ private:
     }
     if (token.kind == TokenKind::Template && token.startsTemplate) {
       return parseTemplate();
+    }
+    if (token.kind == TokenKind::Pattern) {
+      return parseRegularExpression();
     }
     if (isKeyword("new")) {
       return parseNew();
@@ -2513,9 +2548,6 @@ private:
     }
     if (isPunctuator("<")) {
       fail("generic arrow functions are not supported yet, use a named function");
-    }
-    if (isPunctuator("/") || isPunctuator("/=")) {
-      fail("regular expressions are not supported yet");
     }
     if (token.kind == TokenKind::Keyword) {
       fail("'" + token.text + "' is not supported yet");

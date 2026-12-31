@@ -142,6 +142,7 @@ struct Member {
   const ClassStatement *owner = nullptr;
   FunctionStatement *method = nullptr;
   FunctionStatement *setter = nullptr;
+  size_t position = 0;
 };
 
 struct Shape {
@@ -185,6 +186,7 @@ std::string typeOfName(Type type);
 Shape *createShape(const std::string &name);
 const std::vector<std::unique_ptr<Shape>> &allShapes();
 void completeShape(Shape &shape);
+std::vector<Member> declaredMembers(const Shape &shape);
 const Member *findMember(const Shape &shape, const std::string &name);
 std::string typeName(Type type);
 std::optional<Type> typeFromName(const std::string &name);

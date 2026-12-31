@@ -1,0 +1,6 @@
+#write test.ts {
+declare function a(): void;
+#}
+#check errors {
+test.ts:1:1: error: 'declare' is not supported yet
+#}

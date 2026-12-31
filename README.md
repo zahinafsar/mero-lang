@@ -31,6 +31,7 @@ greet("world");
 - **Native.** Programs compile to machine code through LLVM, with no virtual machine.
 - **Manual memory.** No garbage collector. Clean up with `using`, `defer` or an arena.
 - **Statically typed.** Type inference, generics, unions and narrowing.
+- **Built-in library.** Files, processes, typed JSON, regular expressions and dates.
 - **Checked.** Debug builds catch integer overflow, use after free, double frees and leaks.
 
 > [!WARNING]

@@ -28,12 +28,12 @@ class Directive:
         self.content = content
 
 
-def execute(command, directory):
+def execute(command, directory, given=""):
     try:
         result = subprocess.run(
             [str(part) for part in command],
             cwd=directory,
-            stdin=subprocess.DEVNULL,
+            input=given.encode("utf-8"),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=TIMEOUT_SECONDS,
@@ -201,14 +201,17 @@ def check_cli(directive, result, directory):
 
 def run_cli(path, directory):
     result = None
+    given = ""
     checks = 0
     for directive in parse_case(path):
         if directive.name == "write":
             write_file(directive, directory)
+        elif directive.name == "stdin" and directive.content is not None:
+            given = directive.content
         elif directive.name == "trust":
-            result = execute([COMPILER, *directive.words], directory)
+            result = execute([COMPILER, *directive.words], directory, given)
         elif directive.name == "run" and directive.words:
-            result = execute([directory / directive.words[0], *directive.words[1:]], directory)
+            result = execute([directory / directive.words[0], *directive.words[1:]], directory, given)
         elif directive.name == "check":
             checks += 1
             check_cli(directive, result, directory)

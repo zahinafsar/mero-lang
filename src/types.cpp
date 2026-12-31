@@ -355,7 +355,17 @@ const std::vector<std::unique_ptr<Shape>> &allShapes() {
   return shapes();
 }
 
+std::vector<Member> declaredMembers(const Shape &shape) {
+  std::vector<Member> members = shape.members;
+  std::sort(members.begin(), members.end(),
+            [](const Member &left, const Member &right) { return left.position < right.position; });
+  return members;
+}
+
 void completeShape(Shape &shape) {
+  for (size_t index = 0; index < shape.members.size(); index++) {
+    shape.members[index].position = index;
+  }
   std::sort(shape.members.begin(), shape.members.end(),
             [](const Member &left, const Member &right) { return left.name < right.name; });
   shape.isComplete = true;

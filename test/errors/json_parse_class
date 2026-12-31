@@ -1,0 +1,7 @@
+#write test.ts {
+class A { b: number = 1; }
+const a = JSON.parse<A>("{}");
+#}
+#check errors {
+test.ts:2:16: error: 'A' cannot be read from JSON
+#}

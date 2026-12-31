@@ -1,0 +1,14 @@
+#write test.ts {
+import { writeFile, readFile } from "trust:fs";
+
+writeFile("a", "b");
+const text = readFile("a");
+#}
+#check debug leak {
+leak: 1 allocation was never freed
+  at test.ts:4:14
+#}
+#check release stdout {
+#}
+#check release-fast stdout {
+#}

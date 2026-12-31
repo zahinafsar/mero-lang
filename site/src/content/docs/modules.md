@@ -57,7 +57,29 @@ Each file runs once, before the files that import it. All of its top-level code 
 
 Two files can import each other. Functions and types work both ways. If top-level code could read a variable before the other file has set it, the compiler reports it.
 
+## The library
+
+Names that start with `trust:` belong to the library:
+
+```ts
+import { join } from "trust:path";
+
+using path = join("logs", "today.txt");
+console.log(path);
+```
+
+| Module | Has |
+|---|---|
+| [`trust:fs`](../files/) | Files and folders |
+| [`trust:path`](../files/#paths) | Paths |
+| [`trust:io`](../files/#standard-input-and-output) | Standard input and output |
+| [`trust:process`](../processes/) | Arguments, environment, other programs and signals |
+| [`trust:time`](../math-and-time/#measuring-and-waiting) | Measuring and waiting |
+| [`trust:random`](../math-and-time/#random-numbers) | Random numbers |
+
+`Math`, `Date`, [`JSON`](../json/) and [`RegExp`](../regular-expressions/) need no import. Only what you use becomes part of the program.
+
 ## Not supported yet
 
-- Packages: only your own files can be imported
+- Packages: only your own files and the library can be imported
 - `import(...)`, `import.meta` and `require`

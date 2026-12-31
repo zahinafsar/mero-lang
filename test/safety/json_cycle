@@ -1,0 +1,19 @@
+#write test.ts {
+class A { next: A | null = null; }
+const a = new A();
+a.next = a;
+const text = JSON.stringify(a);
+console.log(text.length);
+#}
+#check debug panic {
+panic: this value is nested too deeply for JSON, or it contains itself
+  at test.ts:4:19
+#}
+#check release panic {
+panic: this value is nested too deeply for JSON, or it contains itself
+  at test.ts:4:19
+#}
+#check release-fast panic {
+panic: this value is nested too deeply for JSON, or it contains itself
+  at test.ts:4:19
+#}

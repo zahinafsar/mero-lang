@@ -3,7 +3,7 @@ title: Editor setup
 description: Get completion and highlighting for trust files.
 ---
 
-trust has no editor extension of its own yet. Its files end in `.ts`, so your editor's TypeScript support can highlight and complete them. The sized number types need a small declaration file.
+trust has no editor extension of its own yet. Its files end in `.ts`, so your editor's TypeScript support can highlight and complete them. The sized number types and the library need a small declaration file.
 
 If you used the install script, copy it into your project:
 

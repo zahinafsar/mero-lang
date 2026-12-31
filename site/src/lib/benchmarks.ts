@@ -1,8 +1,8 @@
 export const benchmarks = [
-  { name: "fib", about: "recursive calls", trust: 2636, rust: 2751, node: 7538 },
-  { name: "primes", about: "integer division", trust: 901, rust: 846, node: 1409 },
-  { name: "collatz", about: "64-bit integers", trust: 1194, rust: 1194, node: 18763 },
-  { name: "mandelbrot", about: "floating point", trust: 1282, rust: 1277, node: 1315 },
+  { name: "fib", about: "recursive calls", trust: 3998, rust: 4252, node: 10768 },
+  { name: "primes", about: "integer division", trust: 1378, rust: 1307, node: 2106 },
+  { name: "collatz", about: "64-bit integers", trust: 1847, rust: 1848, node: 28084 },
+  { name: "mandelbrot", about: "floating point", trust: 1983, rust: 1973, node: 2032 },
 ].map((benchmark) => {
   const rows = [
     { label: "trust", time: benchmark.trust },

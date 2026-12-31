@@ -1,0 +1,20 @@
+true true -7 9007199254740993
+false 2 m 2 x
+array 3 two 3 true
+this JSON value is 'array', not 'number'
+true list,list2
+{"level":5,"color":"blue","count":-7,"large":9007199254740993,"flags":{"b":null,"a":false},"size":"m","pair":[1,2],"odd-name":"x","rest":{"list":[1,"two",{"three":3}],"list2":null}}
+{"name":"Ann","balance":1}
+[1,{"a":true}] [
+ 1,
+ {
+  "a": true
+ }
+]
+JsonError the JSON does not fit: users[0].age should be number32 but is "5"
+JsonError the JSON does not fit: users[0].age should be number32 but is 1.5
+JsonError the JSON does not fit: users[0].age should be number32 but is 3000000000
+JsonError the JSON does not fit: users[0].age is missing
+JsonError the JSON does not fit: users[0].name should be a string but is null
+JsonError the JSON is not valid at line 2, column 3: ',' is not allowed here
+JsonError the JSON does not fit: it should be an object but is an array

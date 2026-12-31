@@ -1,0 +1,18 @@
+#write test.ts {
+const found = /(a)|b/.exec("b");
+if (found) {
+  console.log(found[1]);
+}
+#}
+#check debug panic {
+panic: this group took no part in the match, so check it with at(...) first
+  at test.ts:3:20
+#}
+#check release panic {
+panic: this group took no part in the match, so check it with at(...) first
+  at test.ts:3:20
+#}
+#check release-fast panic {
+panic: this group took no part in the match, so check it with at(...) first
+  at test.ts:3:20
+#}

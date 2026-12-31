@@ -1,0 +1,19 @@
+#modes debug
+#write test.ts {
+import { openRead, writeFile } from "trust:fs";
+
+writeFile("a", "one\ntwo\n");
+const reader = openRead("a");
+let kept = "";
+for (const line of reader.lines()) {
+  if (kept === "") {
+    kept = line;
+  }
+}
+console.log(kept);
+#}
+#check debug panic {
+panic: use after free
+  at test.ts:7:12
+  freed at test.ts:6:27
+#}

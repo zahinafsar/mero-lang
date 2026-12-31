@@ -4,11 +4,11 @@ The order may change as the language grows.
 
 ## Up next
 
-In order:
+The library of milestone 5 is done. What is left of it:
 
-1. [ ] Files, directories and paths
-2. [ ] Arguments, environment variables and exit codes
-3. [ ] stdin, stdout and stderr
+1. [ ] `trust check`
+2. [ ] Signed macOS download and Homebrew formula
+3. [ ] A real CLI tool written in trust
 
 ## Open decisions
 
@@ -108,13 +108,13 @@ Arrays:
 
 Library:
 
-- [ ] Files, directories and paths
-- [ ] Arguments, environment variables, exit codes
-- [ ] stdin, stdout and stderr, buffered and streaming
-- [ ] Child processes and signals
-- [ ] `Math`, dates, timers, random numbers
-- [ ] JSON parse and stringify
-- [ ] Regular expressions
+- [x] Files, directories and paths
+- [x] Arguments, environment variables, exit codes
+- [x] stdin, stdout and stderr, buffered and streaming
+- [x] Child processes and signals
+- [x] `Math`, dates, timers, random numbers
+- [x] JSON parse and stringify
+- [x] Regular expressions
 
 Release:
 
@@ -221,4 +221,7 @@ All of these must be true before 1.0:
 - An error freed through an interface type leaks its message
 - Editors treat sized types as plain `number`, so only the compiler reports missing conversions
 - Plain `number` is always a 64-bit float. Use `number32` in hot loops
+- `JSON.stringify` does not call `toJSON` on your own classes, and has no replacer
+- Regular expressions have no `\p{...}`, and some patterns can take extremely long on certain text
+- There is no `setTimeout`, because there is no event loop
 - `%` on plain `number` is about 14 times slower than in Node

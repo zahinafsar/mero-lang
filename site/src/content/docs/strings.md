@@ -56,7 +56,9 @@ for (const letter of "aé") {
 | `includes(search)`, `startsWith(search)`, `endsWith(search)` | `true` or `false` | No |
 | `charCodeAt(index)` | The byte at a position, 0 to 255 | No |
 | `split(separator)` | An array of parts | Only the array |
-| `replace(search, value)` | A copy with the first match replaced | Yes |
+| `replace(search, value)`, `replaceAll(search, value)` | A copy with the first match, or every match, replaced | Yes |
+
+`replace`, `replaceAll` and `split` also take a [regular expression](../regular-expressions/), and so do `match`, `matchAll` and `search`.
 
 `<` and `>` compare strings in alphabetical order by character code.
 
@@ -82,4 +84,6 @@ console.log("count:", count, true, 0.1 + 0.2);
 count: 3 true 0.30000000000000004
 ```
 
-Floats print with the fewest digits that identify them exactly. Very large and very small ones use an exponent, such as `1e+21`. Format codes such as `%d` are not supported: the compiler reports an error if the first of several values contains one.
+Floats print with the fewest digits that identify them exactly. Very large and very small ones use an exponent, such as `1e+21`. `console.error` and `console.warn` print the same way to standard error.
+
+Format codes such as `%d` are not supported: the compiler reports an error if the first of several values contains one.

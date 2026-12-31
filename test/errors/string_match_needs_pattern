@@ -1,0 +1,6 @@
+#write test.ts {
+const a = "x".match("y");
+#}
+#check errors {
+test.ts:1:21: error: 'match' needs a regular expression, such as /a+/
+#}

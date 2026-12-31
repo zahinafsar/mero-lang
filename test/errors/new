@@ -1,6 +1,6 @@
 #write test.ts {
-let a = new Date();
+let a = new Missing();
 #}
 #check errors {
-test.ts:1:9: error: cannot find class 'Date'
+test.ts:1:9: error: cannot find class 'Missing'
 #}

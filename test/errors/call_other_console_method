@@ -1,5 +1,5 @@
 #write test.ts {
-console.error("a");
+console.table("a");
 #}
 #check errors {
 test.ts:1:9: error: this cannot be called yet

@@ -8,6 +8,7 @@ trust has no garbage collector. Code that needs memory gets it from the current 
 ## What needs freeing
 
 - Strings made by `+`, a template, `String(...)`, `replace` or `join`
+- Strings, arrays and objects returned by the [library](../files/), such as `readFile`
 - Arrays made by `[...]`, `new Array`, `split`, `map` or `filter`
 - Objects made by `{ ... }` or `new`
 - [Closures](../functions/#closures) that are stored or returned and use outside variables

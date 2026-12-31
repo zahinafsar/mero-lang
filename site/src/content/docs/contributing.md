@@ -24,9 +24,15 @@ make test FILTER=errors/const
 | `test/safety` | Panics, leak reports, and what each build mode does |
 | `test/cli` | Options, output files and exit codes |
 
-If a behavior case imports other files, they sit in a folder with the same name as the case.
+A `cli` case can pass text to the program with `#stdin {`. If a behavior case imports other files, they sit in a folder with the same name as the case.
 
 GitHub runs the suite for every pull request and every push to `main`.
+
+## Change the library
+
+The library is written in trust and sits in `library`. Its system calls are in `runtime`. A function declared there with `declare function readText(...)` calls `trust_read_text` in C++.
+
+When you add or change a function, update `lib/trust.d.ts` as well, so editors know it.
 
 ## Publish a release
 
@@ -49,6 +55,8 @@ The same tests run against this version of the compiler:
 ```sh
 python3 test/run.py --compiler wasm/trust.mjs behavior errors safety
 ```
+
+Six cases fail there, because a browser has no files, processes or signals: `child_processes`, `files`, `signals_and_time`, `library_error_uncaught`, `library_result_leak` and `line_view_kept`.
 
 The website works without it, except for the playground.
 

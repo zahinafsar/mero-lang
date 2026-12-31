@@ -1,0 +1,6 @@
+#write test.ts {
+import { floor } from "trust:math";
+#}
+#check errors {
+test.ts:1:23: error: there is no library 'trust:math', use one of trust:fs, trust:io, trust:path, trust:process, trust:random, trust:time
+#}

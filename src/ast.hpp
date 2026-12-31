@@ -310,6 +310,7 @@ struct NewExpression : Expression {
   TypeNode typeNode;
   std::vector<ExpressionPointer> arguments;
   size_t provided = 0;
+  bool isCached = false;
 };
 
 struct TemplateExpression : Expression {
@@ -420,6 +421,7 @@ struct CallExpression : Expression {
   size_t provided = 0;
   bool isOptional = false;
   bool isFresh = false;
+  bool isError = false;
   const FunctionStatement *overload = nullptr;
   std::vector<TypeNode> typeArguments;
 };
@@ -467,6 +469,7 @@ struct TestExpression : Expression {
   std::string property;
   const ClassStatement *declaration = nullptr;
   bool wantsArray = false;
+  Type wanted = Type::Void;
   ExpressionPointer left;
   ExpressionPointer right;
 };
@@ -609,6 +612,8 @@ struct FunctionStatement : Statement {
   bool isExpressionBody = false;
   bool isPrepared = false;
   bool isSignature = false;
+  bool isNative = false;
+  bool returnsView = false;
   bool isGenerator = false;
   std::vector<std::unique_ptr<FunctionStatement>> overloads;
   Type generatorType = Type::Void;
@@ -844,6 +849,8 @@ struct Module {
   std::vector<Import> imports;
   std::vector<Export> exports;
   bool isEvaluated = true;
+  bool isLibrary = false;
+  bool hasPattern = false;
 };
 
 struct Program {
@@ -857,6 +864,12 @@ struct Program {
   size_t prelude = 0;
   const ClassStatement *errorClass = nullptr;
   bool valuesThrow = false;
+  std::map<std::string, size_t> globals;
+  std::string jsonSchema;
+
+  bool isLibrary(size_t file) const {
+    return modules[file]->isLibrary;
+  }
 };
 
 }

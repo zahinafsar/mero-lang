@@ -1,0 +1,15 @@
+#write main.ts {
+import { stdin } from "trust:io";
+
+const text = stdin.readAll();
+console.log(text.length, stdin.isTerminal);
+free(text);
+#}
+#stdin {
+some text
+#}
+#trust run main.ts
+#check exit 0
+#check stdout {
+10 false
+#}
