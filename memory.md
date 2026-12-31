@@ -330,6 +330,8 @@ Times from before 2026-12-31 are not comparable: the first four were measured at
 - Binaries are signed ad hoc, not notarized.
 - The package holds `bin/trust` and `bin/platforms/` for every target, about 40 MB plus LLVM. It must not contain `runtime.o`, which the linker would prefer on a Mac. `install.sh` removes an old one. OpenSSL in `platforms/` is built for macOS 13.3.
 - `site/public/install.sh` and `install.ps1` take the newest full release, or the newest prerelease while there is none. `install.ps1` has never been run.
+- Clang miscompiles recursive functions that take a `Type` by value and read it after the call, on x64 with `-O2` (found 2026-12-31 in `storageSize`, which returned 0). Take `const Type &` in such functions.
+- `.gitattributes` turns off line ending conversion, because the expected test outputs must keep `\n` on Windows.
 - `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `trust --version` prints it.
 - CI and the website workflow pass. The release workflow and static build have never run (as of 2026-12-28).
 - When a feature lands, update `site/src/content/docs/status.md` and the language pages.

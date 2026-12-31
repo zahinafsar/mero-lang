@@ -169,8 +169,13 @@ def launch(directory):
 
 def run_behavior(path, directory):
     output = path.with_suffix(".out")
+    system = None
     if TARGET:
-        special = path.with_suffix(f".{TARGET[1].split('-')[0]}.out")
+        system = TARGET[1].split("-")[0]
+    elif sys.platform == "win32":
+        system = "windows"
+    if system is not None:
+        special = path.with_suffix(f".{system}.out")
         if special.exists():
             output = special
     expected = read_text(output)
@@ -315,6 +320,7 @@ def run_case(case):
 
 def main():
     global COMPILER, TARGET, PROGRAM, LAUNCHER
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Run the trust test suite.")
     parser.add_argument("filters", nargs="*", help="run only the cases whose name contains one of these")
     parser.add_argument("--list", action="store_true", help="print the case names without running them")

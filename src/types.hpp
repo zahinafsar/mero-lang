@@ -198,7 +198,7 @@ bool isNumeric(Type type);
 bool isSequence(Type type);
 bool isStruct(Type type);
 bool isInline(Type type);
-uint64_t storageSize(Type type);
+uint64_t storageSize(const Type &type);
 int bitWidth(Type type);
 bool widensTo(Type from, Type to);
 bool constantFits(const NumericConstant &constant, Type type);

@@ -521,20 +521,20 @@ bool isInline(Type type) {
   return type.kind == TypeKind::FixedArray || isStruct(type);
 }
 
-uint64_t storageSize(Type type) {
+uint64_t storageSize(const Type &type) {
   if (type.kind == TypeKind::Literal) {
     return storageSize(type.literal->base);
   }
   if (type.kind == TypeKind::Union) {
     uint64_t largest = 0;
-    for (Type member : type.alternatives->members) {
+    for (const Type &member : type.alternatives->members) {
       largest = std::max(largest, storageSize(member));
     }
     return (largest + 7) / 8 * 8 + 8;
   }
   if (type.kind == TypeKind::Tuple) {
     uint64_t total = 0;
-    for (Type element : type.alternatives->members) {
+    for (const Type &element : type.alternatives->members) {
       total += (storageSize(element) + 7) / 8 * 8;
     }
     return total;

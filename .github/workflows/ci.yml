@@ -20,7 +20,9 @@ jobs:
     name: Test on ${{ matrix.name }}
     needs: platforms
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_INSTALL_UPGRADE: "1"
     strategy:
       fail-fast: false
       matrix:
