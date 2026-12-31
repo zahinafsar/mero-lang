@@ -333,7 +333,7 @@ Times from before 2026-12-31 are not comparable: the first four were measured at
 - Clang miscompiles recursive functions that take a `Type` by value and read it after the call, on x64 with `-O2` (found 2026-12-31 in `storageSize`, which returned 0). Take `const Type &` in such functions.
 - `.gitattributes` turns off line ending conversion, because the expected test outputs must keep `\n` on Windows.
 - `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `trust --version` prints it.
-- CI and the website workflow pass. The release workflow and static build have never run (as of 2026-12-28).
+- CI and the website workflow pass. `v0.1.0-alpha.2` (2026-12-31) is the first release with files for all five platforms. GitHub often has no free Mac and cancels the job after 15 minutes: `gh run rerun <id> --failed` fixes it.
 - When a feature lands, update `site/src/content/docs/status.md` and the language pages.
 
 ## Working rules

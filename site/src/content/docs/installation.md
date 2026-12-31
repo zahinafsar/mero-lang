@@ -57,8 +57,6 @@ The [releases page](https://github.com/zahinafsar/trust-lang/releases) has a fil
 | Linux, ARM64 | `trust-linux-arm64.tar.gz` |
 | Windows, x86-64 | `trust-windows-x64.zip` |
 
-Linux, Windows and Intel Mac files come with the first release after `v0.1.0-alpha.1`.
-
 Unpack the file and add its `bin` folder to your `PATH`. Keep `trust` and the `platforms` folder next to each other, because the compiler links those files into your programs.
 
 If you downloaded the archive with a browser, macOS blocks the program because it is not notarized. Remove the block with:
