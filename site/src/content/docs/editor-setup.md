@@ -5,13 +5,17 @@ description: Errors, completion and debugging for trust in your editor.
 
 ## VS Code and Cursor
 
-Download `trust-lang.vsix` from the [releases page](https://github.com/zahinafsar/trust-lang/releases) and install it:
+In VS Code, search for **Trust Language** in the extensions view, or run:
 
 ```sh
-code --install-extension trust-lang.vsix
+code --install-extension trust-lang.trust-lang
 ```
 
-For Cursor, use `cursor` instead of `code`.
+For Cursor, download `trust-lang.vsix` from the [releases page](https://github.com/zahinafsar/trust-lang/releases) and run:
+
+```sh
+cursor --install-extension trust-lang.vsix
+```
 
 It works on `.tr` files and brings:
 

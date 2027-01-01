@@ -312,7 +312,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - `trust:test` has `test` and `expect`. The checker picks `testAsync` and `expectCall` for async bodies and functions (`testSibling`). `trust test` builds and runs each `.test.tr` file as its own program.
 - Completion inserts the name `trust$complete` at the cursor and collects what the checker knows there.
 - Rename checks the changed program again and refuses if it has more errors, or if the name also appears in code nobody checked.
-- The VS Code Marketplace publisher `trust-lang` ("Trust Language") exists since 2027-01-01. The extension is not uploaded yet: the user wants that after the next trust release, because older ones have no `trust lsp`. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `trust-lang.vsix`.
+- The VS Code Marketplace publisher `trust-lang` ("Trust Language") exists since 2027-01-01. The extension was uploaded by hand on 2027-01-01 as 0.1.0, because the page asks for a CAPTCHA. To update it, raise `version` in `editor/package.json` and upload the new file. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `trust-lang.vsix`.
 - Homebrew and paid signing were left out (2027-01-01): the install script already brings everything.
 
 ## Benchmarks (2026-12-31, M3 Pro)
@@ -351,7 +351,7 @@ Times from before 2026-12-31 are not comparable: the first four were measured at
 - Clang miscompiles recursive functions that take a `Type` by value and read it after the call, on x64 with `-O2` (found 2026-12-31 in `storageSize`, which returned 0). Take `const Type &` in such functions.
 - `.gitattributes` turns off line ending conversion, because the expected test outputs must keep `\n` on Windows.
 - `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `trust --version` prints it.
-- CI and the website workflow pass. `v0.1.0-alpha.2` (2026-12-31) is the first release with files for all five platforms. GitHub often has no free Mac and cancels the job after 15 minutes: `gh run rerun <id> --failed` fixes it.
+- CI and the website workflow pass. `v0.1.0-alpha.2` (2026-12-31) is the first release with files for all five platforms, `v0.1.0-alpha.3` (2027-01-01) the first with the developer tools. GitHub often has no free Mac and cancels the job after 15 minutes: `gh run rerun <id> --failed` fixes it.
 - When a feature lands, update `site/src/content/docs/status.md` and the language pages.
 
 ## Working rules
