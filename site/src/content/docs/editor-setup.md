@@ -5,15 +5,10 @@ description: Errors, completion and debugging for Mero in your editor.
 
 ## VS Code and Cursor
 
-In VS Code, search for **Mero Language** in the extensions view, or run:
+Download `mero-lang.vsix` from the [releases page](https://github.com/zahinafsar/mero-lang/releases) and run one of these:
 
 ```sh
-code --install-extension mero-lang.mero-lang
-```
-
-For Cursor, download `mero-lang.vsix` from the [releases page](https://github.com/zahinafsar/mero-lang/releases) and run:
-
-```sh
+code --install-extension mero-lang.vsix
 cursor --install-extension mero-lang.vsix
 ```
 

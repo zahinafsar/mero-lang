@@ -312,7 +312,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - `mero:test` has `test` and `expect`. The checker picks `testAsync` and `expectCall` for async bodies and functions (`testSibling`). `mero test` builds and runs each `.test.mero` file as its own program.
 - Completion inserts the name `mero$complete` at the cursor and collects what the checker knows there.
 - Rename checks the changed program again and refuses if it has more errors, or if the name also appears in code nobody checked.
-- The extension is published as `trust-lang.trust-lang` (version 0.1.0, 2027-01-01), from before the rename. Marketplace ids cannot change, so Mero needs a new publisher `mero-lang` and a new extension, and the old one should be marked as deprecated. It was uploaded by hand, because the page asks for a CAPTCHA. To update it, raise `version` in `editor/package.json` and upload the new file. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `mero-lang.vsix`.
+- The extension is published as `trust-lang.trust-lang` (version 0.1.0, 2027-01-01), from before the rename. Marketplace ids cannot change, so Mero needs a new publisher `mero-lang` and a new extension, and the old one should be marked as deprecated. The user skipped that on 2027-01-01, so the docs point to the `.vsix` file on the releases page. It was uploaded by hand, because the page asks for a CAPTCHA. To update it, raise `version` in `editor/package.json` and upload the new file. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `mero-lang.vsix`.
 - Homebrew and paid signing were left out (2027-01-01): the install script already brings everything.
 
 ## Benchmarks (2026-12-31, M3 Pro)
