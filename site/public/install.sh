@@ -29,7 +29,7 @@ draw_progress() {
       } else {
         empty = " "
       }
-      line = "\r  "
+      line = "\r"
       if (size > 0) {
         share = received / size
         if (share > 1) {

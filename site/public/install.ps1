@@ -3,7 +3,7 @@ param([string]$Version)
 function Write-MeroProgress([long]$Received, [long]$Size, [double]$Seconds, [int]$Width) {
   $culture = [Globalization.CultureInfo]::InvariantCulture
   $mark = [string][char]0x2501
-  Write-Host "`r  " -NoNewline
+  Write-Host "`r" -NoNewline
   if ($Size -gt 0) {
     $share = [Math]::Min(1.0, $Received / $Size)
     $filled = [int][Math]::Floor($share * $Width)
