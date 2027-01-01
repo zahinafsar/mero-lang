@@ -134,9 +134,20 @@ function Install-Mero([string]$Version) {
 
   $bin = Join-Path $root "bin"
   Write-Host "Installed Mero to $(Join-Path $bin "mero.exe")"
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment", $true)
+  try {
+    $known = [string]$key.GetValue("Path", "", [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    $folders = @($known -split ";" | Where-Object { $_ })
+    if ($folders -notcontains $bin) {
+      $key.SetValue("Path", (($folders + $bin) -join ";"), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+      [Environment]::SetEnvironmentVariable("MERO_PATH_CHANGED", $null, "User")
+      Write-Host "Added it to your Path"
+    }
+  } finally {
+    $key.Dispose()
+  }
   if (($env:Path -split ";") -notcontains $bin) {
-    Write-Host "Add it to your Path, then open a new terminal:"
-    Write-Host "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$bin', 'User')"
+    $env:Path += ";$bin"
   }
 }
 

@@ -19,7 +19,7 @@ The script downloads the latest release, checks its SHA-256 checksum and install
 curl -fsSL https://zahinafsar.github.io/mero-lang/install.sh | sh
 ```
 
-It ends with the command that adds Mero to your `PATH`.
+It also adds Mero to your `PATH`. Open a new terminal afterwards, or run the command it prints.
 
 To install a specific version, pass its tag:
 
@@ -37,7 +37,7 @@ Run this in PowerShell:
 irm https://zahinafsar.github.io/mero-lang/install.ps1 | iex
 ```
 
-It also checks the download, installs it to `.mero` in your user folder, and ends with the command that adds Mero to your `Path`.
+It also checks the download, installs it to `.mero` in your user folder and adds it to your `Path`.
 
 To install a specific version:
 

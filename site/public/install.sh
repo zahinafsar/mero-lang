@@ -100,6 +100,43 @@ fetch_archive() {
   return "$result"
 }
 
+add_to_path() {
+  line='export PATH="$HOME/.mero/bin:$PATH"'
+  case "${SHELL-}" in
+    */zsh)
+      profile="$HOME/.zshrc"
+      if [ -n "${ZDOTDIR-}" ]; then
+        profile="$ZDOTDIR/.zshrc"
+      fi
+      ;;
+    */bash)
+      profile="$HOME/.bashrc"
+      if [ "$(uname -s)" = "Darwin" ]; then
+        profile="$HOME/.bash_profile"
+        if ! [ -e "$profile" ] && [ -e "$HOME/.profile" ]; then
+          profile="$HOME/.profile"
+        fi
+      fi
+      ;;
+    */fish)
+      profile="$HOME/.config/fish/conf.d/mero.fish"
+      line='fish_add_path "$HOME/.mero/bin"'
+      mkdir -p "$HOME/.config/fish/conf.d"
+      ;;
+    *) profile="$HOME/.profile" ;;
+  esac
+  if ! grep -qsF "$line" "$profile"; then
+    if ! printf '\n%s\n' "$line" >>"$profile"; then
+      echo "Add this line to $profile:"
+      echo "  $line"
+      return
+    fi
+    echo "Added it to your PATH in $profile"
+  fi
+  echo "Open a new terminal to use it, or run:"
+  echo "  . \"$profile\""
+}
+
 main() {
   case "$(uname -s) $(uname -m)" in
     "Darwin arm64") name="macos-arm64" ;;
@@ -160,15 +197,7 @@ main() {
   echo "Installed Mero to $root/bin/mero"
   case ":$PATH:" in
     *":$root/bin:"*) ;;
-    *)
-      profile=".profile"
-      case "${SHELL-}" in
-        */zsh) profile=".zshrc" ;;
-        */bash) profile=".bashrc" ;;
-      esac
-      echo "Add it to your PATH:"
-      echo "  echo 'export PATH=\"\$HOME/.mero/bin:\$PATH\"' >> ~/$profile"
-      ;;
+    *) add_to_path ;;
   esac
 }
 
