@@ -493,23 +493,22 @@
 }
 
 .milestones li[data-state="started"]::before {
-  background: linear-gradient(90deg, var(--brand) 50%, var(--line) 50%);
+  background: linear-gradient(90deg, var(--brand) 90%, var(--line) 90%);
 }
 
 .features {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: var(--background-soft);
+  background: var(--line);
 }
 
 .features section {
   padding: 1.75rem 1.5rem;
-}
-
-.features section + section {
-  border-left: 1px solid var(--line);
+  background: var(--background-soft);
 }
 
 .features h3 {
@@ -613,14 +612,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .features section:nth-child(3) {
-    border-left: 0;
-  }
-
-  .features section:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
-  }
-
   .closing-mark {
     position: static;
     display: block;
@@ -646,11 +637,6 @@
 
   .milestones {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .features section + section {
-    border-top: 1px solid var(--line);
-    border-left: 0;
   }
 
   .features,

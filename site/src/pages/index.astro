@@ -118,7 +118,7 @@ const milestones = [
   { name: "Types", state: "done" },
   { name: "Full typing", state: "done" },
   { name: "Command line", state: "started" },
-  { name: "Developer tools", state: "open" },
+  { name: "Developer tools", state: "done" },
   { name: "Platforms", state: "done" },
   { name: "Servers", state: "done" },
   { name: "Packages", state: "open" },
@@ -128,10 +128,12 @@ const milestones = [
 const ready = [
   { title: "Language", items: ["Sized integers and floats", "Classes and interfaces", "Unions and generics", "Map, Set and generators", "Error handling"] },
   { title: "Library", items: ["Files and processes", "JSON and patterns", "Dates and math", "HTTP servers and TLS", "Cryptography"] },
-  { title: "Memory and tasks", items: ["using, defer and arenas", "Leak and overflow checks", "Async and timers", "Threads and channels", "Data race detection"] },
+  { title: "Tools", items: ["Formatter", "Test runner", "Language server", "VS Code extension", "Source-level debugging"] },
+  { title: "Memory", items: ["using, defer and arenas", "Leak reports", "Use after free checks", "Double free checks", "Overflow checks"] },
+  { title: "Concurrency", items: ["Async and timers", "Threads", "Locks and atomics", "Channels", "Data race detection"] },
   { title: "Platforms", items: ["macOS and Linux", "Windows", "WebAssembly", "Building for any platform", "C libraries"] },
 ];
-const missing = ["Packages", "Debugger support", "Language server"];
+const missing = ["Packages", "HTTP/2 and WebSockets", "Windows on ARM", "Signed macOS download"];
 ---
 
 <Base
@@ -238,7 +240,7 @@ const missing = ["Packages", "Debugger support", "Language server"];
       <div class="progress-heading">
         <div class="heading">
           <h2>Young, and open about it</h2>
-          <p>Mero has finished six of ten milestones, and the library of another. It is ready to play with, not to run your business on.</p>
+          <p>Mero has finished seven of ten milestones, and nearly all of another. It is ready to play with, not to run your business on.</p>
         </div>
         <a class="text-link" href={link("/docs/status/")}>Status and roadmap</a>
       </div>
