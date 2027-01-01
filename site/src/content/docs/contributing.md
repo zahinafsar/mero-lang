@@ -76,7 +76,7 @@ Add names such as `linux-x64` to build only those. Run it again after a change i
 
 Change the number in the `VERSION` file and push it to `main`. GitHub builds the compiler for every platform with LLVM included, runs the tests, creates the tag and publishes the downloads. Pushes that do not change the version release nothing.
 
-Before 1.0, raise the last number for fixes (`0.1.1`) and the middle one for new features or breaking changes (`0.2.0`). A version with a suffix, such as `0.2.0-beta.1`, is published as a prerelease. The install scripts use the newest full release. As long as there is none, they use the newest prerelease.
+Before 1.0, raise the last number for fixes (`0.1.1`) and the middle one for new features or breaking changes (`0.2.0`). The install scripts use the newest release.
 
 ## Build the playground
 

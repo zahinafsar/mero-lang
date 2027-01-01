@@ -312,7 +312,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - `mero:test` has `test` and `expect`. The checker picks `testAsync` and `expectCall` for async bodies and functions (`testSibling`). `mero test` builds and runs each `.test.mero` file as its own program.
 - Completion inserts the name `mero$complete` at the cursor and collects what the checker knows there.
 - Rename checks the changed program again and refuses if it has more errors, or if the name also appears in code nobody checked.
-- The extension is published as `trust-lang.trust-lang` (version 0.1.0, 2027-01-01), from before the rename. Marketplace ids cannot change, so Mero needs a new publisher `mero-lang` and a new extension, and the old one should be marked as deprecated. The user skipped that on 2027-01-01, so the docs point to the `.vsix` file on the releases page. It was uploaded by hand, because the page asks for a CAPTCHA. To update it, raise `version` in `editor/package.json` and upload the new file. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `mero-lang.vsix`.
+- The extension is published as `mero-lang.mero-lang` (version 0.1.0, 2027-01-01). The old `trust-lang.trust-lang` from before the rename is still listed, because Marketplace ids cannot change. Both were uploaded by hand, because the page asks for a CAPTCHA that the user solves. To update it, raise `version` in `editor/package.json` and upload the new file. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `mero-lang.vsix`.
 - Homebrew and paid signing were left out (2027-01-01): the install script already brings everything.
 
 ## Benchmarks (2026-12-31, M3 Pro)
@@ -347,7 +347,7 @@ Times from before 2026-12-31 are not comparable: the first four were measured at
 - Release binaries need macOS 15, because Homebrew's static LLVM is built for the runner's macOS version.
 - Binaries are signed ad hoc, not notarized.
 - The package holds `bin/mero` and `bin/platforms/` for every target, about 40 MB plus LLVM. It must not contain `runtime.o`, which the linker would prefer on a Mac. `install.sh` removes an old one. OpenSSL in `platforms/` is built for macOS 13.3.
-- `site/public/install.sh` and `install.ps1` take the newest full release, or the newest prerelease while there is none. `install.ps1` has never been run.
+- `site/public/install.sh` and `install.ps1` take the release that GitHub marks as latest. Every release is a full one, also with an `-alpha` version (user, 2027-01-01): GitHub's sidebar hides prereleases. `install.ps1` has never been run.
 - Clang miscompiles recursive functions that take a `Type` by value and read it after the call, on x64 with `-O2` (found 2026-12-31 in `storageSize`, which returned 0). Take `const Type &` in such functions.
 - `.gitattributes` turns off line ending conversion, because the expected test outputs must keep `\n` on Windows.
 - `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `mero --version` prints it.
