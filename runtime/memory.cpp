@@ -687,8 +687,19 @@ char *allocateText(int64_t length, Site site) {
 }
 
 Array *createArray(int64_t length, int64_t elementSize, bool isZeroed, Site site) {
+  return createArrayIn(sizeof(Array), length, elementSize, isZeroed, site);
+}
+
+Array *createArrayWithText(int64_t length, int64_t elementSize, const char *text, int64_t textLength, Site site) {
+  size_t size = static_cast<size_t>(textLength);
+  Array *array = createArrayIn(sizeof(Array) + size, length, elementSize, false, site);
+  std::memcpy(reinterpret_cast<char *>(array + 1), text, size);
+  return array;
+}
+
+Array *createArrayIn(size_t headerSize, int64_t length, int64_t elementSize, bool isZeroed, Site site) {
   requireLiveAllocator(currentContext().allocator, site);
-  auto *array = static_cast<Array *>(allocate(*currentContext().allocator, sizeof(Array), false, site));
+  auto *array = static_cast<Array *>(allocate(*currentContext().allocator, headerSize, false, site));
   size_t size = bytesFor(length, elementSize, site);
   *array = {nullptr, length, length, currentContext().allocator};
   if (size == 0) {
@@ -903,6 +914,20 @@ void mero_free_array(Array *array, int32_t line, int32_t column) {
   Allocator &allocator = *array->allocator;
   release(allocator, array->data, site);
   release(allocator, array, site);
+}
+
+void mero_free_texts(Array *array, int32_t line, int32_t column) {
+  auto *texts = reinterpret_cast<Text *>(array->data);
+  for (int64_t index = 0; index < array->length; index++) {
+    mero_free_string(const_cast<char *>(texts[index].data), texts[index].length & 0xFFFFFFFF, line, column);
+  }
+}
+
+void mero_free_lists(Array *array, int32_t line, int32_t column) {
+  auto *lists = reinterpret_cast<Array **>(array->data);
+  for (int64_t index = 0; index < array->length; index++) {
+    mero_free_array(lists[index], line, column);
+  }
 }
 
 Array *mero_create_array(int64_t length, int64_t elementSize, int32_t line, int32_t column) {

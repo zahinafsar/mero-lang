@@ -34,7 +34,9 @@ console.log(day.getUTCMonth(), day.getTime());
 
 `new Date()` is the current moment. `new Date(2024, 1, 29)` uses the local time zone, and months start at 0. `Date.now()`, `Date.parse(text)` and `Date.UTC(...)` give milliseconds since 1970.
 
-Only the ISO format can be parsed. A date that makes no sense has the time `NaN`. There is no `toLocaleString`.
+Only the ISO format can be parsed. A date that makes no sense has the time `NaN`.
+
+There is no `toLocaleString` or `Intl`, and no other time zones than UTC and the computer's own. They may come later as a separate library.
 
 ## Measuring and waiting
 

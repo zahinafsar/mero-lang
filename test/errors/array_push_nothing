@@ -1,7 +1,0 @@
-#write test.ts {
-const a = [1];
-a.push();
-#}
-#check errors {
-test.ts:2:3: error: 'push' needs at least one value
-#}

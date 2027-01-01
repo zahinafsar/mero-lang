@@ -8,13 +8,14 @@ Mero has finished 7 of 10 milestones: all up to the eighth, except that the macO
 ## Works today
 
 - Numbers, sized integers, `float32`, and booleans
-- Strings: joining, templates, searching, splitting and converting
-- Arrays, fixed-size arrays and views
+- All string, array, number and `Object` methods of JavaScript, with a few gaps listed below
+- Fixed-size arrays and views
+- `Record<string, T>` with `in`, `delete` and `for...in`
 - Objects, interfaces, type aliases and enums
 - Classes with inheritance, abstract methods, getters and setters
 - Arrow functions, closures, and default and rest parameters
-- `map`, `filter`, `reduce`, `sort` and other array methods that take a function
-- Destructuring and spread
+- Destructuring with defaults, spread, and tagged templates
+- `#private` fields
 - Unions, literal types, `null` and `undefined`, with narrowing
 - `?.`, `??`, `!`, and optional parameters and properties
 - Generic functions, classes, interfaces and types
@@ -29,11 +30,14 @@ Mero has finished 7 of 10 milestones: all up to the eighth, except that the macO
 - Functions and recursion
 - `if`, `while`, `do`, `for`, `for...of`, `switch` and labels
 - Arithmetic, comparison, bitwise and logical operators
-- `console.log`, `console.error` and the other printing methods
+- `console.log` of whole objects and arrays, `console.table` and the other printing methods
 - Files, folders, paths, and streams
 - Arguments, environment variables, other programs and signals
-- JSON, regular expressions, `Math`, dates and random numbers
+- JSON, regular expressions, `Math` and random numbers
+- Dates in UTC and the local time zone
+- `URL`, `URLSearchParams`, `btoa`, `TextEncoder` and `structuredClone`
 - `async`, `await`, promises and timers
+- `fetch`, `Headers` and `AbortController`
 - Threads, locks, atomics and channels, with data race detection in debug builds
 - TCP, UDP, TLS, HTTP servers and requests, and cryptography
 - C libraries: calling them, and building static and shared libraries from Mero
@@ -45,8 +49,15 @@ Mero has finished 7 of 10 milestones: all up to the eighth, except that the macO
 
 ## Not supported yet
 
-- Printing a whole object or array
 - `any` and `unknown`
+- `.then`, `.catch` and `.finally` on promises. Use `await` and `try`
+- `bigint`, symbols and `Proxy`
+- `Uint8Array`, `WeakMap` and `WeakSet`. Use `unumber8[]` and `Map`
+- `Intl`, `toLocaleString` and named time zones
+- `Object.freeze` and `Object.seal`. Use `readonly`
+- `console.group`, `time`, `count`, `dir` and `assert`
+- Getters in object literals, static blocks and the `cause` of an error
+- A function as the second argument of `JSON.stringify`
 - Packages
 - HTTP/2, WebSockets and streamed bodies
 - C structs passed by value, unions and bit fields

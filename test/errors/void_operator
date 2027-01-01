@@ -1,6 +1,6 @@
 #write test.ts {
-let a = void 0;
+let a = void (1 + 2);
 #}
 #check errors {
-test.ts:1:9: error: 'void' is not supported yet
+test.ts:1:9: error: 'void' only works before a statement or a number
 #}

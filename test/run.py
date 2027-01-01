@@ -20,6 +20,7 @@ NOT_IN_WASM = {
     "behavior/child_processes": "starts programs",
     "behavior/crypto": "needs OpenSSL",
     "behavior/files": "changes file modes",
+    "behavior/fetch_client": "opens sockets",
     "behavior/http": "opens sockets",
     "behavior/net": "opens sockets",
     "behavior/signals_and_time": "receives signals",

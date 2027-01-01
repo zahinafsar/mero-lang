@@ -45,7 +45,7 @@ class Stack<T> {
     if (this.items.length === 0) {
       return null;
     }
-    return this.items.pop();
+    return this.items.pop()!;
   }
 
   dispose(): void {

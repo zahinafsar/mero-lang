@@ -1,6 +1,6 @@
 #modes debug
 #write test.ts {
-import { Response, fetch, serve } from "mero:http";
+import { Response, serve } from "mero:http";
 import { delay } from "mero:time";
 let count = 0;
 const server = serve({ port: 0, threads: 3 }, async (request) => {

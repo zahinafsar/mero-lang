@@ -59,7 +59,7 @@ This writes `mero-lang.vsix`. `editor/test/index.js` tests it inside VS Code, st
 
 The library is written in Mero and sits in `library`. Its system calls are in `runtime`. A function declared there with `declare function readText(...)` calls `mero_read_text` in C++.
 
-When you add or change a function, update `lib/mero.d.ts` as well, so editors know it.
+When you add or change a function, update `lib/mero.d.ts` as well, so editors know it. Add its name to the [reference page](../reference/) too.
 
 ## Build the platform files
 

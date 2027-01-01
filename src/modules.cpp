@@ -31,9 +31,29 @@ const LibraryGlobal libraryGlobals[] = {
     {"Promise", "promise"},         {"async", "promise"},           {"await", "promise"},
     {"detach", "promise"},          {"setTimeout", "promise"},      {"clearTimeout", "promise"},
     {"setInterval", "promise"},     {"clearInterval", "promise"},
+    {"fetch", "http"},              {"Headers", "http"},            {"AbortController", "http"},
+    {"FetchOptions", "http"},       {"FetchResponse", "http"},
+    {"performance", "performance"},
+    {"URL", "url"},                 {"URLSearchParams", "url"},     {"encodeURIComponent", "url"},
+    {"encodeURI", "url"},           {"decodeURIComponent", "url"},  {"decodeURI", "url"},
+    {"btoa", "url"},                {"atob", "url"},                {"TextEncoder", "url"},
+    {"TextDecoder", "url"},
+    {"AbortSignal", "http"},        {"queueMicrotask", "promise"},  {"PromiseSettledResult", "promise"}, {"AggregateError", "promise"},
+    {"%text", "text"},              {"%array", "array"},            {"%object", "object"},            {"parseInt", "text"},           {"parseFloat", "text"},         {"isNaN", "text"},
+    {"isFinite", "text"},
 };
 
-const std::set<std::string> hiddenLibraries = {"math", "json", "date", "regexp", "system", "promise"};
+const std::set<std::string> hiddenLibraries = {"math", "json", "date", "regexp", "system", "promise", "text", "array", "object", "url", "performance"};
+
+
+const std::set<std::string> textNames = {"charAt", "at", "codePointAt", "substring", "substr", "trimStart", "trimEnd", "lastIndexOf",
+    "repeat", "padStart", "padEnd", "toUpperCase", "toLowerCase", "concat", "normalize", "toLocaleUpperCase", "toLocaleLowerCase",
+    "localeCompare", "isWellFormed", "toWellFormed", "includes", "startsWith", "endsWith", "split", "toFixed", "toPrecision",
+    "toExponential", "toString", "fromCharCode", "fromCodePoint", "isInteger", "isSafeInteger"};
+
+const std::set<std::string> arrayNames = {"at", "includes", "indexOf", "lastIndexOf", "slice", "toReversed", "with", "find", "findLast",
+    "findLastIndex", "reduce", "reduceRight", "reverse", "fill", "copyWithin", "shift", "pop", "unshift", "splice", "push",
+    "toSpliced", "concat", "toSorted", "flat", "flatMap", "join", "entries", "values", "keys", "sort", "from"};
 
 bool mentions(const std::string &text, const std::string &name) {
   auto isPart = [](char character) {
@@ -44,6 +64,21 @@ bool mentions(const std::string &text, const std::string &name) {
     if ((start == 0 || !isPart(text[start - 1])) && (end == text.size() || !isPart(text[end]))) {
       return true;
     }
+  }
+  return false;
+}
+
+bool mentionsAny(const std::string &text, const std::set<std::string> &names) {
+  size_t start = 0;
+  while (start < text.size()) {
+    size_t end = start;
+    while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '_')) {
+      end++;
+    }
+    if (end > start && names.contains(text.substr(start, end - start))) {
+      return true;
+    }
+    start = end + 1;
   }
   return false;
 }
@@ -108,13 +143,41 @@ private:
     return fs::weakly_canonical(path);
   }
 
+  static bool declares(const std::string &text, const std::string &name) {
+    return text.find("function " + name) != std::string::npos || text.find("class " + name) != std::string::npos ||
+           text.find("interface " + name) != std::string::npos || text.find("type " + name) != std::string::npos;
+  }
+
   bool usesGlobal(const LibraryGlobal &global) const {
+    if (std::string(global.name) == "%object") {
+      return true;
+    }
     for (size_t file = 0; file < program.modules.size(); file++) {
       const Module &module = *program.modules[file];
       bool needsPattern = (module.hasPattern || mentions(sources[file].text, "replaceAll")) &&
                           std::string(global.file) == "regexp";
       bool isChecked = !module.isLibrary || sources[file].path == "<mero:test>";
-      if (isChecked && (needsPattern || mentions(sources[file].text, global.name))) {
+      const std::set<std::string> *names = nullptr;
+      if (std::string(global.name) == "%text") {
+        names = &textNames;
+      } else if (std::string(global.name) == "%array") {
+        names = &arrayNames;
+      }
+      bool usesMethod = names != nullptr && mentionsAny(sources[file].text, *names);
+      if (names == &arrayNames) {
+        usesMethod = usesMethod || sources[file].text.find(".length =") != std::string::npos;
+      }
+      if (isChecked && std::string(global.name) == "JSON" && mentions(sources[file].text, "json") &&
+          mentions(sources[file].text, "fetch")) {
+        return true;
+      }
+      if (std::string(global.file) == "http") {
+        if (isChecked && mentions(sources[file].text, global.name) && !declares(sources[file].text, global.name)) {
+          return true;
+        }
+        continue;
+      }
+      if (isChecked && (needsPattern || usesMethod || mentions(sources[file].text, global.name))) {
         return true;
       }
     }
@@ -288,6 +351,12 @@ private:
   }
 };
 
+}
+
+bool isLibraryGlobal(const std::string &file, const std::string &name) {
+  return std::any_of(std::begin(libraryGlobals), std::end(libraryGlobals), [&](const LibraryGlobal &global) {
+    return name == global.name && file == "<mero:" + std::string(global.file) + ">";
+  });
 }
 
 bool isSourceFile(const fs::path &path) {

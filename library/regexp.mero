@@ -1,3 +1,6 @@
+declare function isPlainText(text: string): boolean;
+declare function unitsBefore(text: string, offset: number): number;
+declare function offsetOf(text: string, unit: number): number;
 declare function copyText(text: string): string;
 declare function panicWith(message: string): never;
 declare function compilePattern(source: string, flags: string): unumber64;
@@ -11,8 +14,14 @@ declare function findGroup(handle: unumber64, name: string): number32;
 declare function nextPosition(text: string, position: number): number;
 declare function replacePattern(handle: unumber64, text: string, replacement: string, replacesAll: boolean): string;
 
+function unitAt(text: string, offset: number): number {
+  if (isPlainText(text)) {
+    return offset;
+  }
+  return unitsBefore(text, offset);
+}
+
 export class RegExpMatch {
-  readonly index: number;
   readonly input: string;
   private pattern: RegExp;
   private starts: number32[] = [];
@@ -31,7 +40,10 @@ export class RegExpMatch {
         this.ends.push(matchEnd(pattern.handle, group));
       }
     }
-    this.index = this.starts[0];
+  }
+
+  get index(): number {
+    return unitAt(this.input, this.starts[0]);
   }
 
   get length(): number {
@@ -108,11 +120,15 @@ export class RegExp {
     if (!this.global && !this.sticky) {
       return matchPattern(this.handle, text, 0);
     }
-    if (!matchPattern(this.handle, text, this.lastIndex)) {
+    let from = this.lastIndex;
+    if (!isPlainText(text)) {
+      from = offsetOf(text, from);
+    }
+    if (!matchPattern(this.handle, text, from)) {
       this.lastIndex = 0;
       return false;
     }
-    this.lastIndex = matchEnd(this.handle, 0);
+    this.lastIndex = unitAt(text, matchEnd(this.handle, 0));
     return true;
   }
 
@@ -149,7 +165,7 @@ export class RegExpMatches {
   constructor(pattern: RegExp, text: string) {
     this.pattern = pattern;
     this.text = text;
-    this.position = pattern.lastIndex;
+    this.position = offsetOf(text, pattern.lastIndex);
   }
 
   next(): IteratorResult<RegExpMatch> {
@@ -218,7 +234,7 @@ export function search(text: string, pattern: RegExp): number {
   if (!matchPattern(pattern.handle, text, 0)) {
     return -1;
   }
-  return matchStart(pattern.handle, 0);
+  return unitAt(text, matchStart(pattern.handle, 0));
 }
 
 export function splitPattern(text: string, pattern: RegExp): string[] {

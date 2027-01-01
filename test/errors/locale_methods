@@ -1,0 +1,6 @@
+#write test.ts {
+console.log((1234.5).toLocaleString());
+#}
+#check errors {
+test.ts:1:22: error: 'toLocaleString' on a number is not supported yet, use 'toFixed' or 'toString'
+#}

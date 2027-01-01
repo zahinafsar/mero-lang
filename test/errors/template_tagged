@@ -1,6 +1,6 @@
 #write test.ts {
-let a = tag`x`;
+let a = 5`x`;
 #}
 #check errors {
-test.ts:1:12: error: tagged templates are not supported yet
+test.ts:1:10: error: this is not a function
 #}

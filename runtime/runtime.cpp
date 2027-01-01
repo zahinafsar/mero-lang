@@ -1,5 +1,7 @@
 #include "system.hpp"
+#include "text.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -142,7 +144,7 @@ Text formatPart(const Part &part, Scratch &scratch) {
   Writer writer(scratch.data);
   switch (static_cast<PartKind>(part.kind)) {
   case PartKind::String:
-    return part.text;
+    return {part.text.data, bytesOf(part.text.length)};
   case PartKind::Number:
     return formatFloat(part.number, scratch);
   case PartKind::Float32:
@@ -269,56 +271,7 @@ size_t trailingSpace(std::string_view text) {
 }
 
 std::string_view trim(std::string_view text) {
-  while (size_t size = leadingSpace(text)) {
-    text.remove_prefix(size);
-  }
-  while (size_t size = trailingSpace(text)) {
-    text.remove_suffix(size);
-  }
-  return text;
-}
-
-double parseRadix(std::string_view digits, int base) {
-  if (digits.empty()) {
-    return std::nan("");
-  }
-  for (char digit : digits) {
-    int value = 99;
-    if (digit >= '0' && digit <= '9') {
-      value = digit - '0';
-    } else if ((digit | 32) >= 'a' && (digit | 32) <= 'f') {
-      value = (digit | 32) - 'a' + 10;
-    }
-    if (value >= base) {
-      return std::nan("");
-    }
-  }
-  while (digits.size() > 1 && digits[0] == '0') {
-    digits.remove_prefix(1);
-  }
-  __uint128_t result = 0;
-  int exponent = 0;
-  int shift = 1;
-  if (base == 8) {
-    shift = 3;
-  } else if (base == 16) {
-    shift = 4;
-  }
-  for (char digit : digits) {
-    int value = digit - '0';
-    if (digit > '9') {
-      value = (digit | 32) - 'a' + 10;
-    }
-    if (result >> 120 == 0) {
-      result = (result << shift) | static_cast<unsigned>(value);
-    } else {
-      exponent += shift;
-      if (value != 0) {
-        result |= 1;
-      }
-    }
-  }
-  return std::ldexp(static_cast<double>(result), exponent);
+  return trimEnd(trimStart(text));
 }
 
 bool isDecimal(std::string_view text) {
@@ -361,13 +314,13 @@ double parseNumber(std::string_view text) {
   if (text.size() > 2 && text[0] == '0') {
     char marker = static_cast<char>(text[1] | 32);
     if (marker == 'x') {
-      return parseRadix(text.substr(2), 16);
+      return readRadix(text.substr(2), 16);
     }
     if (marker == 'o') {
-      return parseRadix(text.substr(2), 8);
+      return readRadix(text.substr(2), 8);
     }
     if (marker == 'b') {
-      return parseRadix(text.substr(2), 2);
+      return readRadix(text.substr(2), 2);
     }
   }
   if (text == "Infinity" || text == "+Infinity") {
@@ -456,6 +409,61 @@ Part readElement(const char *address, PartKind kind, int32_t size) {
 
 namespace mero {
 
+double readRadix(std::string_view digits, int base) {
+  if (digits.empty()) {
+    return std::nan("");
+  }
+  for (char digit : digits) {
+    int value = 99;
+    if (digit >= '0' && digit <= '9') {
+      value = digit - '0';
+    } else if ((digit | 32) >= 'a' && (digit | 32) <= 'z') {
+      value = (digit | 32) - 'a' + 10;
+    }
+    if (value >= base) {
+      return std::nan("");
+    }
+  }
+  while (digits.size() > 1 && digits[0] == '0') {
+    digits.remove_prefix(1);
+  }
+  __uint128_t result = 0;
+  int exponent = 0;
+  int shift = 1;
+  while (1 << shift < base) {
+    shift++;
+  }
+  for (char digit : digits) {
+    int value = digit - '0';
+    if (digit > '9') {
+      value = (digit | 32) - 'a' + 10;
+    }
+    if (result >> 120 == 0) {
+      result = (result << shift) | static_cast<unsigned>(value);
+    } else {
+      exponent += shift;
+      if (value != 0) {
+        result |= 1;
+      }
+    }
+  }
+  return std::ldexp(static_cast<double>(result), exponent);
+}
+
+std::string_view trimStart(std::string_view text) {
+  while (size_t size = leadingSpace(text)) {
+    text.remove_prefix(size);
+  }
+  return text;
+}
+
+std::string_view trimEnd(std::string_view text) {
+  while (size_t size = trailingSpace(text)) {
+    text.remove_suffix(size);
+  }
+  return text;
+}
+
 std::string formatNumber(double value) {
   Scratch scratch;
   Text text = formatFloat(value, scratch);
@@ -541,16 +549,32 @@ double mero_power(double base, double exponent) {
 }
 
 int32_t mero_string_compare(const char *left, int64_t leftLength, const char *right, int64_t rightLength) {
-  return viewOf(left, leftLength).compare(viewOf(right, rightLength));
+  size_t shared = static_cast<size_t>(std::min(leftLength, rightLength));
+  size_t index = static_cast<size_t>(std::mismatch(left, left + shared, right).first - left);
+  if (index == shared) {
+    return static_cast<int32_t>(leftLength > rightLength) - static_cast<int32_t>(leftLength < rightLength);
+  }
+  auto first = static_cast<unsigned char>(left[index]);
+  auto second = static_cast<unsigned char>(right[index]);
+  if (std::max(first, second) >= 0xF0 && std::min(first, second) >= 0xEE && std::min(first, second) < 0xF0) {
+    std::swap(first, second);
+  }
+  return static_cast<int32_t>(first) - static_cast<int32_t>(second);
 }
 
 Text mero_join(const Part *parts, int64_t count, int32_t line, int32_t column) {
   auto *texts = static_cast<Text *>(alloca(static_cast<size_t>(count) * sizeof(Text)));
   auto *scratch = static_cast<Scratch *>(alloca(static_cast<size_t>(count) * sizeof(Scratch)));
+  int64_t excess = 0;
   for (int64_t index = 0; index < count; index++) {
     texts[index] = formatPart(parts[index], scratch[index]);
+    if (parts[index].kind == static_cast<int32_t>(PartKind::String)) {
+      excess += excessOf(parts[index].text.length);
+    }
   }
-  return joinParts(texts, count, {line, column});
+  Text result = joinParts(texts, count, {line, column});
+  result.length |= excess << 32;
+  return result;
 }
 
 Text mero_view(char *data, int64_t length, int64_t elementSize, int64_t start, int64_t end) {
@@ -614,8 +638,8 @@ double mero_parse_number(const char *data, int64_t length) {
   return parseNumber(viewOf(data, length));
 }
 
-Array *mero_split(const char *data, int64_t length, const char *separator, int64_t separatorLength, int32_t line,
-                   int32_t column) {
+Array *mero_split(const char *data, int64_t length, const char *separator, int64_t separatorLength,
+                   int32_t isKept, int32_t line, int32_t column) {
   int64_t count = 0;
   if (separatorLength == 0) {
     for (int64_t offset = 0; offset < length; offset += characterLength(data + offset, length - offset)) {
@@ -629,8 +653,15 @@ Array *mero_split(const char *data, int64_t length, const char *separator, int64
       offset = mero_index_of(data, length, separator, separatorLength, offset + separatorLength);
     }
   }
-  Array *array = createArray(count, sizeof(Text), false, {line, column});
+  Array *array = nullptr;
+  if (isKept != 0) {
+    array = createArrayWithText(count, sizeof(Text), data, length, {line, column});
+    data = reinterpret_cast<const char *>(array + 1);
+  } else {
+    array = createArray(count, sizeof(Text), false, {line, column});
+  }
   auto *parts = reinterpret_cast<Text *>(array->data);
+  int64_t whole = packText({data, length}).length;
   int64_t start = 0;
   for (int64_t index = 0; index < count; index++) {
     int64_t end = length;
@@ -639,7 +670,7 @@ Array *mero_split(const char *data, int64_t length, const char *separator, int64
     } else if (index + 1 < count) {
       end = mero_index_of(data, length, separator, separatorLength, start);
     }
-    parts[index] = {data + start, end - start};
+    parts[index] = packPart({data + start, end - start}, whole);
     start = end + separatorLength;
   }
   return array;
@@ -684,12 +715,17 @@ Text mero_join_array(const char *data, int64_t length, int32_t kind, int32_t ele
   Site site = {line, column};
   PartKind partKind = static_cast<PartKind>(kind);
   Scratch scratch;
+  int64_t excess = excessIn(separator, separatorLength) * std::max<int64_t>(length - 1, 0);
   int64_t total = 0;
   for (int64_t index = 0; index < length; index++) {
     if (index > 0) {
       total += separatorLength;
     }
-    total += formatPart(readElement(data + index * elementSize, partKind, elementSize), scratch).length;
+    Part part = readElement(data + index * elementSize, partKind, elementSize);
+    if (partKind == PartKind::String) {
+      excess += excessOf(part.text.length);
+    }
+    total += formatPart(part, scratch).length;
     requireTextLength(total, site);
   }
   if (total == 0) {
@@ -706,7 +742,7 @@ Text mero_join_array(const char *data, int64_t length, int32_t kind, int32_t ele
       writer.write(text.data, static_cast<size_t>(text.length));
     }
   }
-  return {result, total};
+  return {result, total | excess << 32};
 }
 
 }

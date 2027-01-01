@@ -1,6 +1,8 @@
 #write test.ts {
-const { x = 1 } = { x: 1 };
+const given: { a?: number } = {};
+const { a = "x" } = given;
+const b: number = a;
 #}
 #check errors {
-test.ts:1:11: error: default values in destructuring are not supported yet
+test.ts:2:9: error: types 'number' and 'string' cannot be mixed
 #}

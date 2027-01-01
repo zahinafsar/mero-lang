@@ -198,7 +198,7 @@ private:
       return token;
     }
     char character = peek();
-    if (isIdentifierStart(character)) {
+    if (isIdentifierStart(character) || (character == '#' && isIdentifierStart(peek(1)))) {
       readIdentifier(token);
     } else if (std::isdigit(static_cast<unsigned char>(character)) ||
                (character == '.' && std::isdigit(static_cast<unsigned char>(peek(1))))) {
@@ -222,6 +222,9 @@ private:
   }
 
   void readIdentifier(Token &token) {
+    if (peek() == '#') {
+      token.text += advance();
+    }
     while (!atEnd() && isIdentifierPart(peek()) && !startsWith("\xC2\xA0")) {
       token.text += advance();
     }
@@ -473,8 +476,21 @@ private:
     }
   }
 
+  std::string rawText(size_t start, size_t end) const {
+    std::string raw;
+    for (size_t index = start; index < end; index++) {
+      if (text[index] != '\r') {
+        raw += text[index];
+      } else if (index + 1 == end || text[index + 1] != '\n') {
+        raw += '\n';
+      }
+    }
+    return raw;
+  }
+
   void readTemplate(Token &token) {
     token.kind = TokenKind::Template;
+    size_t start = position.offset;
     while (true) {
       if (atEnd()) {
         throw CompileError(token.span, "this template string is never closed");
@@ -482,9 +498,11 @@ private:
       if (peek() == '`') {
         advance();
         token.endsTemplate = true;
+        token.flags = rawText(start, position.offset - 1);
         return;
       }
       if (startsWith("${")) {
+        token.flags = rawText(start, position.offset);
         advance();
         advance();
         templateDepths.push_back(0);

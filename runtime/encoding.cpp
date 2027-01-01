@@ -58,14 +58,6 @@ Array *bytesFrom(const std::vector<unsigned char> &bytes) {
 
 extern "C" {
 
-Array *mero_text_bytes(const char *data, int64_t length) {
-  Array *array = createArray(length, 1, false, librarySite());
-  if (length > 0) {
-    std::memcpy(array->data, data, static_cast<size_t>(length));
-  }
-  return array;
-}
-
 Text mero_bytes_text(const unsigned char *data, int64_t length) {
   return copyText({reinterpret_cast<const char *>(data), static_cast<size_t>(length)});
 }

@@ -1,5 +1,5 @@
 #write test.ts {
-import { Response, fetch, serve } from "mero:http";
+import { Response, serve } from "mero:http";
 const server = serve({ port: 0 }, async (request) => {
   if (request.path === "/header") {
     return new Response("x", { headers: [["x-a", "1\r\nx-b: 2"]] });

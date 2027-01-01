@@ -1,0 +1,6 @@
+#write test.ts {
+type Counts = Record<boolean, number>;
+#}
+#check errors {
+test.ts:1:15: error: 'boolean' cannot be a property name
+#}

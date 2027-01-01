@@ -2,5 +2,5 @@
 console.log(JSON.stringify(1, (a: number) => a));
 #}
 #check errors {
-test.ts:1:31: error: a replacer is not supported yet, write null here
+test.ts:1:31: error: a function cannot be used here, because its result can have any type, so write a list of names or null
 #}

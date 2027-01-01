@@ -27,7 +27,6 @@ A panic stops a running program. It prints the reason and position to stderr, an
 | `value does not fit in number8` | A conversion was given a value outside the range of the type | Debug builds |
 | `division by zero` | An integer was divided by zero with `/` or `%` | Every build |
 | `index 3 is out of bounds for length 3` | An array or string was read or changed outside its length | Debug and `--release` |
-| `pop from an empty array` | `pop()` was called with nothing left | Every build |
 | `this value is null or undefined` | `!` was used on a value that was missing | Every build |
 | `this value changed after it was checked` | A value got another type between the [check](../unions/#when-a-value-changes-after-the-check) and its use | Every build |
 | `this value is not a 'string'` | A value cast with [`as`](../tuples-and-casts/#as) had another type | Every build |

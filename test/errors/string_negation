@@ -1,5 +1,5 @@
 #write test.ts {
-let a = -"5";
+let a = ~"1";
 #}
 #check errors {
 test.ts:1:9: error: this operator needs a number, not 'string'

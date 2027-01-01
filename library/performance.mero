@@ -1,0 +1,13 @@
+declare function currentTime(): number;
+declare function monotonicTime(): number;
+
+export const performance = new Performance();
+
+export class Performance {
+  private start: number = monotonicTime();
+  readonly timeOrigin: number = currentTime();
+
+  now(): number {
+    return monotonicTime() - this.start;
+  }
+}

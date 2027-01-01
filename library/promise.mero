@@ -320,6 +320,110 @@ export async function promiseRace<T>(promises: Promise<T>[]): Promise<T> {
   return await pending[winner];
 }
 
+export type PromiseSettledResult<T> = { status: "fulfilled"; value: T } | { status: "rejected"; reason: Error };
+
+export async function promiseAllSettled<T>(promises: Promise<T>[]): Promise<PromiseSettledResult<T>[]> {
+  const pending: Promise<T>[] = [...promises];
+  const results: PromiseSettledResult<T>[] = [];
+  for (const promise of pending) {
+    const failure = await finishPromise<T>(promise, null);
+    if (failure === null) {
+      results.push({ status: "fulfilled", value: promise.result as T });
+    } else {
+      results.push({ status: "rejected", reason: failure });
+    }
+    free(promise);
+  }
+  free(pending);
+  return results;
+}
+
+export class AggregateError extends Error {
+  readonly errors: Error[];
+
+  constructor(errors: Error[], message: string = "") {
+    super(message);
+    this.name = "AggregateError";
+    this.errors = errors;
+  }
+
+  dispose(): void {
+    for (const error of this.errors) {
+      free(error);
+    }
+    free(this.errors);
+  }
+}
+
+export async function promiseAny<T>(promises: Promise<T>[]): Promise<T> {
+  let pending: Promise<T>[] = [...promises];
+  const errors: Error[] = [];
+  while (pending.length > 0) {
+    const tasks: unumber64[] = [];
+    for (const promise of pending) {
+      tasks.push(taskOf(promise));
+    }
+    awaitAny(tasks);
+    parkTask();
+    const first = number32(findDone(tasks));
+    free(tasks);
+    const promise = pending[first];
+    const failure = promise.failure;
+    if (failure === null) {
+      for (let index: number32 = 0; index < pending.length; index++) {
+        if (index !== first) {
+          releasePromise(dropPromise<T>(pending[index]));
+        }
+      }
+      free(pending);
+      for (const error of errors) {
+        free(error);
+      }
+      free(errors);
+      return await promise;
+    }
+    forgetFailure(taskOf(promise));
+    errors.push(failure);
+    free(promise);
+    const rest: Promise<T>[] = [];
+    for (let index: number32 = 0; index < pending.length; index++) {
+      if (index !== first) {
+        rest.push(pending[index]);
+      }
+    }
+    free(pending);
+    pending = rest;
+  }
+  free(pending);
+  throw new AggregateError(errors, "All promises were rejected");
+}
+
+export interface PromiseResolvers<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (error: Error) => void;
+}
+
+export function promiseWithResolvers<T>(): PromiseResolvers<T> {
+  const promise = new Promise<T>((resolve, reject) => {});
+  return { promise, resolve: promise.accept!, reject: promise.refuse! };
+}
+
+export function queueMicrotask(work: () => void, ownsCallback: boolean): void {
+  detach(runSoon(work, ownsCallback));
+}
+
+async function runSoon(work: () => void, ownsCallback: boolean): Promise<void> {
+  defer {
+    if (ownsCallback) {
+      free(work);
+    }
+  }
+  yieldTurn();
+  parkTask();
+  work();
+}
+
 export async function delay(milliseconds: number): Promise<void> {
   startTimer(createTimer(false), milliseconds);
   parkTask();

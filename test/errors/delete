@@ -1,6 +1,7 @@
 #write test.ts {
-delete a;
+const a = { b: 1 };
+delete a.b;
 #}
 #check errors {
-test.ts:1:1: error: 'delete' is not supported yet
+test.ts:2:10: error: only entries of a Record can be deleted, set an optional property to undefined instead
 #}

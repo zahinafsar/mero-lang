@@ -84,4 +84,6 @@ console.log(text);
 
 `JSON.stringify(value, null, 2)` spreads it over lines with two spaces.
 
-Properties come in the order the type declares them. A property that is `undefined` is left out, and so are functions. A `Map` with string keys becomes an object, and a `Date` becomes text. For a variable typed as a base class or interface, only the properties of that type are written. A class with its own `toJSON` is refused for now.
+Properties come in the order the type declares them. A property that is `undefined` is left out, and so are functions. A `Map` with string keys becomes an object, and a `Date` becomes text. For a variable typed as a base class or interface, only the properties of that type are written. A class with its own `toJSON` is written the way that method says.
+
+`JSON.stringify(value, ["id", "name"])` writes only those properties. A function in that place is not supported.

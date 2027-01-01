@@ -1,0 +1,10 @@
+fulfilled 1
+rejected no
+fulfilled 3
+9
+AggregateError All promises were rejected
+resolved
+sync
+micro
+started
+on its own

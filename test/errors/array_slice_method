@@ -1,7 +1,0 @@
-#write test.ts {
-const a = [1];
-a.slice();
-#}
-#check errors {
-test.ts:2:3: error: 'slice' on 'number[]' is not supported yet, use view(...) to look at part of it without copying
-#}

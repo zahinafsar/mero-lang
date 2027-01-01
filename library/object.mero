@@ -1,0 +1,332 @@
+export function createRecord<V>(): Dictionary<V> {
+  return new Dictionary<V>();
+}
+
+export function getEntry<V>(record: Dictionary<V>, key: string): V | undefined {
+  return record.read(key);
+}
+
+export function putEntry<V>(record: Dictionary<V>, key: string, value: V): V {
+  record.put(key, value);
+  return value;
+}
+
+export function withEntry<V>(record: Dictionary<V>, key: string, value: V): Dictionary<V> {
+  record.put(key, value);
+  return record;
+}
+
+export function withEntries<V>(record: Dictionary<V>, other: Dictionary<V>): Dictionary<V> {
+  const names = other.order();
+  for (const name of names) {
+    record.copyFrom(other, name);
+  }
+  free(names);
+  return record;
+}
+
+export function hasEntry<V>(record: Dictionary<V>, key: string): boolean {
+  return record.holds(key);
+}
+
+export function dropEntry<V>(record: Dictionary<V>, key: string): boolean {
+  record.drop(key);
+  return true;
+}
+
+export function recordKeys<V>(record: Dictionary<V>): string[] {
+  return record.order();
+}
+
+export function recordValues<V>(record: Dictionary<V>): V[] {
+  return record.contents();
+}
+
+export function recordEntries<V>(record: Dictionary<V>): [string, V][] {
+  return record.pairs();
+}
+
+export function recordFrom<V>(entries: Slice<[string, V]>): Dictionary<V> {
+  const result = new Dictionary<V>();
+  for (const [name, value] of entries) {
+    result.put(name, value);
+  }
+  return result;
+}
+
+export function groupRecord<T>(
+  list: Slice<T>,
+  pick: (value: T, index: number) => string,
+  isOwner: boolean,
+): Dictionary<T[]> {
+  const result = new Dictionary<T[]>();
+  for (let index = 0; index < list.length; index++) {
+    const value = list[index];
+    const key = pick(value, index);
+    const known = result.read(key);
+    if (known === undefined) {
+      result.put(key, [value]);
+    } else {
+      known.push(value);
+    }
+    if (isOwner) {
+      free(key);
+    }
+  }
+  return result;
+}
+
+export function isSameNumber(left: number, right: number): boolean {
+  if (left === 0 && right === 0) {
+    return 1 / left === 1 / right;
+  }
+  return left === right || (left !== left && right !== right);
+}
+
+export function isSameValue<T>(left: T, right: T): boolean {
+  return sameValue(left, right);
+}
+
+declare function textWidth(text: string): number;
+declare function quoteText(text: string, indent: number): string;
+declare function textUnits(text: string): number;
+declare function gridColumns(wide: number, average: number, count: number, room: number): number;
+declare function trunc(value: number): number;
+declare function padding(count: number): string;
+
+export class Printer {
+  indent: number = 0;
+  deepest: number = 0;
+
+  private fits(parts: string[], start: number): boolean {
+    let total = parts.length + start;
+    if (total + parts.length > 80) {
+      return false;
+    }
+    for (const part of parts) {
+      total += textUnits(part);
+      if (total > 80) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private group(parts: string[], isNumeric: boolean, hasMore: boolean): string[] {
+    let total = 0;
+    let longest = 0;
+    let count = parts.length;
+    if (hasMore) {
+      count--;
+    }
+    using widths: number[] = [];
+    for (let index = 0; index < count; index++) {
+      const width = textWidth(parts[index]);
+      widths.push(width);
+      total += width + 2;
+      if (width > longest) {
+        longest = width;
+      }
+    }
+    const wide = longest + 2;
+    if (wide * 3 + this.indent >= 80 || (total / wide <= 5 && longest > 6)) {
+      return parts;
+    }
+    const columns = gridColumns(wide, total / parts.length, count, 80 - this.indent);
+    if (columns <= 1) {
+      return parts;
+    }
+    using lengths: number[] = [];
+    for (let column = 0; column < columns; column++) {
+      let length = 0;
+      for (let index = column; index < count; index += columns) {
+        if (widths[index] > length) {
+          length = widths[index];
+        }
+      }
+      lengths.push(length + 2);
+    }
+    const result: string[] = [];
+    for (let start = 0; start < count; start += columns) {
+      let end = start + columns;
+      if (end > count) {
+        end = count;
+      }
+      using pieces: string[] = [];
+      for (let index = start; index < end; index++) {
+        const isLast = index === end - 1;
+        let space = lengths[index - start] - widths[index] - 2;
+        if (isLast && !isNumeric) {
+          space = 0;
+        }
+        const gap = padding(space);
+        if (isNumeric) {
+          pieces.push(gap);
+          pieces.push(`${parts[index]}`);
+        } else {
+          pieces.push(`${parts[index]}`);
+        }
+        if (!isLast) {
+          pieces.push(ownText(", "));
+        }
+        if (!isNumeric) {
+          pieces.push(gap);
+        }
+      }
+      result.push(pieces.join(""));
+      for (const piece of pieces) {
+        free(piece);
+      }
+    }
+    if (hasMore) {
+      result.push(`${parts[count]}`);
+    }
+    for (const part of parts) {
+      free(part);
+    }
+    free(parts);
+    return result;
+  }
+
+  finish(given: string[], open: string, close: string, level: number, kind: number, hasMore: boolean): string {
+    let parts = given;
+    const entries = given.length;
+    if (kind > 0 && entries > 6) {
+      parts = this.group(given, kind === 1, hasMore);
+    }
+    defer {
+      for (const part of parts) {
+        free(part);
+      }
+      free(parts);
+    }
+    if (this.deepest - level < 3 && entries === parts.length) {
+      if (this.fits(parts, parts.length + this.indent + open.length + 10)) {
+        const line = parts.join(", ");
+        defer free(line);
+        if (line.indexOf("\n") < 0) {
+          return `${open} ${line} ${close}`;
+        }
+      }
+    }
+    const space = padding(this.indent);
+    defer free(space);
+    const separator = `,\n${space}  `;
+    defer free(separator);
+    const body = parts.join(separator);
+    defer free(body);
+    return `${open}\n${space}  ${body}\n${space}${close}`;
+  }
+}
+
+export function joinTexts(parts: string[], separator: string): string {
+  const result = parts.join(separator);
+  for (const part of parts) {
+    free(part);
+  }
+  free(parts);
+  return result;
+}
+
+export function isNaNTime(time: number): boolean {
+  return time !== time;
+}
+
+export function labelText(name: string): string {
+  let isPlain = name.length > 0 && !(name.charCodeAt(0) >= 48 && name.charCodeAt(0) <= 57);
+  for (let index = 0; index < name.length; index++) {
+    const code = name.charCodeAt(index);
+    const isLetter = (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
+    if (!isLetter && !(code >= 48 && code <= 57)) {
+      isPlain = false;
+    }
+  }
+  if (isPlain) {
+    return `${name}`;
+  }
+  return quoteText(name, 0);
+}
+
+export function ownText(text: string): string {
+  return `${text}`;
+}
+
+export function numberText(value: number): string {
+  if (value === 0 && 1 / value < 0) {
+    return ownText("-0");
+  }
+  return `${value}`;
+}
+
+export function wholePart(value: number): number {
+  return trunc(value);
+}
+
+function drawRule(widths: number[], start: string, middle: string, end: string): string {
+  const parts: string[] = [];
+  for (const width of widths) {
+    const dashes: string[] = [];
+    for (let index = 0; index < width + 2; index++) {
+      dashes.push("─");
+    }
+    parts.push(dashes.join(""));
+    free(dashes);
+  }
+  const line = joinTexts(parts, middle);
+  const result = `${start}${line}${end}`;
+  free(line);
+  return result;
+}
+
+function drawCells(widths: number[], cells: string[]): string {
+  const parts: string[] = [];
+  for (let index = 0; index < widths.length; index++) {
+    const space = padding(widths[index] - textWidth(cells[index]));
+    parts.push(` ${cells[index]}${space} `);
+    free(space);
+  }
+  const line = joinTexts(parts, "│");
+  const result = `│${line}│\n`;
+  free(line);
+  return result;
+}
+
+export function freeNames(names: string[], from: number): void {
+  for (let index = from; index < names.length; index++) {
+    free(names[index]);
+  }
+  free(names);
+}
+
+export function drawTable(head: string[], rows: string[][]): string {
+  const widths: number[] = [];
+  for (const name of head) {
+    widths.push(textWidth(name));
+  }
+  for (const row of rows) {
+    while (row.length < head.length) {
+      row.push(ownText(""));
+    }
+    for (let index = 0; index < row.length; index++) {
+      const width = textWidth(row[index]);
+      if (width > widths[index]) {
+        widths[index] = width;
+      }
+    }
+  }
+  const lines: string[] = [drawRule(widths, "┌", "┬", "┐\n"), drawCells(widths, head), drawRule(widths, "├", "┼", "┤\n")];
+  for (const row of rows) {
+    lines.push(drawCells(widths, row));
+  }
+  lines.push(drawRule(widths, "└", "┴", "┘"));
+  const result = joinTexts(lines, "");
+  for (const row of rows) {
+    for (const cell of row) {
+      free(cell);
+    }
+    free(row);
+  }
+  free(rows);
+  free(widths);
+  return result;
+}

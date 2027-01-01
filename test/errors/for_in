@@ -1,6 +1,6 @@
 #write test.ts {
-for (const a in b) {}
+for (const a in 5) {}
 #}
 #check errors {
-test.ts:1:14: error: for...in is not supported yet
+test.ts:1:17: error: this needs an object, not 'number'
 #}

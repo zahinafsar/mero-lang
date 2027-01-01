@@ -1,0 +1,8 @@
+Ann is 30 years, 100% extra
+4 1.5 3 [ 1 ]
+100% 5 50% off
+Point { x: 1, y: 2, label: 'p' } Empty {} [ Point { x: 1, y: 2, label: 'p' } ] { point: Point { x: 1, y: 2, label: 'p' } } <n> 1,2,3 [object Object] 1,2
+{ a: { b: { c: [Object] } } } [ [ [ [Array] ] ] ] { f: [Function: f], g: undefined, h: null }
+[ 1.5, -0, NaN ] [ 'a', 'b' ] [ undefined, null ] [] {} Set(1) { 'q' } /a+/gi
+[ 1, 'two', true, null, { three: 3 } ] 5 1|two|true||[object Object]
+[ 1 ] plain

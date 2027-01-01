@@ -1,7 +1,7 @@
 #write test.ts {
 const a = [1];
-a.reverse();
+a.backwards();
 #}
 #check errors {
-test.ts:2:3: error: 'reverse' on 'number[]' is not supported yet
+test.ts:2:3: error: 'backwards' on 'number[]' is not supported yet
 #}

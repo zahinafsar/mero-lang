@@ -127,7 +127,7 @@ console.log(x, name, first, third, a, b);
 1 start 10 30 2 1
 ```
 
-It also works in parameters and in `for...of`. `...rest` collects what is left into a new array or object, which you have to free.
+It also works in parameters and in `for...of`. A default, as in `const { size = 10 } = options`, is used when the value is `undefined`. `...rest` collects what is left into a new array or object, which you have to free.
 
 ## Enums
 
@@ -155,6 +155,47 @@ console.log(color, Mode.Dark);
 
 A number does not convert to an enum by itself, and looking up a name with `Color[1]` is not supported.
 
+## Objects as dictionaries
+
+A `Record<string, T>` holds any number of names:
+
+```ts
+using labels: Record<string, number> = { red: 1 };
+labels["blue"] = 2;
+delete labels.red;
+for (const name in labels) {
+  console.log(name, labels[name]);
+}
+console.log("red" in labels, labels);
+```
+
+```text
+blue 2
+false { blue: 2 }
+```
+
+Reading a name that is not there gives `undefined`, so check it or use `??`. A [`Map`](../collections/) also takes keys that are not text.
+
+## Object functions
+
+```ts
+using point = { x: 1, y: 2 };
+using names = Object.keys(point);
+using copy = structuredClone(point);
+console.log(names, copy);
+for (const [name, value] of Object.entries(point)) {
+  console.log(name, value);
+}
+```
+
+```text
+[ 'x', 'y' ] { x: 1, y: 2 }
+x 1
+y 2
+```
+
+`Object.keys`, `values`, `entries`, `assign`, `fromEntries`, `groupBy`, `hasOwn` and `is` work. So do the operators `in` and `for...in`.
+
 ## Not supported yet
 
-Optional methods (`save?(): void`), printing a whole object, and default values in destructuring.
+Optional methods (`save?(): void`), getters in object literals, and `Object.freeze`. Use `readonly` for values that must not change.

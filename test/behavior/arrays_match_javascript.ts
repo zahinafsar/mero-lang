@@ -1,0 +1,34 @@
+using arena = createArena();
+const previous = setAllocator(arena);
+defer setAllocator(previous);
+const a: number[] = [5, 1, 4, 2, 3];
+console.log(a.at(0), a.at(-1), a.at(9), a.includes(4), a.includes(4, 3), a.indexOf(2), a.indexOf(9), a.lastIndexOf(3), a.lastIndexOf(5, -5), [NaN].includes(NaN), [NaN].indexOf(NaN));
+console.log(a.find((x) => x > 3), a.find((x) => x > 9), a.findLast((x) => x > 3), a.findLastIndex((x) => x > 3), a.findIndex((x) => x > 3));
+console.log(a.slice().join(), a.slice(1, 3).join(), a.slice(-2).join(), a.slice(3, 1).join(), a.slice(0, -1).join());
+console.log(a.concat([6, 7], 8).join(), a.toReversed().join(), a.toSorted((x, y) => x - y).join(), a.toSorted((x, y) => x - y).join(), a.with(1, 9).join(), a.with(-1, 9).join());
+console.log(a.toSpliced(1, 2).join(), a.toSpliced(1, 0, 7, 8).join(), a.toSpliced(-1).join(), a.toSpliced(1, 2, 7, 8, 9, 10).join());
+console.log(a.reduce((x, y) => x + y), a.reduceRight((x, y) => x * 2 + y), a.reduceRight((t, v) => t + v, "") , a.reduce((t, v) => t + v, 0));
+const b: number[] = [1, 2, 3, 4, 5, 6, 7];
+const gone = b.splice(1, 2);
+console.log(gone.join(), b.join());
+b.splice(1, 0, 10, 11, 12);
+console.log(b.join());
+b.splice(-2, 1, 99, 98);
+console.log(b.join(), b.shift(), b.unshift(7, 8), b.join(), b.pop(), b.push(...[1, 2]), b.join());
+b.splice(2);
+console.log(b.join(), b.reverse().join(), b.length);
+console.log([1, 2, 3, 4, 5].copyWithin(0, 3).join(), [1, 2, 3, 4, 5].copyWithin(1, 0, 3).join(), [1, 2, 3].fill(0, 1).join(), new Array<number>(3).fill(7).join());
+console.log([[1, 2], [3]].flat().join(), [[[1], [2]], [[3]]].flat(2).join(), a.flatMap((x) => [x, x * 10]).join(), a.flatMap((x) => x + 1).join());
+for (const [i, x] of a.entries()) {
+  console.log(i, x);
+}
+console.log([...a.keys()].join(), [...a.values()].join());
+console.log(Array.from(a, (x) => x + 1).join(), Array.from({ length: 4 }, (_, i) => i * i).join(), Array.of(1, 2, 3).join(), Array.from("héy").join("-"), Array.from(new Set([3, 3, 4])).join());
+console.log(["b", "a", "B"].sort().join());
+const empty: number[] = [];
+console.log(empty.pop(), empty.shift(), empty.at(0), empty.find((x) => x === 1), empty.length);
+const words: string[] = ["b", "a", "c"];
+console.log(words.includes("a"), words.indexOf("c"), words.find((w) => w > "a"), words.map((w) => w.toUpperCase()).join("+"), words.map((w) => `<${w}>`).filter((w) => w !== "<a>").join(""));
+console.log(Math.max(...a), Math.min(...a), "the quick fox".split(" ").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" "));
+console.log(words.map((w) => w.repeat(2)).length, words.toSorted().join(), words.toReversed().join(), words.join());
+free(gone);

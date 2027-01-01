@@ -100,9 +100,42 @@ declare class JsonValue {
   toString(): string;
 }
 
+interface Body {
+  json<T>(): Promise<T>;
+}
+
 interface JSON {
   parse(text: string): JsonValue;
   parse<T>(text: string): T;
+}
+
+interface FetchOptions {
+  method?: string;
+  headers?: readonly (readonly [string, string])[] | Record<string, string> | Headers;
+  body?: string;
+  signal?: AbortSignal;
+  timeout?: number;
+  redirects?: number32;
+  bodyLimit?: number;
+  authorities?: string;
+}
+
+declare class FetchResponse {
+  private constructor();
+  readonly status: number32;
+  readonly statusText: string;
+  readonly ok: boolean;
+  readonly url: string;
+  readonly redirected: boolean;
+  readonly headers: Headers;
+  readonly body: string;
+  readonly headerCount: number32;
+  json<T>(): Promise<T>;
+  text(): Promise<string>;
+  header(name: string): string | undefined;
+  headerName(index: number32): string;
+  headerValue(index: number32): string;
+  dispose(): void;
 }
 
 declare module "mero:io" {
@@ -480,16 +513,6 @@ declare module "mero:http" {
     key: string;
   }
 
-  export interface FetchOptions {
-    method?: string;
-    headers?: HeaderList;
-    body?: string;
-    timeout?: number;
-    redirects?: number32;
-    bodyLimit?: number;
-    authorities?: string;
-  }
-
   export class Request {
     private constructor();
     readonly method: string;
@@ -521,23 +544,10 @@ declare module "mero:http" {
     dispose(): void;
   }
 
-  export class FetchResponse {
-    private constructor();
-    readonly status: number32;
-    readonly ok: boolean;
-    readonly body: string;
-    readonly headerCount: number32;
-    header(name: string): string | undefined;
-    headerName(index: number32): string;
-    headerValue(index: number32): string;
-    dispose(): void;
-  }
-
   export function json(body: string, status?: number32): Response;
   export function html(body: string, status?: number32): Response;
   export function serve(options: ServeOptions, handler: (request: Request) => Promise<Response>): Server;
   export function serveSecure(options: SecureServeOptions, handler: (request: Request) => Promise<Response>): Server;
-  export function fetch(url: string, options?: FetchOptions): Promise<FetchResponse>;
 }
 
 declare module "mero:crypto" {

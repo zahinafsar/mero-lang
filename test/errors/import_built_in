@@ -1,0 +1,6 @@
+#write test.ts {
+import { fetch } from "mero:http";
+#}
+#check errors {
+test.ts:1:10: error: 'fetch' is built in, so it needs no import
+#}

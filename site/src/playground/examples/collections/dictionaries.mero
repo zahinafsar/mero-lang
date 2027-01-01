@@ -1,0 +1,9 @@
+using labels: Record<string, number> = { red: 1 };
+labels["blue"] = 2;
+delete labels.red;
+for (const name in labels) {
+  console.log(name, labels[name]);
+}
+
+using title = "  hello ".trim().toUpperCase().padStart(8, ".");
+console.log(title, labels);

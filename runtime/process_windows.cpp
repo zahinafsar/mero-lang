@@ -4,6 +4,7 @@
 
 #include "platform.hpp"
 #include "system.hpp"
+#include "text.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -64,7 +65,7 @@ Array *createPermanentTexts(const std::vector<std::string> &values) {
     fail("out of memory", librarySite());
   }
   for (size_t index = 0; index < values.size(); index++) {
-    texts[index] = staticText(_strdup(values[index].c_str()));
+    texts[index] = packText(staticText(_strdup(values[index].c_str())));
   }
   int64_t length = static_cast<int64_t>(values.size());
   *array = {reinterpret_cast<char *>(texts), length, length, nullptr};
@@ -75,7 +76,7 @@ std::vector<std::string> readTexts(const Array *array) {
   std::vector<std::string> result;
   const auto *texts = reinterpret_cast<const Text *>(array->data);
   for (int64_t index = 0; index < array->length; index++) {
-    result.emplace_back(texts[index].data, static_cast<size_t>(texts[index].length));
+    result.emplace_back(texts[index].data, static_cast<size_t>(bytesOf(texts[index].length)));
   }
   return result;
 }
@@ -327,7 +328,7 @@ Array *mero_list_variables() {
   Array *array = createArray(static_cast<int64_t>(names.size()), sizeof(Text), false, librarySite());
   auto *texts = reinterpret_cast<Text *>(array->data);
   for (size_t index = 0; index < names.size(); index++) {
-    texts[index] = staticText(_strdup(names[index].c_str()));
+    texts[index] = packText(staticText(_strdup(names[index].c_str())));
   }
   return array;
 }

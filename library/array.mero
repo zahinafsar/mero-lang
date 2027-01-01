@@ -1,0 +1,477 @@
+declare function trunc(value: number): number;
+
+function startOf(position: number, length: number): number {
+  const start = trunc(position);
+  if (start !== start) {
+    return 0;
+  }
+  if (start < 0) {
+    if (start + length < 0) {
+      return 0;
+    }
+    return start + length;
+  }
+  if (start > length) {
+    return length;
+  }
+  return start;
+}
+
+export function getAt<T>(list: Slice<T>, index: number): T | undefined {
+  let position = trunc(index);
+  if (position !== position) {
+    position = 0;
+  }
+  if (position < 0) {
+    position += list.length;
+  }
+  if (position < 0 || position >= list.length) {
+    return undefined;
+  }
+  return list[position];
+}
+
+export function includes<T>(list: Slice<T>, wanted: T, from: number = 0): boolean {
+  for (let index: number32 = number32(startOf(from, list.length)); index < list.length; index++) {
+    if (sameValue(list[index], wanted)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function indexOf<T>(list: Slice<T>, wanted: T, from: number = 0): number {
+  for (let index: number32 = number32(startOf(from, list.length)); index < list.length; index++) {
+    if (list[index] === wanted) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+export function lastIndexOf<T>(list: Slice<T>, wanted: T, from: number = Infinity): number {
+  let index = trunc(from);
+  if (index !== index) {
+    index = 0;
+  }
+  if (index < 0) {
+    index += list.length;
+  }
+  if (index > list.length - 1) {
+    index = list.length - 1;
+  }
+  for (; index >= 0; index--) {
+    if (list[index] === wanted) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+export function find<T, R>(list: Slice<T>, test: (value: T, index: number, list: Slice<T>) => R): T | undefined {
+  for (let index: number32 = 0; index < list.length; index++) {
+    const value = list[index];
+    if (test(value, index, list)) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+export function findLast<T, R>(list: Slice<T>, test: (value: T, index: number, list: Slice<T>) => R): T | undefined {
+  for (let index = list.length - 1; index >= 0; index--) {
+    const value = list[index];
+    if (test(value, index, list)) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+export function findLastIndex<T, R>(list: Slice<T>, test: (value: T, index: number, list: Slice<T>) => R): number {
+  for (let index = list.length - 1; index >= 0; index--) {
+    if (test(list[index], index, list)) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+export function reduceFirst<T>(list: Slice<T>, join: (total: T, value: T, index: number, list: Slice<T>) => T): T {
+  if (list.length === 0) {
+    throw new TypeError("Reduce of empty array with no initial value");
+  }
+  let total = list[0];
+  for (let index: number32 = 1; index < list.length; index++) {
+    total = join(total, list[index], index, list);
+  }
+  return total;
+}
+
+export function reduceLast<T>(list: Slice<T>, join: (total: T, value: T, index: number, list: Slice<T>) => T): T {
+  if (list.length === 0) {
+    throw new TypeError("Reduce of empty array with no initial value");
+  }
+  let total = list[list.length - 1];
+  for (let index = list.length - 2; index >= 0; index--) {
+    total = join(total, list[index], index, list);
+  }
+  return total;
+}
+
+export function reduceRight<T, R>(
+  list: Slice<T>,
+  join: (total: R, value: T, index: number, list: Slice<T>) => R,
+  start: R,
+): R {
+  let total = start;
+  for (let index = list.length - 1; index >= 0; index--) {
+    total = join(total, list[index], index, list);
+  }
+  return total;
+}
+
+export function reduceTexts<T>(
+  list: Slice<T>,
+  join: (total: string, value: T, index: number, list: Slice<T>) => string,
+  start: string,
+  isOwner: boolean = false,
+): string {
+  let total = start;
+  for (let index = list.length - 1; index >= 0; index--) {
+    const next = join(total, list[index], index, list);
+    if (isOwner && index < list.length - 1) {
+      free(total);
+    }
+    total = next;
+  }
+  if (isOwner && list.length === 0) {
+    return String(start);
+  }
+  return total;
+}
+
+export function slice<T>(list: Slice<T>, start: number = 0, end: number = Infinity): T[] {
+  const from = startOf(start, list.length);
+  const to = startOf(end, list.length);
+  if (to <= from) {
+    return [];
+  }
+  return [...list.view(from, to)];
+}
+
+export function removeFirst<T>(list: T[]): T | undefined {
+  if (list.length === 0) {
+    return undefined;
+  }
+  const first = list[0];
+  for (let index: number32 = 1; index < list.length; index++) {
+    list[index - 1] = list[index];
+  }
+  list.pop();
+  return first;
+}
+
+export function removeLast<T>(list: T[]): T | undefined {
+  if (list.length === 0) {
+    return undefined;
+  }
+  return list.pop();
+}
+
+export function addAll<T>(list: T[], others: Slice<T>): number {
+  const count = others.length;
+  for (let index: number32 = 0; index < count; index++) {
+    list.push(others[index]);
+  }
+  return list.length;
+}
+
+export function addFirst<T>(list: T[], values: Slice<T>): number {
+  const count = values.length;
+  if (count === 0) {
+    return list.length;
+  }
+  const length = list.length;
+  for (let index: number32 = 0; index < count; index++) {
+    list.push(values[index]);
+  }
+  for (let index = length - 1; index >= 0; index--) {
+    list[index + count] = list[index];
+  }
+  for (let index: number32 = 0; index < count; index++) {
+    list[index] = values[index];
+  }
+  return list.length;
+}
+
+export function replacePart<T>(list: T[], start: number, count: number, values: Slice<T>): T[] {
+  const length = list.length;
+  const from = startOf(start, length);
+  let removed = trunc(count);
+  if (!(removed > 0)) {
+    removed = 0;
+  }
+  if (removed > length - from) {
+    removed = length - from;
+  }
+  const result: T[] = [...list.view(from, from + removed)];
+  const added = values.length;
+  if (added > removed) {
+    for (let index = length - (added - removed); index < length; index++) {
+      if (index >= from + removed) {
+        list.push(list[index]);
+      } else {
+        list.push(values[0]);
+      }
+    }
+    for (let index = length - 1; index >= from + added; index--) {
+      list[index] = list[index - (added - removed)];
+    }
+  } else if (added < removed) {
+    for (let index = from + removed; index < length; index++) {
+      list[index - (removed - added)] = list[index];
+    }
+    for (let index = added; index < removed; index++) {
+      list.pop();
+    }
+  }
+  for (let index = 0; index < added; index++) {
+    list[from + index] = values[index];
+  }
+  return result;
+}
+
+export function withPart<T>(list: Slice<T>, start: number, count: number, values: Slice<T>): T[] {
+  const result: T[] = [...list];
+  free(replacePart(result, start, count, values));
+  return result;
+}
+
+export function withValue<T>(list: Slice<T>, index: number, value: T): T[] {
+  let position = trunc(index);
+  if (position !== position) {
+    position = 0;
+  }
+  if (position < 0) {
+    position += list.length;
+  }
+  if (position < 0 || position >= list.length) {
+    throw new RangeError(`Invalid index : ${position}`);
+  }
+  const result: T[] = [...list];
+  result[position] = value;
+  return result;
+}
+
+export function reverse<S, T>(list: S): S {
+  let start = 0;
+  let end = list.length - 1;
+  while (start < end) {
+    const value = list[start];
+    list[start] = list[end];
+    list[end] = value;
+    start++;
+    end--;
+  }
+  return list;
+}
+
+export function toReversed<T>(list: Slice<T>): T[] {
+  const result: T[] = [...list];
+  reverse<T[], T>(result);
+  return result;
+}
+
+export function fill<S, T>(list: S, value: T, start: number = 0, end: number = Infinity): S {
+  const to = startOf(end, list.length);
+  for (let index = startOf(start, list.length); index < to; index++) {
+    list[index] = value;
+  }
+  return list;
+}
+
+export function copyWithin<S, T>(list: S, target: number, start: number = 0, end: number = Infinity): S {
+  const to = startOf(target, list.length);
+  const from = startOf(start, list.length);
+  let count = startOf(end, list.length) - from;
+  if (count > list.length - to) {
+    count = list.length - to;
+  }
+  if (from < to) {
+    for (let index = count - 1; index >= 0; index--) {
+      list[to + index] = list[from + index];
+    }
+  } else {
+    for (let index = 0; index < count; index++) {
+      list[to + index] = list[from + index];
+    }
+  }
+  return list;
+}
+
+export function flat<U, T>(list: Slice<U>): T[] {
+  const result: T[] = [];
+  for (const part of list) {
+    for (const value of part) {
+      result.push(value);
+    }
+  }
+  return result;
+}
+
+export function flatMixed<U, T>(list: Slice<U>): T[] {
+  const result: T[] = [];
+  for (const part of list) {
+    if (Array.isArray(part)) {
+      for (const value of part) {
+        result.push(value);
+      }
+    } else {
+      result.push(part);
+    }
+  }
+  return result;
+}
+
+export function joined<T>(list: T[]): T[] {
+  return list;
+}
+
+export function resize<T>(list: T[], length: number): void {
+  if (!(length >= 0 && length === trunc(length) && length <= 4294967295)) {
+    throw new RangeError("Invalid array length");
+  }
+  if (length > list.length) {
+    throw new RangeError("setting a longer length would leave holes, so push the values instead");
+  }
+  while (list.length > length) {
+    list.pop();
+  }
+}
+
+export function emptyList(length: number): undefined[] {
+  return new Array<undefined>(length);
+}
+
+export function filled<T>(length: number, value: T): T[] {
+  const result: T[] = [];
+  for (let index = 0; index < length; index++) {
+    result.push(value);
+  }
+  return result;
+}
+
+export function groupList<T, K>(list: Slice<T>, pick: (value: T, index: number) => K): Map<K, T[]> {
+  const result = new Map<K, T[]>();
+  for (let index: number32 = 0; index < list.length; index++) {
+    const value = list[index];
+    const key = pick(value, index);
+    const known = result.get(key);
+    if (known === undefined) {
+      result.set(key, [value]);
+    } else {
+      known.push(value);
+    }
+  }
+  return result;
+}
+
+export class ArrayValues<T> {
+  private list: T[];
+  private position: number = 0;
+  private isOwner: boolean;
+
+  constructor(list: T[], isOwner: boolean) {
+    this.list = list;
+    this.isOwner = isOwner;
+  }
+
+  next(): IteratorResult<T> {
+    if (this.position >= this.list.length) {
+      return { done: true, value: undefined };
+    }
+    this.position++;
+    return { done: false, value: this.list[this.position - 1] };
+  }
+
+  [Symbol.iterator](): ArrayValues<T> {
+    return this;
+  }
+
+  dispose(): void {
+    if (this.isOwner) {
+      free(this.list);
+    }
+  }
+}
+
+export class ArrayEntries<T> {
+  private list: T[];
+  private position: number = 0;
+  private isOwner: boolean;
+
+  constructor(list: T[], isOwner: boolean) {
+    this.list = list;
+    this.isOwner = isOwner;
+  }
+
+  next(): IteratorResult<[number, T]> {
+    if (this.position >= this.list.length) {
+      return { done: true, value: undefined };
+    }
+    this.position++;
+    return { done: false, value: [this.position - 1, this.list[this.position - 1]] };
+  }
+
+  [Symbol.iterator](): ArrayEntries<T> {
+    return this;
+  }
+
+  dispose(): void {
+    if (this.isOwner) {
+      free(this.list);
+    }
+  }
+}
+
+export class ArrayKeys<T> {
+  private list: T[];
+  private position: number = 0;
+  private isOwner: boolean;
+
+  constructor(list: T[], isOwner: boolean) {
+    this.list = list;
+    this.isOwner = isOwner;
+  }
+
+  next(): IteratorResult<number> {
+    if (this.position >= this.list.length) {
+      return { done: true, value: undefined };
+    }
+    this.position++;
+    return { done: false, value: this.position - 1 };
+  }
+
+  [Symbol.iterator](): ArrayKeys<T> {
+    return this;
+  }
+
+  dispose(): void {
+    if (this.isOwner) {
+      free(this.list);
+    }
+  }
+}
+
+export function keysOf<T>(list: T[], isOwner: boolean): ArrayKeys<T> {
+  return new ArrayKeys<T>(list, isOwner);
+}
+
+export function valuesOf<T>(list: T[], isOwner: boolean): ArrayValues<T> {
+  return new ArrayValues<T>(list, isOwner);
+}
+
+export function entriesOf<T>(list: T[], isOwner: boolean): ArrayEntries<T> {
+  return new ArrayEntries<T>(list, isOwner);
+}

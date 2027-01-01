@@ -5,12 +5,57 @@ namespace mero {
 inline const char *preludePath = "<built-in>";
 
 inline const char *preludeSource = R"mero(
+
+export type TemplateStringsArray = readonly string[];
+
 export class Error {
   name: string = "Error";
   readonly message: string;
 
   constructor(message: string = "") {
     this.message = copyErrorText(message);
+  }
+}
+
+export class TypeError extends Error {
+  constructor(message: string = "") {
+    super(message);
+    this.name = "TypeError";
+  }
+}
+
+export class RangeError extends Error {
+  constructor(message: string = "") {
+    super(message);
+    this.name = "RangeError";
+  }
+}
+
+export class SyntaxError extends Error {
+  constructor(message: string = "") {
+    super(message);
+    this.name = "SyntaxError";
+  }
+}
+
+export class ReferenceError extends Error {
+  constructor(message: string = "") {
+    super(message);
+    this.name = "ReferenceError";
+  }
+}
+
+export class URIError extends Error {
+  constructor(message: string = "") {
+    super(message);
+    this.name = "URIError";
+  }
+}
+
+export class EvalError extends Error {
+  constructor(message: string = "") {
+    super(message);
+    this.name = "EvalError";
   }
 }
 
@@ -295,6 +340,119 @@ export class Map<K, V> {
     free(this.hashes);
     free(this.slots);
   }
+}
+
+export class Dictionary<V> {
+  private items: Map<string, V> = new Map<string, V>();
+  private numbers: number = 0;
+
+  read(key: string): V | undefined {
+    return this.items.get(key);
+  }
+
+  holds(key: string): boolean {
+    return this.items.has(key);
+  }
+
+  put(key: string, value: V): void {
+    const hash = hashValue(key);
+    const found = this.items.find(key, hash);
+    if (found >= 0) {
+      this.items.contents[found] = value;
+      return;
+    }
+    if (indexOfName(key) >= 0) {
+      this.numbers++;
+    }
+    this.items.set(copyName(key), value);
+  }
+
+  copyFrom(other: Dictionary<V>, name: string): void {
+    const found = other.items.find(name, hashValue(name));
+    if (found >= 0) {
+      this.put(name, other.items.contents[found]);
+    }
+  }
+
+  drop(key: string): void {
+    const found = this.items.find(key, hashValue(key));
+    if (found < 0) {
+      return;
+    }
+    const name = this.items.names[found];
+    if (indexOfName(name) >= 0) {
+      this.numbers--;
+    }
+    this.items.delete(name);
+    free(name);
+  }
+
+  order(): string[] {
+    const result: string[] = [];
+    if (this.numbers > 0) {
+      for (const name of this.items.keys()) {
+        if (indexOfName(name) >= 0) {
+          result.push(name);
+        }
+      }
+      result.sort((left, right) => indexOfName(left) - indexOfName(right));
+    }
+    for (const name of this.items.keys()) {
+      if (this.numbers === 0 || indexOfName(name) < 0) {
+        result.push(name);
+      }
+    }
+    return result;
+  }
+
+  contents(): V[] {
+    const result: V[] = [];
+    const names = this.order();
+    for (const name of names) {
+      result.push(this.items.contents[this.items.find(name, hashValue(name))]);
+    }
+    free(names);
+    return result;
+  }
+
+  pairs(): [string, V][] {
+    const result: [string, V][] = [];
+    const names = this.order();
+    for (const name of names) {
+      result.push([name, this.items.contents[this.items.find(name, hashValue(name))]]);
+    }
+    free(names);
+    return result;
+  }
+
+  dispose(): void {
+    for (const name of this.items.keys()) {
+      free(name);
+    }
+    free(this.items);
+  }
+}
+
+function indexOfName(name: string): number {
+  if (name.length === 0 || name.length > 10 || (name.length > 1 && name.charCodeAt(0) === 48)) {
+    return -1;
+  }
+  let result = 0;
+  for (let position = 0; position < name.length; position++) {
+    const code = name.charCodeAt(position);
+    if (code < 48 || code > 57) {
+      return -1;
+    }
+    result = result * 10 + code - 48;
+  }
+  if (result > 4294967294) {
+    return -1;
+  }
+  return result;
+}
+
+function copyName(name: string): string {
+  return `${name}`;
 }
 
 export class SetEntries<T> {

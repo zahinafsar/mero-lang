@@ -1,6 +1,6 @@
 #write test.ts {
-const a = [..."abc"];
+const a = [...5];
 #}
 #check errors {
-test.ts:1:15: error: a string cannot be spread, use split("") first
+test.ts:1:15: error: only arrays can be spread here, not 'number'
 #}

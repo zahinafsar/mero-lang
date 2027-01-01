@@ -1,4 +1,5 @@
 #include "codegen.hpp"
+#include "ownership.hpp"
 
 #include <cmath>
 #include <functional>
@@ -616,19 +617,6 @@ private:
     return type.shape->canonical->isDynamic;
   }
 
-  static Type underlying(Type type) {
-    if (std::optional<Type> base = literalBase(type)) {
-      return *base;
-    }
-    if (type.kind != TypeKind::Enum) {
-      return type;
-    }
-    if (type.enumeration->isText) {
-      return Type::String;
-    }
-    return Type::Number32;
-  }
-
   static bool isMixed(Type type) {
     return (type.kind == TypeKind::Union && !literalBase(type)) || isNullish(type) || type == Type::Never;
   }
@@ -1009,6 +997,9 @@ private:
           length = builder.getInt64(owner.alternatives->members.size());
         } else {
           length = emitElements(value, owner, member.span).length;
+          if (owner == Type::String && !program.isLibrary(member.span.file)) {
+            length = textUnits(value);
+          }
         }
         emitStore(emitConversion(emitNatural(length, Type::Number), Type::Number, member.type, member.span), storage,
                   member.type);
@@ -1556,7 +1547,7 @@ private:
     for (const char *name : {"name", "message"}) {
       llvm::Value *text = emitLoad(fieldAddress(error, type, name), Type::String, fieldTag);
       arguments.push_back(builder.CreateExtractValue(text, 0));
-      arguments.push_back(builder.CreateExtractValue(text, 1));
+      arguments.push_back(textBytes(text));
     }
     for (const char *name : {"%line", "%column"}) {
       arguments.push_back(emitLoad(fieldAddress(error, type, name), Type::Number32, fieldTag));
@@ -1878,11 +1869,19 @@ private:
 
   void emitNative(const FunctionStatement &function, llvm::Function *lowered) {
     lowered->addFnAttr(llvm::Attribute::AlwaysInline);
+    bool isPacked = options.sources[function.span.file].path == "<mero:text>";
     std::vector<llvm::Value *> arguments;
     for (unsigned index = 0; index < function.parameters.size(); index++) {
       llvm::Value *value = lowered->getArg(index);
       Type type = function.parameters[index].type;
-      if (type == Type::String || type.kind == TypeKind::Slice) {
+      if (type == Type::String) {
+        arguments.push_back(builder.CreateExtractValue(value, 0));
+        if (isPacked) {
+          arguments.push_back(builder.CreateExtractValue(value, 1));
+        } else {
+          arguments.push_back(textBytes(value));
+        }
+      } else if (type.kind == TypeKind::Slice) {
         arguments.push_back(builder.CreateExtractValue(value, 0));
         arguments.push_back(builder.CreateExtractValue(value, 1));
       } else if (type.kind == TypeKind::Function) {
@@ -1893,6 +1892,10 @@ private:
       } else {
         arguments.push_back(value);
       }
+    }
+    if (function.name == "isPlainText") {
+      builder.CreateRet(hasPlainText(lowered->getArg(0)));
+      return;
     }
     if (function.name == "jsonSchema") {
       builder.CreateRet(emitString(program.jsonSchema));
@@ -1920,6 +1923,8 @@ private:
       builder.CreateRetVoid();
     } else if (type == Type::Boolean) {
       builder.CreateRet(builder.CreateICmpNE(value, builder.getInt32(0)));
+    } else if (type == Type::String && !isPacked && function.name != "inputLine") {
+      builder.CreateRet(packText(value));
     } else {
       builder.CreateRet(value);
     }
@@ -1941,16 +1946,26 @@ private:
     }
   }
 
-  static const Expression &withoutCasts(const Expression &expression) {
-    const Expression *plain = &expression;
-    while (plain->kind == ExpressionKind::Cast) {
-      plain = static_cast<const CastExpression &>(*plain).operand.get();
+  static bool isWrittenRecord(const Expression &expression) {
+    if (expression.kind != ExpressionKind::Call) {
+      return false;
     }
-    return *plain;
+    const auto &call = static_cast<const CallExpression &>(expression);
+    if (call.function == nullptr || call.function->owner != nullptr) {
+      return false;
+    }
+    if (call.function->name.starts_with("createRecord<")) {
+      return true;
+    }
+    return (call.function->name.starts_with("withEntry<") || call.function->name.starts_with("withEntries<")) &&
+           isWrittenRecord(withoutCasts(*call.arguments[0]));
   }
 
   static bool isWritten(const Expression &expression) {
     const Expression &plain = withoutCasts(expression);
+    if (isWrittenRecord(plain)) {
+      return true;
+    }
     if (plain.kind == ExpressionKind::Object || ownsTemporary(plain) || ownsArray(plain)) {
       return true;
     }
@@ -1960,6 +1975,23 @@ private:
     const std::vector<ExpressionPointer> &elements = static_cast<const ArrayExpression &>(plain).elements;
     return std::any_of(elements.begin(), elements.end(),
                        [](const ExpressionPointer &element) { return isWritten(*element); });
+  }
+
+  void freeList(llvm::Value *array, const Expression &expression, bool isDeep) {
+    if (isDeep) {
+      std::string name = "mero_free_lists";
+      if (*expression.type.element == Type::String) {
+        name = "mero_free_texts";
+      }
+      callRuntimeAt(name, builder.getVoidTy(), {array}, expression.span);
+    }
+    emitFree(array, expression.type, expression.span);
+  }
+
+  llvm::Value *keepText(llvm::Value *view, Span span) {
+    llvm::Value *copy =
+        callRuntimeAt("mero_text_at", stringType, {builder.CreateExtractValue(view, 0), textBytes(view)}, span);
+    return createPair(builder.CreateExtractValue(copy, 0), builder.CreateExtractValue(view, 1));
   }
 
   void freePart(llvm::Value *value, Type type, const Expression &expression) {
@@ -2020,9 +2052,45 @@ private:
         plain = static_cast<const CastExpression &>(*plain).operand.get();
       }
       bool isHandled = plain->kind == ExpressionKind::Array && static_cast<const ArrayExpression &>(*plain).isTemporary;
+      if (index == 0 && (function.returnsFirst || function.keepsFirst)) {
+        continue;
+      }
       bool isOwned = ownsTemporary(*plain) || (ownsArray(*plain) && argument.type.kind == TypeKind::Array);
+      if (argument.type.kind == TypeKind::Slice && ownsArray(*plain) && viewedArrays.contains(plain)) {
+        bool isDeep = index == 0 && function.consumesElements && ownsElements(*plain);
+        addFinisher(finishers, [this, array = viewedArrays.at(plain), plain, isDeep]() {
+          freeList(array, *plain, isDeep);
+        });
+        continue;
+      }
+      if (index >= function.keepsFrom) {
+        continue;
+      }
+      if (function.keepsElements && ownsArray(*plain) && argument.type.kind == TypeKind::Array) {
+        addFinisher(finishers, [this, value = values[index], &argument]() {
+          emitFree(value, argument.type, argument.span);
+        });
+        continue;
+      }
       bool isReleased = index < function.parameters.size() && function.parameters[index].isBorrowed;
-      if (plain->kind == ExpressionKind::Object && argument.type == plain->type && !isReleased) {
+      bool isLiteral = plain->kind == ExpressionKind::Array || isWrittenRecord(*plain);
+      if (isLiteral && argument.type.kind == TypeKind::Union && !isHandled && !isReleased) {
+        addFinisher(finishers, [this, value = values[index], &argument]() { freePart(value, argument.type, argument); });
+        continue;
+      }
+      if (isWrittenRecord(*plain) && !isReleased) {
+        addFinisher(finishers, [this, value = values[index], plain]() { freeWritten(value, *plain); });
+        continue;
+      }
+      bool isOptional = program.isLibrary(function.span.file) && argument.type.kind == TypeKind::Union;
+      bool isCreated = plain->kind == ExpressionKind::New &&
+                       !static_cast<const NewExpression &>(*plain).isCached && plain->type.kind == TypeKind::Object &&
+                       argument.type == plain->type && options.sources[file].path == "<mero:object>";
+      if (isCreated) {
+        addFinisher(finishers, [this, value = values[index], plain]() { emitFree(value, plain->type, plain->span); });
+        continue;
+      }
+      if (plain->kind == ExpressionKind::Object && (argument.type == plain->type || isOptional) && !isReleased) {
         addFinisher(finishers, [this, value = values[index], plain]() { freeWritten(value, *plain); });
       } else if (isOwned && !isHandled && !isReleased) {
         addFinisher(finishers, [this, value = values[index], &argument, plain]() {
@@ -2284,9 +2352,14 @@ private:
     case StatementKind::Label:
       emitLabel(static_cast<const LabelStatement &>(statement));
       return;
-    case StatementKind::Expression:
-      emitExpression(*static_cast<const ExpressionStatement &>(statement).expression);
+    case StatementKind::Expression: {
+      const Expression &expression = *static_cast<const ExpressionStatement &>(statement).expression;
+      llvm::Value *value = emitExpression(expression);
+      if (expression.kind == ExpressionKind::Call && (ownsTemporary(expression) || ownsArray(expression))) {
+        emitFree(value, expression.type, expression.span);
+      }
       return;
+    }
     case StatementKind::Variable:
       emitVariables(static_cast<const VariableStatement &>(statement));
       return;
@@ -2530,7 +2603,7 @@ private:
     }
     if (type == Type::String) {
       return callRuntime("mero_hash_text", builder.getInt64Ty(),
-                         {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)});
+                         {builder.CreateExtractValue(value, 0), textBytes(value)});
     }
     if (type == Type::Number || type == Type::Float32) {
       value = builder.CreateFPExt(value, builder.getDoubleTy());
@@ -2616,7 +2689,9 @@ private:
       llvm::Value *width = callRuntime("mero_character_length", builder.getInt64Ty(),
                                        {start, builder.CreateSub(elements.length, index)});
       builder.CreateStore(width, step);
-      builder.CreateStore(createPair(start, width), local);
+      llvm::Value *excess = builder.CreateSub(width, builder.getInt64(1));
+      excess = builder.CreateSelect(builder.CreateICmpULT(excess, builder.getInt64(2)), excess, builder.getInt64(2));
+      builder.CreateStore(createPair(start, builder.CreateOr(width, builder.CreateShl(excess, 32))), local);
     } else {
       llvm::Value *address = builder.CreateInBoundsGEP(lowerType(*type.element), elements.data, index);
       emitStore(emitLoad(address, *type.element, elementTag), local, *type.element);
@@ -2637,6 +2712,25 @@ private:
     builder.SetInsertPoint(endBlock);
     emitCleanups(scopes.size() - 1);
     scopes.pop_back();
+  }
+
+  llvm::Value *textBytes(llvm::Value *text) {
+    return builder.CreateAnd(builder.CreateExtractValue(text, 1), builder.getInt64(0xFFFFFFFF));
+  }
+
+  llvm::Value *textUnits(llvm::Value *text) {
+    return builder.CreateSub(textBytes(text), builder.CreateLShr(builder.CreateExtractValue(text, 1), 32));
+  }
+
+  llvm::Value *packText(llvm::Value *text) {
+    llvm::Value *data = builder.CreateExtractValue(text, 0);
+    return createPair(data, callRuntime("mero_pack_text", builder.getInt64Ty(), {data, builder.CreateExtractValue(text, 1)}));
+  }
+
+  llvm::Value *packPart(llvm::Value *part, llvm::Value *whole) {
+    llvm::Value *data = builder.CreateExtractValue(part, 0);
+    return createPair(
+        data, callRuntime("mero_pack_part", builder.getInt64Ty(), {data, builder.CreateExtractValue(part, 1), whole}));
   }
 
   llvm::Value *createPair(llvm::Value *data, llvm::Value *length) {
@@ -2697,6 +2791,9 @@ private:
     }
     llvm::Value *data = builder.CreateExtractValue(object, 0);
     emitLiveCheck(data, span);
+    if (type == Type::String) {
+      return {data, textBytes(object)};
+    }
     return {data, builder.CreateExtractValue(object, 1)};
   }
 
@@ -2817,16 +2914,48 @@ private:
     emitStore(value, emitAddress(place), place.type, tagOf(place));
   }
 
+  llvm::Value *emitCharacter(const IndexExpression &index) {
+    llvm::Value *text = emitExpression(*index.object);
+    Elements elements = emitElements(text, Type::String, index.object->span);
+    llvm::Value *position = emitPosition(*index.index, "an index");
+    if (program.isLibrary(index.span.file)) {
+      emitBounds(position, elements.length, index.span);
+      return createPair(builder.CreateInBoundsGEP(builder.getInt8Ty(), elements.data, position), builder.getInt64(1));
+    }
+    emitBounds(position, textUnits(text), index.span);
+    llvm::BasicBlock *plainBlock = createBlock("plain");
+    llvm::BasicBlock *wideBlock = createBlock("wide");
+    llvm::BasicBlock *endBlock = createBlock("endcharacter");
+    builder.CreateCondBr(hasPlainText(text), plainBlock, wideBlock, llvm::MDBuilder(context).createLikelyBranchWeights());
+    builder.SetInsertPoint(plainBlock);
+    llvm::Value *plain =
+        createPair(builder.CreateInBoundsGEP(builder.getInt8Ty(), elements.data, position), builder.getInt64(1));
+    jumpTo(endBlock);
+    builder.SetInsertPoint(wideBlock);
+    llvm::Value *wide = callRuntime("mero_slice_text", stringType,
+                                    {elements.data, builder.CreateExtractValue(text, 1), position,
+                                     builder.CreateAdd(position, builder.getInt64(1))});
+    jumpTo(endBlock);
+    llvm::PHINode *result = builder.CreatePHI(stringType, 2);
+    result->addIncoming(plain, plainBlock);
+    result->addIncoming(wide, wideBlock);
+    return result;
+  }
+
+  llvm::Value *hasPlainText(llvm::Value *text) {
+    return builder.CreateICmpULT(builder.CreateExtractValue(text, 1), builder.getInt64(0x100000000));
+  }
+
   llvm::Value *emitIndex(const IndexExpression &index) {
     if (index.object->type.kind == TypeKind::Tuple) {
       return builder.CreateExtractValue(emitExpression(*index.object),
                                         static_cast<unsigned>(index.index->constant->integer));
     }
+    if (index.object->type == Type::String) {
+      return emitCharacter(index);
+    }
     Place place = emitPlace(index);
     llvm::Value *address = emitAddress(place);
-    if (place.objectType == Type::String) {
-      return createPair(address, builder.getInt64(1));
-    }
     return emitLoad(address, index.type, tagOf(place));
   }
 
@@ -2951,57 +3080,6 @@ private:
     }
   }
 
-  static bool isJoined(const Expression &expression) {
-    if (expression.type != Type::String) {
-      return false;
-    }
-    if (expression.kind == ExpressionKind::Template || expression.kind == ExpressionKind::Binary) {
-      return true;
-    }
-    return expression.kind == ExpressionKind::Call &&
-           static_cast<const CallExpression &>(expression).builtin == Builtin::ToString;
-  }
-
-  static bool ownsTemporary(const Expression &expression) {
-    if (isJoined(expression)) {
-      return true;
-    }
-    if (expression.kind == ExpressionKind::Await) {
-      return expression.type == Type::String && static_cast<const AwaitExpression &>(expression).isFresh;
-    }
-    if (expression.kind != ExpressionKind::Call) {
-      return false;
-    }
-    const auto &call = static_cast<const CallExpression &>(expression);
-    if (call.isFresh && call.type == Type::String) {
-      return true;
-    }
-    return call.builtin == Builtin::Join || call.builtin == Builtin::Replace;
-  }
-
-  static bool ownsArray(const Expression &expression) {
-    if (expression.type.kind != TypeKind::Array) {
-      return false;
-    }
-    if (expression.kind == ExpressionKind::Array) {
-      return true;
-    }
-    if (expression.kind == ExpressionKind::Await) {
-      return static_cast<const AwaitExpression &>(expression).isFresh;
-    }
-    if (expression.kind != ExpressionKind::Call) {
-      return false;
-    }
-    const auto &call = static_cast<const CallExpression &>(expression);
-    if (call.isFresh) {
-      return true;
-    }
-    if (call.builtin == Builtin::Sort) {
-      return ownsArray(*call.arguments[0]);
-    }
-    return call.builtin == Builtin::Map || call.builtin == Builtin::Filter || call.builtin == Builtin::Split;
-  }
-
   void releaseTemporaries(const std::vector<Part> &parts) {
     for (const Part &part : parts) {
       if (part.isTemporary) {
@@ -3078,7 +3156,7 @@ private:
     }
     if (type == Type::String) {
       callRuntimeAt("mero_free_string", builder.getVoidTy(),
-                    {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)}, span);
+                    {builder.CreateExtractValue(value, 0), textBytes(value)}, span);
     } else if (type == Type::Allocator) {
       callRuntimeAt("mero_free_arena", builder.getVoidTy(), {value}, span);
     } else if (type.kind == TypeKind::Function) {
@@ -3144,7 +3222,7 @@ private:
     if (call.builtin == Builtin::Join && ownsArray(*call.arguments[0])) {
       temporaryArrays.push_back(nullptr);
       llvm::Value *result = emitPlainBuiltin(call);
-      emitFree(temporaryArrays.back(), call.arguments[0]->type, call.span);
+      freeList(temporaryArrays.back(), *call.arguments[0], ownsElements(*call.arguments[0]));
       temporaryArrays.pop_back();
       return result;
     }
@@ -3152,6 +3230,7 @@ private:
   }
 
   std::vector<llvm::Value *> temporaryArrays;
+  std::unordered_map<const Expression *, llvm::Value *> viewedArrays;
   std::vector<llvm::BasicBlock *> chainExits;
 
   llvm::Value *emitPlainBuiltin(const CallExpression &call) {
@@ -3175,7 +3254,6 @@ private:
     const std::vector<ExpressionPointer> &arguments = call.arguments;
     llvm::Type *nothing = builder.getVoidTy();
     llvm::Type *pointer = builder.getPtrTy();
-    llvm::Type *wide = builder.getInt64Ty();
     if (call.builtin == Builtin::CreateArena) {
       return callRuntimeAt("mero_create_arena", pointer, {}, call.span);
     }
@@ -3199,8 +3277,9 @@ private:
                           emitLoad(fieldAddress(error, type, "%column"), Type::Number32, fieldTag)});
     }
     if (call.builtin == Builtin::CopyErrorText) {
-      return callRuntimeAt("mero_copy_error_text", stringType,
-                           {builder.CreateExtractValue(first, 0), builder.CreateExtractValue(first, 1)}, call.span);
+      llvm::Value *copy = callRuntimeAt("mero_copy_error_text", stringType,
+                                        {builder.CreateExtractValue(first, 0), textBytes(first)}, call.span);
+      return createPair(builder.CreateExtractValue(copy, 0), builder.CreateExtractValue(first, 1));
     }
     if (call.builtin == Builtin::HashValue) {
       llvm::Value *hash = builder.CreateLShr(emitHash(first, type), 32);
@@ -3228,28 +3307,58 @@ private:
       return callRuntimeAt("mero_set_allocator", pointer, {first}, call.span);
     }
 
+    Finishers finishers;
+    bool isOwned = ownsTemporary(*arguments[0]);
+    if (isOwned) {
+      addFinisher(finishers, [this, first, &call]() { emitFree(first, Type::String, call.span); });
+    }
+    llvm::Value *result = emitOperation(call, first, finishers);
+    if (isOwned && isTextView(call)) {
+      result = keepText(result, call.span);
+    }
+    finish(finishers);
+    return result;
+  }
+
+  llvm::Value *emitOperation(const CallExpression &call, llvm::Value *first, Finishers &finishers) {
+    const std::vector<ExpressionPointer> &arguments = call.arguments;
+    Type type = arguments[0]->type;
+    llvm::Type *wide = builder.getInt64Ty();
     std::vector<llvm::Value *> values;
     bool takesPositions = call.builtin == Builtin::Slice || call.builtin == Builtin::View;
     for (size_t index = 1; index < arguments.size(); index++) {
       if (call.builtin == Builtin::CharCodeAt) {
-        values.push_back(emitPosition(*arguments[index], "an index"));
+        values.push_back(emitPosition(*arguments[index], ""));
       } else if (takesPositions || (call.builtin == Builtin::IndexOf && index == 2)) {
         values.push_back(emitPosition(*arguments[index], ""));
       } else {
         llvm::Value *text = emitExpression(*arguments[index]);
+        if (ownsTemporary(*arguments[index])) {
+          addFinisher(finishers, [this, text, &call, index]() {
+            emitFree(text, Type::String, call.arguments[index]->span);
+          });
+        }
         llvm::Value *data = builder.CreateExtractValue(text, 0);
         emitLiveCheck(data, arguments[index]->span);
         values.push_back(data);
-        values.push_back(builder.CreateExtractValue(text, 1));
+        values.push_back(textBytes(text));
       }
     }
     Elements elements = emitElements(first, type, call.span);
+    bool countsUnits = type == Type::String && !program.isLibrary(call.span.file);
+    if (call.builtin == Builtin::CharCodeAt && countsUnits) {
+      return emitUnit(call, first, elements, values[0]);
+    }
     if (call.builtin == Builtin::CharCodeAt) {
       emitBounds(values[0], elements.length, call.span);
       llvm::Value *address = builder.CreateInBoundsGEP(builder.getInt8Ty(), elements.data, values[0]);
       llvm::LoadInst *load = builder.CreateLoad(builder.getInt8Ty(), address);
       load->setMetadata(llvm::LLVMContext::MD_tbaa, elementTag);
       return emitNatural(builder.CreateZExt(load, wide), call.type);
+    }
+    llvm::Value *packed = nullptr;
+    if (type == Type::String) {
+      packed = builder.CreateExtractValue(first, 1);
     }
     std::vector<llvm::Value *> operands = {elements.data, elements.length};
     switch (call.builtin) {
@@ -3267,25 +3376,38 @@ private:
         values.push_back(builder.getInt64(static_cast<uint64_t>(std::numeric_limits<int64_t>::max())));
       }
       operands.insert(operands.end(), values.begin(), values.end());
-      return callRuntime("mero_view", stringType, operands);
+      if (call.builtin == Builtin::Slice && countsUnits) {
+        return callRuntime("mero_slice_text", stringType, {elements.data, packed, values[0], values[1]});
+      }
+      llvm::Value *view = callRuntime("mero_view", stringType, operands);
+      if (call.builtin == Builtin::Slice) {
+        return packPart(view, packed);
+      }
+      return view;
     }
     case Builtin::Trim:
-      return callRuntime("mero_trim", stringType, operands);
+      return packPart(callRuntime("mero_trim", stringType, operands), packed);
     case Builtin::ToNumber:
       return callRuntime("mero_parse_number", builder.getDoubleTy(), operands);
     case Builtin::Split:
       operands.insert(operands.end(), values.begin(), values.end());
+      operands.push_back(builder.getInt32(ownsTemporary(*arguments[0])));
       return callArrayRuntime("mero_split", operands, call.span);
     case Builtin::Replace:
       operands.insert(operands.end(), values.begin(), values.end());
-      return callRuntimeAt("mero_replace", stringType, operands, call.span);
+      return packText(callRuntimeAt("mero_replace", stringType, operands, call.span));
     case Builtin::IndexOf:
     case Builtin::Includes: {
       if (values.size() == 2) {
         values.push_back(builder.getInt64(0));
       }
       operands.insert(operands.end(), values.begin(), values.end());
-      llvm::Value *position = callRuntime("mero_index_of", wide, operands);
+      std::string name = "mero_index_of";
+      if (call.builtin == Builtin::IndexOf && countsUnits) {
+        name = "mero_find_text";
+        operands[1] = packed;
+      }
+      llvm::Value *position = callRuntime(name, wide, operands);
       if (call.builtin == Builtin::Includes) {
         return builder.CreateICmpSGE(position, builder.getInt64(0));
       }
@@ -3313,6 +3435,40 @@ private:
     default:
       throw std::runtime_error("internal compiler error: unexpected built-in function");
     }
+  }
+
+  llvm::Value *emitUnit(const CallExpression &call, llvm::Value *text, const Elements &elements, llvm::Value *index) {
+    llvm::Type *wide = builder.getInt64Ty();
+    bool isWhole = isInteger(call.type);
+    llvm::BasicBlock *plainBlock = createBlock("plain");
+    llvm::BasicBlock *wideBlock = createBlock("wide");
+    llvm::BasicBlock *endBlock = createBlock("endunit");
+    llvm::Value *isInside = builder.CreateICmpULT(index, elements.length);
+    builder.CreateCondBr(builder.CreateAnd(isInside, hasPlainText(text)), plainBlock, wideBlock,
+                         llvm::MDBuilder(context).createLikelyBranchWeights());
+    builder.SetInsertPoint(plainBlock);
+    llvm::LoadInst *load =
+        builder.CreateLoad(builder.getInt8Ty(), builder.CreateInBoundsGEP(builder.getInt8Ty(), elements.data, index));
+    load->setMetadata(llvm::LLVMContext::MD_tbaa, elementTag);
+    llvm::Value *plain = emitNatural(builder.CreateZExt(load, wide), call.type);
+    jumpTo(endBlock);
+    builder.SetInsertPoint(wideBlock);
+    if (isWhole) {
+      emitBounds(index, textUnits(text), call.span);
+    }
+    llvm::Value *unit =
+        callRuntime("mero_unit_at", wide, {elements.data, builder.CreateExtractValue(text, 1), index});
+    llvm::Value *found = emitNatural(unit, call.type);
+    if (!isWhole) {
+      found = builder.CreateSelect(builder.CreateICmpSLT(unit, builder.getInt64(0)),
+                                   llvm::ConstantFP::getNaN(lowerType(call.type)), found);
+    }
+    llvm::BasicBlock *foundBlock = builder.GetInsertBlock();
+    jumpTo(endBlock);
+    llvm::PHINode *result = builder.CreatePHI(lowerType(call.type), 2);
+    result->addIncoming(plain, plainBlock);
+    result->addIncoming(found, foundBlock);
+    return result;
   }
 
   void emitVariables(const VariableStatement &statement) {
@@ -3596,6 +3752,11 @@ private:
       if (cast.isAssertion) {
         return emitAssertion(cast);
       }
+      if (cast.type.kind == TypeKind::Slice && ownsArray(*cast.operand)) {
+        llvm::Value *array = emitExpression(*cast.operand);
+        viewedArrays[cast.operand.get()] = array;
+        return emitConversion(array, cast.operand->type, cast.type, cast.span);
+      }
       return emitConversion(emitExpression(*cast.operand), cast.operand->type, cast.type, cast.span);
     }
     case ExpressionKind::Object:
@@ -3608,7 +3769,12 @@ private:
     case ExpressionKind::Member: {
       const auto &member = static_cast<const MemberExpression &>(expression);
       if (member.object->type.kind == TypeKind::Object) {
-        return readPlace(emitPlace(member));
+        Place place = emitPlace(member);
+        llvm::Value *value = readPlace(place);
+        if (isUnnamedBuiltIn(*member.object) && holdsNothing(expression.type)) {
+          emitFree(place.object, member.object->type, member.object->span);
+        }
+        return value;
       }
       if (isMixed(member.object->type)) {
         return emitUnionProperty(member);
@@ -3622,8 +3788,13 @@ private:
       }
       llvm::Value *object = emitExpression(*member.object);
       llvm::Value *length = emitElements(object, member.object->type, member.span).length;
+      if (member.object->type == Type::String && !program.isLibrary(member.span.file)) {
+        length = textUnits(object);
+      }
       if (ownsArray(*member.object)) {
-        emitFree(object, member.object->type, member.span);
+        freeList(object, *member.object, ownsElements(*member.object));
+      } else if (ownsTemporary(*member.object)) {
+        emitFree(object, Type::String, member.span);
       }
       return emitNatural(length, member.type);
     }
@@ -3660,7 +3831,13 @@ private:
 
   llvm::Value *emitString(const std::string &text) {
     llvm::Constant *data = builder.CreateGlobalString(text);
-    return llvm::ConstantStruct::get(stringType, {data, builder.getInt64(text.size())});
+    int64_t excess = 0;
+    for (char character : text) {
+      auto byte = static_cast<unsigned char>(character);
+      excess += static_cast<int64_t>((byte & 0xC0) == 0x80) - static_cast<int64_t>(byte >= 0xF0);
+    }
+    uint64_t packed = text.size() | static_cast<uint64_t>(std::max<int64_t>(excess, 0)) << 32;
+    return llvm::ConstantStruct::get(stringType, {data, builder.getInt64(packed)});
   }
 
   llvm::Value *emitUnary(const UnaryExpression &unary) {
@@ -3720,8 +3897,8 @@ private:
   }
 
   llvm::Value *emitTextEqual(llvm::Value *left, llvm::Value *right) {
-    llvm::Value *length = builder.CreateExtractValue(right, 1);
-    llvm::Value *otherLength = builder.CreateExtractValue(left, 1);
+    llvm::Value *length = textBytes(right);
+    llvm::Value *otherLength = textBytes(left);
     llvm::Value *sameLength = builder.CreateICmpEQ(otherLength, length);
     if (!llvm::isa<llvm::ConstantInt>(length)) {
       length = otherLength;
@@ -3753,8 +3930,8 @@ private:
       return builder.CreateNot(emitTextEqual(left, right));
     }
     llvm::Value *order = callRuntime("mero_string_compare", builder.getInt32Ty(),
-                                     {builder.CreateExtractValue(left, 0), builder.CreateExtractValue(left, 1),
-                                      builder.CreateExtractValue(right, 0), builder.CreateExtractValue(right, 1)});
+                                     {builder.CreateExtractValue(left, 0), textBytes(left),
+                                      builder.CreateExtractValue(right, 0), textBytes(right)});
     return emitComparison(operation, Type::Number32, order, builder.getInt32(0), span);
   }
 
@@ -4217,7 +4394,7 @@ private:
     if (isError(type)) {
       llvm::Value *message = emitLoad(fieldAddress(object, type, "message"), Type::String, fieldTag);
       callRuntimeAt("mero_free_error_text", builder.getVoidTy(),
-                    {builder.CreateExtractValue(message, 0), builder.CreateExtractValue(message, 1)}, span);
+                    {builder.CreateExtractValue(message, 0), textBytes(message)}, span);
     }
     releaseObject(object, type, span);
   }
@@ -4895,7 +5072,7 @@ private:
     if (call.builtin == Builtin::PointerCopy) {
       llvm::Value *copy = callRuntimeAt(
           "mero_create_text", builder.getPtrTy(),
-          {builder.CreateExtractValue(pointer, 0), builder.CreateExtractValue(pointer, 1)}, call.span);
+          {builder.CreateExtractValue(pointer, 0), textBytes(pointer)}, call.span);
       if (ownsTemporary(*call.arguments[0])) {
         emitFree(pointer, Type::String, call.span);
       }
@@ -4914,7 +5091,7 @@ private:
     if (call.builtin == Builtin::PointerView) {
       return createPair(pointer, count);
     }
-    return callRuntimeAt("mero_text_at", stringType, {pointer, count}, call.span);
+    return packText(callRuntimeAt("mero_text_at", stringType, {pointer, count}, call.span));
   }
 
 #ifndef __EMSCRIPTEN__
@@ -5065,7 +5242,7 @@ private:
     if (argument.type == Type::String) {
       llvm::Value *text = callRuntimeAt(
           "mero_open_text", builder.getPtrTy(),
-          {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)}, argument.span);
+          {builder.CreateExtractValue(value, 0), textBytes(value)}, argument.span);
       addFinisher(finishers, [this, text]() { callRuntime("mero_close_text", builder.getVoidTy(), {text}); });
       return text;
     }
@@ -5152,6 +5329,10 @@ private:
     llvm::Value *returned = builder.CreateCall(functions.at(&function), arguments);
     leaveLibrary(previous);
     llvm::Value *value = splitResult(returned, function.throws);
+    if (function.returnsView && isTextView(call) && ownsTemporary(*call.arguments[0])) {
+      value = keepText(value, call.span);
+      emitFree(values[0], Type::String, call.span);
+    }
     if (isDelayed) {
       delayedFinishers = std::move(finishers);
       return value;
@@ -5180,6 +5361,29 @@ private:
       return nullptr;
     }
     return root;
+  }
+
+  bool isUnnamedBuiltIn(const Expression &expression) const {
+    if (expression.kind != ExpressionKind::New || expression.type.kind != TypeKind::Object ||
+        static_cast<const NewExpression &>(expression).isCached || expression.type.shape->declaration == nullptr) {
+      return false;
+    }
+    static const std::set<std::string> files = {"<mero:url>", "<mero:date>", "<mero:regexp>", "<mero:http>"};
+    size_t file = expression.type.shape->declaration->span.file;
+    return file == program.prelude || files.contains(options.sources[file].path);
+  }
+
+  static bool holdsNothing(Type type) {
+    if (type.kind == TypeKind::Union) {
+      const std::vector<Type> &members = type.alternatives->members;
+      return std::all_of(members.begin(), members.end(), holdsNothing);
+    }
+    return type == Type::Void || type == Type::Boolean || isNullish(type) || isNumeric(type);
+  }
+
+  static bool endsReceiver(const CallExpression &call) {
+    bool isApart = call.type == Type::String || (call.type.kind == TypeKind::Array && holdsNothing(*call.type.element));
+    return holdsNothing(call.type) || (isApart && call.isFresh && !call.function->returnsView);
   }
 
   llvm::Value *emitObjectCall(const CallExpression &call) {
@@ -5212,6 +5416,11 @@ private:
       llvm::Value *object = emitExpression(*member.object);
       delayedCall = outerDelay;
       receiverFinishers = std::exchange(delayedFinishers, std::move(outerFinishers));
+      if (isUnnamedBuiltIn(*member.object) && endsReceiver(call)) {
+        addFinisher(receiverFinishers, [this, object, &member]() {
+          emitFree(object, member.object->type, member.object->span);
+        });
+      }
       std::vector<llvm::Value *> arguments = emitArguments(call.arguments, finishers);
       if (call.callKind == CallKind::Interface) {
         result = emitInterfaceCall(call, member, object, arguments);
@@ -5320,6 +5529,14 @@ private:
     storeHeader(builder.CreateNUWAdd(length, builder.getInt64(1)), array, LengthField);
   }
 
+  static bool freesRejected(const CallExpression &call) {
+    if (call.builtin != Builtin::Filter || call.arguments[1]->kind != ExpressionKind::Function) {
+      return false;
+    }
+    const FunctionStatement &function = *static_cast<const FunctionExpression &>(*call.arguments[1]).function;
+    return function.isExpressionBody && *function.returnType == Type::Boolean && ownsElements(*call.arguments[0]);
+  }
+
   llvm::Value *emitCallbackMethod(const CallExpression &call) {
     const Expression &receiver = *call.arguments[0];
     Type type = receiver.type;
@@ -5341,7 +5558,11 @@ private:
     llvm::Value *created = nullptr;
     if (call.builtin == Builtin::Reduce) {
       state = createTemporary(lowerType(call.type), "accumulator");
-      emitStore(emitExpression(*call.arguments[2]), state, call.type);
+      llvm::Value *start = emitExpression(*call.arguments[2]);
+      if (call.isFresh) {
+        start = keepText(start, call.span);
+      }
+      emitStore(start, state, call.type);
     } else if (call.builtin == Builtin::Some || call.builtin == Builtin::Every) {
       state = createTemporary(builder.getInt1Ty(), "answer");
       builder.CreateStore(builder.getInt1(call.builtin == Builtin::Every), state);
@@ -5394,6 +5615,9 @@ private:
     llvm::Value *result = invoke(callback, arguments);
     Type resultType = callback.signature.result;
     if (call.builtin == Builtin::Reduce) {
+      if (call.isFresh) {
+        emitFree(emitLoad(state, call.type), call.type, call.span);
+      }
       emitStore(result, state, call.type);
       builder.CreateBr(updateBlock);
     } else if (call.builtin == Builtin::ForEach) {
@@ -5407,9 +5631,19 @@ private:
       if (call.builtin == Builtin::Every) {
         isMatch = builder.CreateNot(isMatch);
       }
-      builder.CreateCondBr(isMatch, matchBlock, updateBlock);
+      llvm::BasicBlock *rejectBlock = updateBlock;
+      if (freesRejected(call)) {
+        rejectBlock = createBlock("reject");
+      }
+      builder.CreateCondBr(isMatch, matchBlock, rejectBlock);
       builder.SetInsertPoint(matchBlock);
       if (call.builtin == Builtin::Filter) {
+        if (freesRejected(call)) {
+          builder.SetInsertPoint(rejectBlock);
+          emitFree(value, element, call.span);
+          builder.CreateBr(updateBlock);
+          builder.SetInsertPoint(matchBlock);
+        }
         appendElement(created, value, element, call.span);
         builder.CreateBr(updateBlock);
       } else {
@@ -5827,6 +6061,16 @@ private:
         }
       }
       releaseTemporaries(arguments[index]);
+      const Expression &argument = *call.arguments[index];
+      if (argument.kind == ExpressionKind::Chain && argument.type.kind == TypeKind::Union &&
+          ownsTemporary(*static_cast<const ChainExpression &>(argument).operand)) {
+        const Part &part = arguments[index][0];
+        forEachAlternative(part.value, part.type, [&](Type member, llvm::Value *inner) {
+          if (member == Type::String) {
+            emitFree(inner, member, argument.span);
+          }
+        });
+      }
     }
     llvm::Value *result = callRuntime("mero_print_newline", builder.getVoidTy(), {});
     if (program.usesThreads) {
@@ -5848,7 +6092,7 @@ private:
     if (type == Type::String) {
       builder.CreateCall(
           runtimeFunction("mero_print_string", result, {builder.getPtrTy(), builder.getInt64Ty()}),
-          {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)});
+          {builder.CreateExtractValue(value, 0), textBytes(value)});
       return;
     }
     std::string name = "mero_print_unsigned";

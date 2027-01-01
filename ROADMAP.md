@@ -161,7 +161,10 @@ Release:
 - [ ] Project file, dependencies, lockfile with checksums
 - [ ] Package registry or Git-based packages
 - [ ] Incremental and parallel builds
-- [ ] Decorators, namespaces, `bigint`, symbols, tagged templates
+- [x] JavaScript built-ins: every string, array, number and object method, `Promise.allSettled` and `any`, `fetch`, `URL`
+- [ ] `Intl`, `toLocaleString` and time zones, as a separate library
+- [x] Tagged templates, destructuring defaults, `#private` fields
+- [ ] Decorators, namespaces, `bigint`, symbols
 - [ ] `any`, `unknown`, dynamic objects and runtime type information
 - [ ] Decide what to do about `eval` and npm packages
 - [ ] Run the TypeScript conformance tests and publish the pass rate
@@ -205,7 +208,10 @@ All of these must be true before 1.0:
 ## Known gaps today
 
 - Release builds do not detect use after free, double free or leaks. Test with debug builds
-- `text[0]` and `.length` count UTF-8 bytes, so indexing can split a character outside ASCII
+- A position inside an emoji gives the whole emoji, where JavaScript gives half of one
+- No `Intl`, `toLocaleString` or named time zones
+- No `Uint8Array`, `WeakMap` or `WeakSet`
+- `sort()` without a function works only on strings, and promises have no `.then`, `.catch` or `.finally`. Both differ from JavaScript on purpose
 - `free` releases an array or object but not the values stored in it. Classes can do that in `dispose`
 - A base constructor that calls an overridden method sees the derived fields before they are set
 - Generic code is checked only for the types it is used with, also in the editor
@@ -218,9 +224,10 @@ All of these must be true before 1.0:
 - The warning for missing frees only sees values that never leave their function
 - Panic traces stop at the last `await`
 - Plain `number` is always a 64-bit float. Use `number32` in hot loops
-- `JSON.stringify` does not call `toJSON` on your own classes, and has no replacer
+- `JSON.stringify` takes a list of names but no replacer function
+- `console.log` does not detect an object that contains itself
 - Regular expressions have no `\p{...}`, and some patterns can take extremely long on certain text
-- Promises have no `.then`, `Promise.allSettled` or `Promise.any`, and there are no async generators
+- There are no async generators
 - An error that `catch` received cannot be kept or passed to `reject`, because `catch` frees it
 - HTTP has no HTTP/2, WebSockets, compression or streamed bodies
 - Data races are only found in debug builds, and only in code that ran

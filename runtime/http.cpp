@@ -842,6 +842,15 @@ void mero_leave_idle(uint64_t handle, uint64_t stream) {
   }
 }
 
+void mero_cancel_stream(uint64_t handle) {
+  interruptWatch(reinterpret_cast<Stream *>(handle)->watch, SignalCancelled);
+}
+
+Text mero_status_text(int32_t status) {
+  std::string_view text = reasonOf(status);
+  return {text.data(), static_cast<int64_t>(text.size())};
+}
+
 void mero_wake_idle(uint64_t handle) {
   for (Stream *stream : workerOf(handle).idle) {
     interruptWatch(stream->watch, SignalCancelled);

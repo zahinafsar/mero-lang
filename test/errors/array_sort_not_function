@@ -1,0 +1,6 @@
+#write test.ts {
+[2, 1].sort(1);
+#}
+#check errors {
+test.ts:1:13: error: 'sort' needs a function, not 'number'
+#}

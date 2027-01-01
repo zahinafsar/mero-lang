@@ -23,7 +23,8 @@ Two variables can share one array. A change through one is visible through the o
 | `list[index]` | Reads or changes one value |
 | `list.length` | The number of values |
 | `list.push(value)` | Adds to the end and gives the new length |
-| `list.pop()` | Removes the last value and gives it back |
+| `list.pop()` | Removes the last value and gives it back, or `undefined` if the array is empty |
+| `list.length = 0` | Shortens the array |
 | `list.join(separator)` | Joins the values into a string |
 | `list.view(start, end)` | Looks at part of the array without copying |
 | `new Array<number>(100)` | An array of 100 zeros |
@@ -59,7 +60,7 @@ for (let i: number32 = 0; i < list.length; i++) {
 }
 ```
 
-## Methods that take a function
+## Methods
 
 ```ts
 using prices = [5, 20, 12];
@@ -76,16 +77,23 @@ console.log(doubled.join(), large.join(), total, prices.join());
 
 | Method | What it does |
 |---|---|
-| `map`, `filter` | Make a new array, which you have to free |
+| `map`, `filter`, `slice`, `concat`, `flat`, `flatMap` | Make a new array, which you have to free |
+| `toSorted`, `toReversed`, `toSpliced`, `with` | The same, as changed copies |
+| `sort`, `reverse`, `fill`, `copyWithin` | Change the array itself. `sort` keeps equal values in order |
+| `push`, `pop`, `shift`, `unshift` | Add or remove at the ends |
+| `splice` | Removes and adds in the middle. The removed values are a new array |
+| `find`, `findLast`, `at` | One value, or `undefined` |
+| `findIndex`, `findLastIndex`, `indexOf`, `lastIndexOf` | A position, or `-1` |
+| `includes`, `some`, `every` | `true` or `false` |
 | `forEach` | Runs a function for every value |
-| `reduce` | Combines all values. It needs a starting value |
-| `some`, `every` | Check whether any or all values match |
-| `findIndex` | The position of the first match, or `-1` |
-| `sort` | Sorts the array itself. Equal values keep their order |
+| `reduce`, `reduceRight` | Combine all values |
+| `keys`, `values`, `entries` | For `for...of` |
+
+`Array.from` and `Array.of` make new arrays.
 
 The function lives on the stack, so it costs no memory. In a chain such as `list.map(f).filter(g)`, the arrays in the middle are freed for you.
 
-`sort()` without a function works only on strings.
+`sort()` and `toSorted()` without a function work only on strings. For numbers, JavaScript would put 10 before 9, so Mero asks for a function such as `(a, b) => a - b`.
 
 ## Spread
 

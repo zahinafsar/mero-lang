@@ -330,6 +330,7 @@ struct ObjectEntry {
   Span span;
   std::string name;
   ExpressionPointer value;
+  ExpressionPointer key;
   bool isSpread = false;
   std::set<std::string> excluded;
 };
@@ -606,6 +607,8 @@ enum class FunctionKind {
   Initializer,
 };
 
+struct ReturnStatement;
+
 struct FunctionStatement : Statement {
   explicit FunctionStatement(Span span) : Statement(StatementKind::Function, span), nameSpan(span) {}
 
@@ -641,6 +644,14 @@ struct FunctionStatement : Statement {
   bool isForeign = false;
   bool isVariadic = false;
   bool returnsView = false;
+  bool returnsFirst = false;
+  bool keepsFirst = false;
+  bool consumesElements = false;
+  bool flattens = false;
+  size_t keepsFrom = SIZE_MAX;
+  bool keepsElements = false;
+  bool freesTotals = false;
+  std::vector<const ReturnStatement *> returned;
   bool isGenerator = false;
   bool isAsync = false;
   std::vector<std::unique_ptr<FunctionStatement>> overloads;

@@ -1,15 +1,16 @@
 #write test.ts {
 const a = "abcdef".slice(0, 3);
-console.log(a.charCodeAt(3));
+const code: unumber16 = a.charCodeAt(3);
+console.log(code);
 #}
 #check debug panic {
 panic: index 3 is out of bounds for length 3
-  at test.ts:2:15
+  at test.ts:2:27
 #}
 #check release panic {
 panic: index 3 is out of bounds for length 3
-  at test.ts:2:15
+  at test.ts:2:27
 #}
 #check release-fast stdout {
-100
+65535
 #}

@@ -66,13 +66,218 @@ declare function urlName(): string;
 declare function urlPort(): number;
 declare function urlTarget(): string;
 declare function urlIsSecure(): boolean;
+declare function cancelStream(stream: unumber64): void;
+declare function statusText(status: number32): string;
 declare function wakeIdle(worker: unumber64): void;
 
 export type HeaderList = readonly (readonly [string, string])[];
 
+export class Headers {
+  private names: string[] = [];
+  private contents: string[] = [];
+
+  constructor(init: HeadersInit | undefined = undefined) {
+    if (init === undefined) {
+      return;
+    }
+    const pairs = headerPairs(init);
+    defer free(pairs);
+    for (const [name, value] of pairs) {
+      this.append(name, value);
+    }
+  }
+
+  private find(name: string): number {
+    for (let index = 0; index < this.names.length; index++) {
+      if (sameName(this.names[index], name)) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  append(name: string, value: string): void {
+    if (!isHeader(name, value)) {
+      throw new TypeError("this header has a name or a value that is not allowed");
+    }
+    const found = this.find(name);
+    if (found < 0 || sameName(name, "set-cookie")) {
+      this.insert(name, value);
+      return;
+    }
+    const previous = this.contents[found];
+    this.contents[found] = `${previous}, ${value}`;
+    free(previous);
+  }
+
+  private insert(name: string, value: string): void {
+    const key = lowerName(name);
+    let position = this.names.length;
+    this.names.push(key);
+    this.contents.push(copyText(value));
+    while (position > 0 && this.names[position - 1] > key) {
+      this.names[position] = this.names[position - 1];
+      this.names[position - 1] = key;
+      const moved = this.contents[position];
+      this.contents[position] = this.contents[position - 1];
+      this.contents[position - 1] = moved;
+      position--;
+    }
+  }
+
+  set(name: string, value: string): void {
+    this.delete(name);
+    this.append(name, value);
+  }
+
+  get(name: string): string | null {
+    const found = this.find(name);
+    if (found < 0) {
+      return null;
+    }
+    return this.contents[found];
+  }
+
+  has(name: string): boolean {
+    return this.find(name) >= 0;
+  }
+
+  delete(name: string): void {
+    let found = this.find(name);
+    while (found >= 0) {
+      free(this.names[found]);
+      free(this.contents[found]);
+      for (let index = found; index + 1 < this.names.length; index++) {
+        this.names[index] = this.names[index + 1];
+        this.contents[index] = this.contents[index + 1];
+      }
+      this.names.pop();
+      this.contents.pop();
+      found = this.find(name);
+    }
+  }
+
+  getSetCookie(): string[] {
+    const result: string[] = [];
+    for (let index = 0; index < this.names.length; index++) {
+      if (this.names[index] === "set-cookie") {
+        result.push(this.contents[index]);
+      }
+    }
+    return result;
+  }
+
+  forEach(action: (value: string, name: string) => void): void {
+    for (let index = 0; index < this.names.length; index++) {
+      action(this.contents[index], this.names[index]);
+    }
+  }
+
+  *entries(): Generator<[string, string]> {
+    for (let index = 0; index < this.names.length; index++) {
+      yield [this.names[index], this.contents[index]];
+    }
+  }
+
+  *keys(): Generator<string> {
+    for (let index = 0; index < this.names.length; index++) {
+      yield this.names[index];
+    }
+  }
+
+  *values(): Generator<string> {
+    for (let index = 0; index < this.names.length; index++) {
+      yield this.contents[index];
+    }
+  }
+
+  [Symbol.iterator](): Generator<[string, string]> {
+    return this.entries();
+  }
+
+  dispose(): void {
+    for (const name of this.names) {
+      free(name);
+    }
+    for (const value of this.contents) {
+      free(value);
+    }
+    free(this.names);
+    free(this.contents);
+  }
+}
+
+export type HeadersInit = HeaderList | Dictionary<string> | Headers;
+
+function lowerName(name: string): string {
+  const letters: string[] = [];
+  defer free(letters);
+  let start = 0;
+  for (let index = 0; index < name.length; index++) {
+    const code = name.charCodeAt(index);
+    if (code >= 65 && code <= 90) {
+      letters.push(name.slice(start, index));
+      letters.push("abcdefghijklmnopqrstuvwxyz".slice(code - 65, code - 64));
+      start = index + 1;
+    }
+  }
+  letters.push(name.slice(start));
+  return letters.join("");
+}
+
+function headerPairs(init: HeadersInit): [string, string][] {
+  const result: [string, string][] = [];
+  if (init instanceof Headers) {
+    for (let index = 0; index < init.names.length; index++) {
+      result.push([init.names[index], init.contents[index]]);
+    }
+  } else if (Array.isArray(init)) {
+    for (const [name, value] of init) {
+      result.push([name, value]);
+    }
+  } else {
+    free(result);
+    return init.pairs();
+  }
+  return result;
+}
+
+export class AbortSignal {
+  aborted: boolean = false;
+  private stream: unumber64 = 0;
+
+  throwIfAborted(): void {
+    if (this.aborted) {
+      throw new AbortError();
+    }
+  }
+}
+
+export class AbortError extends Error {
+  constructor(message: string = "This operation was aborted") {
+    super(message);
+    this.name = "AbortError";
+  }
+}
+
+export class AbortController {
+  readonly signal: AbortSignal = new AbortSignal();
+
+  abort(): void {
+    this.signal.aborted = true;
+    if (this.signal.stream !== 0) {
+      cancelStream(this.signal.stream);
+    }
+  }
+
+  dispose(): void {
+    free(this.signal);
+  }
+}
+
 export interface ResponseOptions {
   status?: number32;
-  headers?: HeaderList;
+  headers?: HeadersInit;
 }
 
 export interface ServeOptions {
@@ -97,7 +302,8 @@ export interface SecureServeOptions {
 
 export interface FetchOptions {
   method?: string;
-  headers?: HeaderList;
+  headers?: HeadersInit;
+  signal?: AbortSignal;
   body?: string;
   timeout?: number;
   redirects?: number32;
@@ -190,7 +396,9 @@ export class Response {
     this.status = options.status ?? 200;
     this.body = copyText(body);
     if (options.headers !== undefined) {
-      for (const [name, value] of options.headers) {
+      const pairs = headerPairs(options.headers);
+      defer free(pairs);
+      for (const [name, value] of pairs) {
         this.setHeader(name, value);
       }
     }
@@ -561,17 +769,23 @@ export function serveSecure(options: SecureServeOptions, handler: Handler, ownsC
 
 export class FetchResponse {
   readonly status: number32;
+  readonly statusText: string;
   readonly body: string;
+  readonly headers: Headers = new Headers();
+  url: string = "";
+  redirected: boolean = false;
   private names: string[] = [];
   private values: string[] = [];
 
   constructor(stream: unumber64) {
     this.status = messageStatus(stream);
+    this.statusText = statusText(this.status);
     this.body = copyText(messageBody(stream));
     const count = headerCount(stream);
     for (let index: number32 = 0; index < count; index++) {
       this.names.push(copyText(headerName(stream, index)));
       this.values.push(copyText(headerValue(stream, index)));
+      this.headers.append(headerName(stream, index), headerValue(stream, index));
     }
   }
 
@@ -610,6 +824,10 @@ export class FetchResponse {
     free(this.names);
     free(this.values);
     free(this.body);
+    free(this.headers);
+    if (this.url !== "") {
+      free(this.url);
+    }
   }
 }
 
@@ -703,6 +921,7 @@ async function exchange(
   timeout: number,
   bodyLimit: number,
   authorities: string,
+  signal: AbortSignal | undefined,
 ): Promise<FetchResponse> {
   if (!parseUrl(url)) {
     throw new Error(`'${url}' is not a valid http address`);
@@ -736,9 +955,16 @@ async function exchange(
     }
     let isOpen = true;
     defer {
+      if (signal !== undefined) {
+        signal.stream = 0;
+      }
       if (isOpen) {
         closeStream(stream);
       }
+    }
+    if (signal !== undefined) {
+      signal.throwIfAborted();
+      signal.stream = stream;
     }
     addOutput(stream, method);
     addOutput(stream, " ");
@@ -788,10 +1014,35 @@ async function exchange(
   }
 }
 
+function commonMethod(method: string): string {
+  for (const known of ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"]) {
+    if (sameName(known, method)) {
+      return copyText(known);
+    }
+  }
+  return copyText(method);
+}
+
+export async function takeText(response: FetchResponse, isOwner: boolean): Promise<string> {
+  const text = copyText(response.body);
+  if (isOwner) {
+    free(response);
+  }
+  return text;
+}
+
 export async function fetch(url: string, options: FetchOptions = noFetchOptions): Promise<FetchResponse> {
-  const headers = options.headers ?? noHeaders;
+  const signal = options.signal;
+  if (signal !== undefined) {
+    signal.throwIfAborted();
+  }
+  const headers = headerPairs(options.headers ?? noHeaders);
+  defer free(headers);
+  if (options.body !== undefined && !hasHeader(headers, "content-type")) {
+    headers.push(["content-type", "text/plain;charset=UTF-8"]);
+  }
   checkHeaders(headers);
-  let method = copyText(options.method ?? "GET");
+  let method = commonMethod(options.method ?? "GET");
   let body = copyText(options.body ?? "");
   let address = copyText(url);
   let lines = composeHeaders(headers, true);
@@ -808,11 +1059,23 @@ export async function fetch(url: string, options: FetchOptions = noFetchOptions)
   const timeout = options.timeout ?? defaultTimeout;
   const bodyLimit = options.bodyLimit ?? defaultLimit * 16;
   let redirects = options.redirects ?? 10;
+  let hasMoved = false;
   if (!isHeader(method, "")) {
     throw new Error("this is not a valid request method");
   }
   while (true) {
-    const response = await exchange(address, method, lines, body, timeout, bodyLimit, authorities);
+    let response: FetchResponse | undefined = undefined;
+    try {
+      response = await exchange(address, method, lines, body, timeout, bodyLimit, authorities, signal);
+    } catch (error) {
+      if (signal !== undefined) {
+        signal.throwIfAborted();
+      }
+      throw error;
+    }
+    response.url = copyText(address);
+    response.redirected = hasMoved;
+    hasMoved = true;
     const status = response.status;
     const isRedirect = status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
     const location = response.header("location");

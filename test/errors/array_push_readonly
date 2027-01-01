@@ -1,0 +1,7 @@
+#write test.ts {
+const a: readonly number[] = [1];
+a.push(2);
+#}
+#check errors {
+test.ts:2:3: error: 'readonly number[]' cannot be changed
+#}

@@ -1,6 +1,0 @@
-#write test.ts {
-const a = [1, "b"];
-#}
-#check errors {
-test.ts:1:15: error: type 'string' cannot be used as 'number'
-#}

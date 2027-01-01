@@ -24,7 +24,7 @@ class Heap<T extends number | number64> {
   pop(): T {
     const items = this.items;
     const top = items[0];
-    const last = items.pop();
+    const last = items.pop()!;
     const count = items.length;
     if (count === 0) {
       return top;
@@ -67,7 +67,7 @@ let total = 0;
 let position: number64 = 0;
 while (whole.size() > 0) {
   position++;
-  checksum = (checksum * 31 + whole.pop()) % 1000000007;
-  total += floats.pop() * Number(position % 3);
+  checksum = (checksum * 31 + whole.pop()!) % 1000000007;
+  total += floats.pop()! * Number(position % 3);
 }
 console.log(checksum, total);

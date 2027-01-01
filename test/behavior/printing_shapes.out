@@ -1,0 +1,417 @@
+{ '12': '\x01', k: 'é漢字' }
+
+{
+  a: 'say "hi"',
+  nested: [ 1e+21, 99.254, 1e+21 ],
+  x1: 870355,
+  'with space': -0,
+  'Ünï': [ Set(3) { 0, 54.88, 696000 }, { items: [Set], a: [Map] } ]
+}
+Set(1) { true }
+[
+  {
+    '7': Set(1) { 1e+21 },
+    '12': Set(2) { 1e+21, 628993 },
+    alpha: Set(2) { 0, 1e+21 }
+  },
+  { '7': Set(2) { 167379, 0 } },
+  {
+    '7': Set(7) { 0, 1, 87.553, 91.718, 4, 1e+21, -8 },
+    k: Set(3) { 4, 0, -2 },
+    alpha: Set(1) { 711118 }
+  },
+  { zeta: Set(3) { 0, 1e+21, 15.697 } },
+  {
+    '7': Set(2) { 1e+21, 8 },
+    '12': Set(1) { 50.589 },
+    'key two': Set(0) {},
+    k: Set(2) { 1e+21, -5 },
+    alpha: Set(2) { 76748, 0 }
+  },
+  {},
+  {
+    '7': Set(7) { 71.161, -3, 0, 6.296, 1e+21, 693983, 19.922 },
+    zeta: Set(2) { 11.432, 1e+21 },
+    'key two': Set(0) {},
+    k: Set(0) {},
+    alpha: Set(3) { 1e+21, 121171, 0 }
+  },
+  {}
+]
+[]
+[ -7, 0.992, 6 ]
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+true
+{
+  'Ünï': {
+    zeta: { 'with space': false, long_name: true },
+    alpha: { 'with space': false, long_name: false }
+  }
+}
+Set(5) {
+  '😀',
+  '',
+  'line\nbreak',
+  '`both` \' "',
+  'word word word word word word '
+}
+{ '7': false }
+true
+Map(3) { 0 => true, 720318 => false, -1 => false }
+Set(2) { 890231, 1e+21 }
+false
+[
+  { '7': -7, '12': 1e+21, alpha: -4 },
+  {},
+  { '12': 1e+21, 'key two': 954292, zeta: 11.809 }
+]
+[
+  {
+    a: 829518,
+    'with space': 2,
+    'Ünï': [ false, 0 ],
+    nested: { long_name: 571774, x1: false },
+    x1: [
+      '😀',
+      '\x01',
+      'line\nbreak',
+      'a',
+      'back\\slash',
+      'line\nbreak',
+      '😀'
+    ]
+  },
+  {
+    a: -0,
+    'with space': 0.388,
+    'Ünï': [ true, 93.748 ],
+    nested: { long_name: 7, x1: false },
+    x1: [
+      'word word word word word word ',
+      'back\\slash',
+      'é漢字',
+      'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+      'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+      'tab\t',
+      'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+      '\x01',
+      "it's",
+      '\x01',
+      '',
+      '`both` \' "',
+      'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+      '`both` \' "',
+      'é漢字',
+      'é漢字',
+      'é漢字',
+      '',
+      '😀',
+      'back\\slash',
+      'tab\t',
+      'line\nbreak',
+      'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+      '',
+      '😀',
+      'back\\slash',
+      'tab\t',
+      'word word word word word word ',
+      'say "hi"',
+      'say "hi"'
+    ]
+  }
+]
+[
+  { bb: true },
+  { bb: false },
+  { bb: true },
+  { bb: false },
+  { bb: false },
+  { bb: true },
+  { bb: true },
+  { bb: false }
+]
+{
+  x1: 'word word word word word word ',
+  'with space': [ true, { 'key two': 'line\nbreak' } ]
+}
+{
+  bb: [ { bb: 66.293 }, { nested: 99856, bb: 396250, long_name: false } ],
+  'with space': -0
+}
+[ Map(0) {} ]
+1e+21
+[
+  { zz: 592177, long_name: 5 },
+  { zz: -8, long_name: -6 },
+  { zz: 720131, long_name: 63.106 }
+]
+[ 1e+21, 573493 ]
+[
+  '',
+  {
+    bb: -0,
+    x1: [ [Object], [Object], [Object] ],
+    long_name: '',
+    zz: Set(2) { 'back\\slash', '`both` \' "' },
+    nested: Set(3) { 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a', 'say "hi"' }
+  }
+]
+[
+  [
+    true,  true,  true,  false, false, false, true,  true,  false,
+    false, false, false, false, true,  true,  false, false, true,
+    false, false, false, true,  true,  false, false, false, false,
+    false, false, true,  true,  true,  true,  true,  true,  false,
+    true,  true,  true,  true,  false, false, false, true,  false,
+    false, false, true,  true,  false, true,  false, false, false,
+    false, false, true,  false, true,  false, false, false, false,
+    false, false, false, true,  true,  true,  true,  false, false,
+    true,  true,  false, false, false, false, true,  false, false,
+    true,  false, true,  false, false, false, false, false, true,
+    false, true,  true,  true,  true,  false, false, false, true,
+    false,
+    ... 5 more items
+  ],
+  [ false ],
+  [ true, true ]
+]
+`both` ' "
+{ '9': Map(3) { 1e+21 => false, 75.966 => true, 88.516 => false } }
+😀
+{
+  items: false,
+  long_name: { items: [ false, 1e+21 ], 'Ünï': Set(2) { false, true } }
+}
+554153
+{ 'key two': Map(2) { 'a' => [], "it's" => [ 50.302 ] } }
+[]
+{
+  '7': [
+    'word word word word word word ',
+    'tab\t',
+    'a',
+    'line\nbreak',
+    'a',
+    '\x01',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    '',
+    'a',
+    'back\\slash',
+    '`both` \' "',
+    'say "hi"'
+  ]
+}
+Set(2) { 92.576, -6 }
+
+{
+  '7': { '9': '😀', bb: true, 'Ünï': false, nested: "it's" },
+  'key two': { '9': '😀', bb: true, 'Ünï': true, nested: 'say "hi"' }
+}
+a
+Set(2) { true, false }
+{
+  items: {
+    a: true,
+    'Ünï': false,
+    zz: 98.362,
+    long_name: 'back\\slash',
+    'with space': 56.236
+  },
+  bb: {
+    zz: '\x01',
+    items: false,
+    x1: 'back\\slash',
+    value: -1,
+    'with space': 37.63
+  },
+  long_name: Map(2) { 665773 => false, 0 => true },
+  x1: -0
+}
+{
+  bb: [
+    'é漢字',
+    'tab\t',
+    'tab\t',
+    'a',
+    'é漢字',
+    "it's",
+    '',
+    'tab\t',
+    '\x01',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    "it's",
+    '\x01',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    '\x01',
+    "it's",
+    '😀',
+    '`both` \' "',
+    'é漢字',
+    '\x01',
+    '😀',
+    '',
+    '\x01',
+    'tab\t',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    'line\nbreak',
+    'a',
+    '😀',
+    "it's",
+    'word word word word word word ',
+    '😀',
+    'tab\t',
+    '\x01',
+    '😀',
+    'back\\slash',
+    'back\\slash',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    'a',
+    'tab\t',
+    'a',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    'tab\t',
+    '😀',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    '',
+    'say "hi"',
+    '',
+    'é漢字',
+    'back\\slash',
+    "it's",
+    "it's",
+    'back\\slash',
+    '\x01',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    '😀',
+    '😀',
+    'back\\slash',
+    'back\\slash',
+    '\x01',
+    'é漢字',
+    'line\nbreak',
+    '`both` \' "',
+    '`both` \' "',
+    '\x01',
+    'a',
+    'line\nbreak',
+    '`both` \' "',
+    '`both` \' "',
+    'tab\t',
+    'word word word word word word ',
+    '',
+    "it's",
+    'say "hi"',
+    'a',
+    '😀',
+    'say "hi"',
+    'tab\t',
+    'word word word word word word ',
+    '😀',
+    'tab\t',
+    'a',
+    "it's",
+    '',
+    'tab\t',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    'word word word word word word ',
+    "it's",
+    '😀',
+    'say "hi"',
+    "it's",
+    'say "hi"',
+    'line\nbreak',
+    'say "hi"',
+    'back\\slash',
+    'line\nbreak',
+    '😀',
+    'a',
+    '`both` \' "',
+    'back\\slash',
+    '',
+    '\x01',
+    ... 5 more items
+  ],
+  'with space': [ -4, false ]
+}
+[ Set(0) {}, Set(1) { true }, Set(2) { true, false } ]
+Map(3) {
+  790404 => [ false, true ],
+  0 => [ true, false ],
+  1e+21 => [ true, true ]
+}
+false
+{}
+
+{
+  value: Set(2) { 'tab\t', '\x01' },
+  nested: 1e+21,
+  a: { '9': {}, value: Set(0) {}, long_name: 'line\nbreak' }
+}
+Set(2) { -7, 1e+21 }
+false
+true
+{ 'Ünï': 'back\\slash', items: '\x01', value: false }
+Set(4) { 'a', 'back\\slash', '`both` \' "', 'say "hi"' }
+Map(1) {
+  31.546 => Set(5) { '', 'line\nbreak', 'tab\t', '😀', 'back\\slash' }
+}
+[
+  [ -0, 96.238 ],
+  [
+        -9,    -1,     -7,
+    219610,     7, 68.439,
+         4, 1e+21, 70.767,
+     1e+21, 1e+21,     -0
+  ],
+  [
+     81.94, 53.971,     -0, 243420, 730095, 64.195,     -1, 32.448,
+    71.659, 78.105, 243869, 36.579,     -0,  1e+21,     -0, 15.198,
+    70.447,      6,  1e+21,  1e+21,      8,  1e+21, 457990,  1e+21,
+        -5,     -9,  3.488, 641223,  1e+21, 931965,     -0,      1,
+    530174,     -2,      1,  4.311, 618177,     -4, 998910, 552817,
+     19.48,  1e+21,  93720,      1, 79.753, 97.157, 36.437, 536071,
+     1e+21, 479916, 81.266, 31.521,  1e+21, 960891,  1e+21, 95.502,
+     1e+21,     -0, 928254, 84.791,      3, 731623, 36.889,  1e+21,
+     1e+21,  1e+21, 51.245, 843540,     -5, 18.395, 710907,  1e+21,
+        -4,      1, 524243,  1e+21,      1, 85.107, 98.975,  83.42,
+    95.081,     -0,  1e+21, 294969,   9.46,     -0, 873101,     -2,
+    56.998,     -0,     -0, 37.313,  1e+21,   75.8,     -4, 353580,
+    501522,  1e+21, 12.334,  1e+21,
+    ... 5 more items
+  ],
+  [ -0, -3 ],
+  [ 143978 ],
+  [
+     1e+21, 48.829, 882793,      8,     -0,     -0,      4,  1e+21,
+    31.951, 235900,     -0,  1e+21,     -0,  1e+21, 890464,     -0,
+    53.614,  1e+21, 79.907, 863759,  1e+21,  1e+21, 94.264,     -0,
+        -0,  38.87,  1e+21, 71.075,      4, 116812,  1e+21, 987976,
+    563969,     -0, 79.374,  21737,     -0,  1e+21, 70.882,  1e+21,
+        -3, 279939,     -6,  1e+21,     -0,     -0, 575666, 249562,
+     1e+21,  1e+21, 85.446, 23.569,  1e+21, 91.957, 366322,      4,
+        -0,  1e+21,  1e+21,     -0,  1e+21,     -0, 59.183, 372155,
+        -0,     -7,      4,     -0, 90.924,  1e+21,  1e+21,     -0,
+    625865,     -0, 84.545, 145268,  1e+21,      8,     -3,  1e+21,
+    11.204,      9,      6,     -4, 555518, 157477,  1e+21,  1e+21,
+        -7,     -0, 881339,     -0, 986428,     -2, 909811,  1e+21,
+     1e+21, 26.251,     -5, 561302,
+    ... 5 more items
+  ],
+  [],
+  [
+        -0,  1e+21,  1e+21,  1e+21,     -1,
+    37.075,     -0, 502201, 515861,     -0,
+        -0,      0,  4.535,  1e+21, 76.869,
+    343228, 83.145, 65.668,     -5,  1e+21,
+    331554,     -8,  1e+21,  87475,  1e+21,
+        -0, 115037, 60.645,      2, 20.628
+  ]
+]
+[
+  { 'with space': [ 'say "hi"', [Array] ] },
+  [ [ true, [Object] ], [ false, [Object] ] ]
+]
+{ alpha: 12.724 }
+{}
+Set(3) { 79.952, 113715, 863113 }
+[ { value: true, zz: 953505, x1: -1 } ]

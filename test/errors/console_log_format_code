@@ -1,6 +1,0 @@
-#write test.ts {
-console.log("%d items", 5);
-#}
-#check errors {
-test.ts:1:13: error: console.log format codes are not supported yet
-#}

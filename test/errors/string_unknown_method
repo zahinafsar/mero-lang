@@ -1,6 +1,6 @@
 #write test.ts {
-"a".padStart(3);
+"a".padMiddle(3);
 #}
 #check errors {
-test.ts:1:5: error: 'padStart' on 'string' is not supported yet
+test.ts:1:5: error: 'padMiddle' on 'string' is not supported yet
 #}

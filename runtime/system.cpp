@@ -1,5 +1,6 @@
 #include "lock.hpp"
 #include "system.hpp"
+#include "text.hpp"
 
 #include "platform.hpp"
 
@@ -228,6 +229,7 @@ struct Input {
   size_t end = 0;
   size_t capacity = 0;
   bool isEnded = false;
+  bool isPlain = true;
   Text line = {"", 0};
 };
 
@@ -252,6 +254,7 @@ bool fill(Input &input) {
     input.isEnded = count == 0;
     return false;
   }
+  input.isPlain = (input.isPlain || input.end == 0) && isPlainText(input.buffer + input.end, count);
   input.end += static_cast<size_t>(count);
   return true;
 }
@@ -392,6 +395,14 @@ Text mero_failure_text(int32_t code) {
     }
   }
   return copyText(std::strerror(code));
+}
+
+Array *mero_text_bytes(const char *data, int64_t length) {
+  Array *array = createArray(length, 1, false, librarySite());
+  if (length > 0) {
+    std::memcpy(array->data, data, static_cast<size_t>(length));
+  }
+  return array;
 }
 
 Text mero_copy_text(const char *data, int64_t length) {
@@ -740,7 +751,11 @@ int32_t mero_next_input_line(uint64_t handle) {
 }
 
 Text mero_input_line(uint64_t handle) {
-  return reinterpret_cast<Input *>(static_cast<uintptr_t>(handle))->line;
+  const Input &input = *reinterpret_cast<Input *>(static_cast<uintptr_t>(handle));
+  if (input.isPlain) {
+    return input.line;
+  }
+  return packText(input.line);
 }
 
 double mero_read_input(uint64_t handle, char *data, int64_t length) {

@@ -42,6 +42,10 @@ console.log(counts.get("a"));
 
 `keys()`, `values()`, `entries()`, `forEach` and `clear` also work.
 
+## Map or dictionary
+
+Use a [`Record<string, T>`](../objects/#objects-as-dictionaries) for data whose names vary, such as JSON, headers or settings. Use a `Map` inside your program, for keys that are not text, or when you add and remove a lot.
+
 ## Set
 
 ```ts

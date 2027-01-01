@@ -1,7 +1,7 @@
 #write test.ts {
-const a = [1];
-a.length = 0;
+let text = "a";
+text.length = 0;
 #}
 #check errors {
-test.ts:2:3: error: 'length' cannot be changed directly
+test.ts:2:6: error: 'length' cannot be changed directly
 #}

@@ -68,6 +68,7 @@ struct PatternEntry {
   std::string property;
   std::string name;
   std::unique_ptr<Pattern> nested;
+  ExpressionPointer fallback;
   bool isRest = false;
   bool isHole = false;
 };
@@ -519,7 +520,8 @@ private:
       fail("computed property names are not supported yet");
     }
     TokenKind kind = current().kind;
-    if (kind != TokenKind::Identifier && kind != TokenKind::Keyword && kind != TokenKind::String) {
+    if (kind != TokenKind::Identifier && kind != TokenKind::Keyword && kind != TokenKind::String &&
+        kind != TokenKind::Number) {
       fail("expected a property name but found " + describe(current()));
     }
     return take();
@@ -576,6 +578,9 @@ private:
         throw CompileError(node.span, "this '{' is never closed");
       }
       bool isIndexed = isPunctuator("[") && !startsIteratorName();
+      if (isIndexed && node.members.empty()) {
+        return parseRecordType(std::move(node));
+      }
       if (isIndexed || isPunctuator("(") || isPunctuator("<") || isKeyword("new")) {
         fail("this kind of type is not supported yet");
       }
@@ -613,6 +618,27 @@ private:
       }
       node.members.push_back(std::move(member));
       endMember();
+    }
+    take();
+    return node;
+  }
+
+  TypeNode parseRecordType(TypeNode node) {
+    node.kind = TypeNodeKind::Mapped;
+    expectPunctuator("[");
+    node.name = expectIdentifier("a name").text;
+    if (!acceptPunctuator(":")) {
+      fail("expected ':' but found " + describe(current()));
+    }
+    node.arguments.push_back(parseType());
+    expectPunctuator("]");
+    expectPunctuator(":");
+    node.arguments.push_back(parseType());
+    if (!isPunctuator("}")) {
+      endMember();
+    }
+    if (!isPunctuator("}")) {
+      fail("a type with [key: string] cannot have other properties yet");
     }
     take();
     return node;
@@ -1272,7 +1298,7 @@ private:
     }
     if (token.text == "true" || token.text == "false" || token.text == "this" || token.text == "super" ||
         token.text == "new" || token.text == "null" || token.text == "typeof" || token.text == "yield" ||
-        token.text == "await") {
+        token.text == "await" || token.text == "delete" || token.text == "void") {
       return parseExpressionStatement();
     }
     fail("'" + token.text + "' is not supported yet");
@@ -1442,8 +1468,8 @@ private:
           entry.name = expectIdentifier("a variable name").text;
         }
       }
-      if (isPunctuator("=")) {
-        fail("default values in destructuring are not supported yet");
+      if (!entry.isRest && acceptPunctuator("=")) {
+        entry.fallback = parseAssignment();
       }
       bool isRest = entry.isRest;
       pattern->entries.push_back(std::move(entry));
@@ -1458,6 +1484,42 @@ private:
     return pattern;
   }
 
+  ExpressionPointer orFallback(PatternEntry &entry, ExpressionPointer value, ExpressionPointer again) {
+    if (!entry.fallback) {
+      return value;
+    }
+    std::vector<ExpressionPointer> arguments;
+    arguments.push_back(std::move(value));
+    arguments.push_back(std::move(again));
+    arguments.push_back(std::move(entry.fallback));
+    return std::make_unique<CallExpression>(entry.span, std::make_unique<IdentifierExpression>(entry.span, "%default"), std::move(arguments));
+  }
+
+  ExpressionPointer itemOrFallback(PatternEntry &entry, const std::string &source, size_t position) {
+    Span span = entry.span;
+    auto item = std::make_unique<IndexExpression>(span, refer(span, source), numberOf(span, position));
+    if (!entry.fallback) {
+      return item;
+    }
+    std::vector<ExpressionPointer> arguments;
+    arguments.push_back(std::move(item));
+    arguments.push_back(std::make_unique<IndexExpression>(span, refer(span, source), numberOf(span, position)));
+    arguments.push_back(std::move(entry.fallback));
+    arguments.push_back(std::make_unique<MemberExpression>(span, refer(span, source), "length"));
+    arguments.push_back(numberOf(span, position));
+    return std::make_unique<CallExpression>(span, std::make_unique<IdentifierExpression>(span, "%default"), std::move(arguments));
+  }
+
+  static void fillList(Pattern &pattern, Expression &value) {
+    if (pattern.isObject || value.kind != ExpressionKind::Array || !isPlainList(value, 0)) {
+      return;
+    }
+    std::vector<ExpressionPointer> &elements = static_cast<ArrayExpression &>(value).elements;
+    while (elements.size() < pattern.entries.size() && pattern.entries[elements.size()].fallback) {
+      elements.push_back(std::move(pattern.entries[elements.size()].fallback));
+    }
+  }
+
   void bindPart(PatternEntry &entry, ExpressionPointer value, std::vector<Declarator> &declarators) {
     if (entry.nested) {
       bindPattern(*entry.nested, std::move(value), declarators);
@@ -1468,6 +1530,7 @@ private:
 
   void bindPattern(Pattern &pattern, ExpressionPointer value, std::vector<Declarator> &declarators) {
     bool hasRest = !pattern.entries.empty() && pattern.entries.back().isRest;
+    fillList(pattern, *value);
     if (!pattern.isObject && !hasRest && isPlainList(*value, pattern.entries.size())) {
       std::vector<ExpressionPointer> parts = std::move(static_cast<ArrayExpression &>(*value).elements);
       for (size_t position = 0; position < parts.size(); position++) {
@@ -1500,7 +1563,9 @@ private:
         bindPart(entry, std::move(rest), declarators);
       } else if (pattern.isObject) {
         taken.insert(entry.property);
-        bindPart(entry, std::make_unique<MemberExpression>(span, refer(span, source), entry.property), declarators);
+        auto part = std::make_unique<MemberExpression>(span, refer(span, source), entry.property);
+        auto again = std::make_unique<MemberExpression>(span, refer(span, source), entry.property);
+        bindPart(entry, orFallback(entry, std::move(part), std::move(again)), declarators);
       } else if (entry.isRest) {
         auto view = std::make_unique<MemberExpression>(span, refer(span, source), "view");
         std::vector<ExpressionPointer> arguments;
@@ -1510,8 +1575,7 @@ private:
         elements.push_back(std::make_unique<SpreadExpression>(span, std::move(call)));
         bindPart(entry, std::make_unique<ArrayExpression>(span, std::move(elements)), declarators);
       } else {
-        bindPart(entry, std::make_unique<IndexExpression>(span, refer(span, source), numberOf(span, position)),
-                 declarators);
+        bindPart(entry, itemOrFallback(entry, source, position), declarators);
       }
     }
   }
@@ -1696,6 +1760,9 @@ private:
       accessor = take().text;
     }
     Token name = expectMemberName();
+    if (name.text.starts_with("#")) {
+      flags.access = Access::Private;
+    }
     std::shared_ptr<Blueprint> generic = parseTypeParameters();
     if (generic && (flags.isAbstract || !accessor.empty() || name.text == "constructor")) {
       throw CompileError(name.span, "this kind of member cannot have type parameters");
@@ -2128,6 +2195,19 @@ private:
       if (acceptPunctuator("...")) {
         entry.isSpread = true;
         entry.value = parseAssignment();
+      } else if (isPunctuator("[") && !startsIteratorName()) {
+        take();
+        entry.key = parseAssignment();
+        expectPunctuator("]");
+        if (!acceptPunctuator(":")) {
+          fail("expected ':' but found " + describe(current()));
+        }
+        entry.value = parseAssignment();
+        if (entry.key->kind == ExpressionKind::String) {
+          entry.name = static_cast<const StringExpression &>(*entry.key).value;
+          entry.key = nullptr;
+        } else {
+              }
       } else {
         if (startsAccessor()) {
           fail("getters and setters need a class");
@@ -2243,10 +2323,15 @@ private:
     }
     if (isPunctuatorAt(index + 1, "{") || isPunctuatorAt(index + 1, "[")) {
       const Token &next = tokens[std::min(findClosing(index + 1) + 1, tokens.size() - 1)];
-      return next.kind == TokenKind::Identifier && next.text == "of";
+      return isLoopWord(next);
     }
     const Token &word = tokens[index + 2];
-    return following().kind == TokenKind::Identifier && word.kind == TokenKind::Identifier && word.text == "of";
+    return following().kind == TokenKind::Identifier && isLoopWord(word);
+  }
+
+  static bool isLoopWord(const Token &token) {
+    return (token.kind == TokenKind::Identifier && token.text == "of") ||
+           (token.kind == TokenKind::Keyword && token.text == "in");
   }
 
   StatementPointer parseForOf(Span span) {
@@ -2261,8 +2346,15 @@ private:
       statement->name = temporaryName();
       binding = bindStatement(*pattern, statement->name, statement->isConst);
     }
-    take();
+    bool isNames = take().text == "in";
     statement->iterable = parseAssignment();
+    if (isNames) {
+        Span source = statement->iterable->span;
+      std::vector<ExpressionPointer> arguments;
+      arguments.push_back(std::move(statement->iterable));
+      statement->iterable = std::make_unique<CallExpression>(
+          source, std::make_unique<IdentifierExpression>(source, "%names"), std::move(arguments));
+    }
     expectPunctuator(")");
     size_t start = assignments.size();
     statement->body = parseBody();
@@ -2502,13 +2594,26 @@ private:
   }
 
   ExpressionPointer parseUnary() {
-    const Token &token = current();
     if (isKeyword("await")) {
       Span span = take().span;
       return std::make_unique<AwaitExpression>(span, parseUnary());
     }
-    if (token.kind == TokenKind::Keyword && (token.text == "void" || token.text == "delete")) {
-      fail("'" + token.text + "' is not supported yet");
+    if (isKeyword("delete")) {
+      Span span = take().span;
+        std::vector<ExpressionPointer> arguments;
+      arguments.push_back(parseUnary());
+      return std::make_unique<CallExpression>(span, std::make_unique<IdentifierExpression>(span, "%delete"),
+                                              std::move(arguments));
+    }
+    if (isKeyword("void")) {
+      Span span = take().span;
+      if (current().kind == TokenKind::Number) {
+        take();
+        return refer(span, "undefined");
+      }
+      std::vector<ExpressionPointer> arguments;
+      arguments.push_back(parseUnary());
+      return std::make_unique<CallExpression>(span, std::make_unique<IdentifierExpression>(span, "%void"), std::move(arguments));
     }
     if (isKeyword("typeof")) {
       Span span = take().span;
@@ -2593,8 +2698,8 @@ private:
         break;
       }
     }
-    if (current().kind == TokenKind::Template && current().startsTemplate && !current().newlineBefore) {
-      fail("tagged templates are not supported yet");
+    while (current().kind == TokenKind::Template && current().startsTemplate) {
+      expression = parseTagged(std::move(expression));
     }
     if (chain) {
       return std::make_unique<ChainExpression>(*chain, std::move(expression));
@@ -2658,6 +2763,46 @@ private:
       arguments = parseArguments();
     }
     return std::make_unique<NewExpression>(span, std::move(type), std::move(arguments));
+  }
+
+  static bool isRawTag(const Expression &tag) {
+    if (tag.kind != ExpressionKind::Member) {
+      return false;
+    }
+    const auto &member = static_cast<const MemberExpression &>(tag);
+    return member.property == "raw" && member.object->kind == ExpressionKind::Identifier &&
+           static_cast<const IdentifierExpression &>(*member.object).name == "String";
+  }
+
+  ExpressionPointer parseTagged(ExpressionPointer tag) {
+    Span span = current().span;
+    bool isRaw = isRawTag(*tag);
+    auto line = std::make_unique<TemplateExpression>(span);
+    std::vector<ExpressionPointer> texts;
+    std::vector<ExpressionPointer> values;
+    while (true) {
+      Token chunk = take();
+      if (isRaw && !chunk.flags.empty()) {
+        line->parts.push_back(std::make_unique<StringExpression>(chunk.span, chunk.flags));
+      }
+      texts.push_back(std::make_unique<StringExpression>(chunk.span, chunk.text));
+      if (chunk.endsTemplate) {
+        break;
+      }
+      if (isRaw) {
+        line->parts.push_back(parseExpression());
+      } else {
+        values.push_back(parseExpression());
+      }
+      if (current().kind != TokenKind::Template || current().startsTemplate) {
+        fail("expected '}' but found " + describe(current()));
+      }
+    }
+    if (isRaw) {
+      return line;
+    }
+    values.insert(values.begin(), std::make_unique<ArrayExpression>(span, std::move(texts)));
+    return std::make_unique<CallExpression>(span, std::move(tag), std::move(values));
   }
 
   ExpressionPointer parseTemplate() {

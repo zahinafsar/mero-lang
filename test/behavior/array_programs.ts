@@ -17,7 +17,7 @@ function reverse(text: string): string {
   using letters = text.split("");
   using flipped: string[] = [];
   while (letters.length > 0) {
-    flipped.push(letters.pop());
+    flipped.push(letters.pop()!);
   }
   return flipped.join("");
 }

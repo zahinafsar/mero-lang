@@ -29,7 +29,7 @@ Each request gets its own [arena](../memory/#arenas). Strings, arrays and object
 The other side of this: anything that must outlive the request has to come from another allocator. The data in `request` does not outlive it either.
 
 ```ts
-import { Response, fetch, serve } from "mero:http";
+import { Response, serve } from "mero:http";
 
 const main = getAllocator();
 const names: string[] = [];
@@ -100,14 +100,16 @@ function start(): void {
 
 ## Requests to other servers
 
+`fetch` is built in and needs no import. So are the types `FetchOptions` and `FetchResponse`:
+
 ```ts
-import { Response, fetch, serve } from "mero:http";
+import { Response, serve } from "mero:http";
 
 const server = serve({ port: 0 }, async (request) => new Response(`${request.method} ${request.body}`));
 
 using reply = await fetch(`http://127.0.0.1:${server.port}/`, {
   method: "POST",
-  headers: [["content-type", "text/plain"]],
+  headers: { "Content-Type": "text/plain" },
   body: "hi",
   timeout: 5000,
 });
@@ -120,9 +122,40 @@ free(server);
 200 true POST hi
 ```
 
+For JSON, give the type you expect. `json()` and `text()` give a promise:
+
+```ts
+import { json, serve } from "mero:http";
+
+interface User {
+  id: number;
+  age: number;
+}
+
+const server = serve({ port: 0 }, async (request) => json('{"id":7,"age":41}'));
+using address = `http://127.0.0.1:${server.port}/`;
+
+using user = await (await fetch(address)).json<User>();
+console.log(user.age);
+
+using reply = await fetch(address);
+using same: User = await reply.json();
+console.log(same.id, reply.headers.get("content-type"));
+await server.close();
+free(server);
+```
+
+```text
+41
+7 application/json
+```
+
+A response you keep in a variable is yours to free. One without a name, as in `await (await fetch(address)).json<User>()`, is freed for you.
+
 `fetch` reads the whole response. It returns normally for statuses such as 404, so check `ok` or `status`. It throws if there is no valid response.
 
 - It follows up to 10 redirects. `redirects: 0` turns that off. `authorization` and `cookie` headers are not sent on to another site.
+- `signal` takes the signal of an `AbortController`, which can stop the request.
 - `https` addresses always have their certificate checked.
 - Connections are kept and used again.
 - `bodyLimit` is 256 MB unless you change it.

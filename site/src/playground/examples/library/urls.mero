@@ -1,0 +1,6 @@
+using url = new URL("/search?q=tea", "https://example.com");
+url.searchParams.set("page", "2");
+console.log(url.href, url.pathname);
+
+using part = encodeURIComponent("a b&c");
+console.log(part);

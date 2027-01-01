@@ -1,0 +1,9 @@
+#write test.ts {
+async function load(): Promise<number> {
+  return 1;
+}
+await load().finally(() => console.log(1));
+#}
+#check errors {
+test.ts:4:14: error: promises have no 'finally' in Mero, use 'await' inside 'try'
+#}

@@ -1,4 +1,4 @@
-import { Request, Response, fetch, html, json, serve } from "mero:http";
+import { Request, Response, html, json, serve } from "mero:http";
 import { connect } from "mero:net";
 import { Mutex } from "mero:thread";
 

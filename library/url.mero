@@ -1,0 +1,560 @@
+declare function addressMark(index: number32): number;
+declare function changeAddress(address: string, part: string, value: string): boolean;
+declare function compareUnits(left: string, right: string): number32;
+declare function copyText(text: string): string;
+declare function decodeBinary(text: string): string;
+declare function decodeBytes(bytes: Slice<unumber8>, encoding: number32, isFatal: boolean, keepsMark: boolean): string;
+declare function decodeForm(text: string): string;
+declare function decodeUri(text: string, isComponent: boolean): string;
+declare function encodeBinary(text: string): string;
+declare function encodeForm(text: string): string;
+declare function encodeUri(text: string, isComponent: boolean): string;
+declare function hasBadUri(): boolean;
+declare function readAddress(text: string, base: string): boolean;
+declare function textBytes(text: string): unumber8[];
+declare function writtenAddress(): string;
+
+export function encodeURIComponent(value: string | number | boolean): string {
+  const text = `${value}`;
+  const result = encodeUri(text, true);
+  free(text);
+  return result;
+}
+
+export function encodeURI(text: string): string {
+  return encodeUri(text, false);
+}
+
+function decodeChecked(text: string, isComponent: boolean): string {
+  const result = decodeUri(text, isComponent);
+  if (hasBadUri()) {
+    throw new URIError("URI malformed");
+  }
+  return result;
+}
+
+export function decodeURIComponent(text: string): string {
+  return decodeChecked(text, true);
+}
+
+export function decodeURI(text: string): string {
+  return decodeChecked(text, false);
+}
+
+export class InvalidCharacterError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidCharacterError";
+  }
+}
+
+export function btoa(text: string): string {
+  const result = encodeBinary(text);
+  if (hasBadUri()) {
+    throw new InvalidCharacterError("Invalid character");
+  }
+  return result;
+}
+
+export function atob(text: string): string {
+  const result = decodeBinary(text);
+  if (hasBadUri()) {
+    throw new InvalidCharacterError("The string to be decoded is not correctly encoded.");
+  }
+  return result;
+}
+
+export class TextEncoder {
+  readonly encoding: string = "utf-8";
+
+  encode(text: string = ""): unumber8[] {
+    return textBytes(text);
+  }
+}
+
+export interface TextDecoderOptions {
+  fatal?: boolean;
+  ignoreBOM?: boolean;
+}
+
+const noDecoderOptions: TextDecoderOptions = {};
+
+export class TextDecoder {
+  readonly encoding: string;
+  readonly fatal: boolean;
+  readonly ignoreBOM: boolean;
+  private kind: number32 = 0;
+
+  constructor(label: string = "utf-8", options: TextDecoderOptions = noDecoderOptions) {
+    this.fatal = options.fatal ?? false;
+    this.ignoreBOM = options.ignoreBOM ?? false;
+    if (label === "utf-8" || label === "utf8" || label === "UTF-8") {
+      this.encoding = "utf-8";
+    } else if (label === "utf-16le" || label === "utf-16" || label === "UTF-16LE") {
+      this.encoding = "utf-16le";
+      this.kind = 1;
+    } else if (label === "utf-16be" || label === "UTF-16BE") {
+      this.encoding = "utf-16be";
+      this.kind = 2;
+    } else {
+      throw new RangeError(`The "${label}" encoding is not supported`);
+    }
+  }
+
+  decode(bytes: Slice<unumber8> = []): string {
+    const result = decodeBytes(bytes, this.kind, this.fatal, this.ignoreBOM);
+    if (hasBadUri()) {
+      throw new TypeError(`The encoded data was not valid for encoding ${this.encoding}`);
+    }
+    return result;
+  }
+}
+
+export type SearchParamsInit = string | [string, string][] | Dictionary<string> | URLSearchParams;
+
+export class URLSearchParams {
+  private names: string[] = [];
+  private contents: string[] = [];
+  private owner: URL | null = null;
+
+  constructor(init: SearchParamsInit | undefined = undefined) {
+    if (init === undefined) {
+      return;
+    }
+    if (typeof init === "string") {
+      this.read(init);
+    } else if (init instanceof URLSearchParams) {
+      for (let index = 0; index < init.names.length; index++) {
+        this.add(init.names[index], init.contents[index]);
+      }
+    } else if (Array.isArray(init)) {
+      for (const [name, value] of init) {
+        this.add(name, value);
+      }
+    } else {
+      const pairs = init.pairs();
+      for (const [name, value] of pairs) {
+        this.add(name, value);
+      }
+      free(pairs);
+    }
+  }
+
+  private add(name: string, value: string): void {
+    this.names.push(copyText(name));
+    this.contents.push(copyText(value));
+  }
+
+  read(text: string): void {
+    this.clear();
+    let start = 0;
+    if (text.startsWith("?")) {
+      start = 1;
+    }
+    while (start < text.length) {
+      let end = text.indexOf("&", start);
+      if (end < 0) {
+        end = text.length;
+      }
+      if (end > start) {
+        const part = text.slice(start, end);
+        const equals = part.indexOf("=");
+        if (equals < 0) {
+          this.names.push(decodeForm(part));
+          this.contents.push(copyText(""));
+        } else {
+          this.names.push(decodeForm(part.slice(0, equals)));
+          this.contents.push(decodeForm(part.slice(equals + 1)));
+        }
+      }
+      start = end + 1;
+    }
+  }
+
+  connect(owner: URL): void {
+    this.owner = owner;
+  }
+
+  private clear(): void {
+    for (let index = 0; index < this.names.length; index++) {
+      free(this.names[index]);
+      free(this.contents[index]);
+    }
+    while (this.names.length > 0) {
+      this.names.pop();
+      this.contents.pop();
+    }
+  }
+
+  private changed(): void {
+    const owner = this.owner;
+    if (owner !== null) {
+      const text = this.toString();
+      owner.writeSearch(text);
+      free(text);
+    }
+  }
+
+  get size(): number {
+    return this.names.length;
+  }
+
+  append(name: string, value: string | number | boolean): void {
+    this.names.push(copyText(name));
+    this.contents.push(`${value}`);
+    this.changed();
+  }
+
+  get(name: string): string | null {
+    for (let index = 0; index < this.names.length; index++) {
+      if (this.names[index] === name) {
+        return this.contents[index];
+      }
+    }
+    return null;
+  }
+
+  getAll(name: string): string[] {
+    const result: string[] = [];
+    for (let index = 0; index < this.names.length; index++) {
+      if (this.names[index] === name) {
+        result.push(this.contents[index]);
+      }
+    }
+    return result;
+  }
+
+  has(name: string, value: string | undefined = undefined): boolean {
+    for (let index = 0; index < this.names.length; index++) {
+      if (this.names[index] === name && (value === undefined || this.contents[index] === value)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private remove(name: string, value: string | undefined, from: number): void {
+    let kept = from;
+    for (let index = from; index < this.names.length; index++) {
+      if (this.names[index] === name && (value === undefined || this.contents[index] === value)) {
+        free(this.names[index]);
+        free(this.contents[index]);
+      } else {
+        this.names[kept] = this.names[index];
+        this.contents[kept] = this.contents[index];
+        kept++;
+      }
+    }
+    while (this.names.length > kept) {
+      this.names.pop();
+      this.contents.pop();
+    }
+  }
+
+  delete(name: string, value: string | undefined = undefined): void {
+    this.remove(name, value, 0);
+    this.changed();
+  }
+
+  set(name: string, value: string | number | boolean): void {
+    let found = 0;
+    while (found < this.names.length && this.names[found] !== name) {
+      found++;
+    }
+    if (found === this.names.length) {
+      this.append(name, value);
+      return;
+    }
+    const previous = this.contents[found];
+    this.contents[found] = `${value}`;
+    free(previous);
+    this.remove(name, undefined, found + 1);
+    this.changed();
+  }
+
+  sort(): void {
+    for (let index = 1; index < this.names.length; index++) {
+      const name = this.names[index];
+      const value = this.contents[index];
+      let position = index;
+      while (position > 0 && compareUnits(this.names[position - 1], name) > 0) {
+        this.names[position] = this.names[position - 1];
+        this.contents[position] = this.contents[position - 1];
+        position--;
+      }
+      this.names[position] = name;
+      this.contents[position] = value;
+    }
+    this.changed();
+  }
+
+  forEach(action: (value: string, name: string) => void): void {
+    for (let index = 0; index < this.names.length; index++) {
+      action(this.contents[index], this.names[index]);
+    }
+  }
+
+  *entries(): Generator<[string, string]> {
+    for (let index = 0; index < this.names.length; index++) {
+      yield [this.names[index], this.contents[index]];
+    }
+  }
+
+  *keys(): Generator<string> {
+    for (let index = 0; index < this.names.length; index++) {
+      yield this.names[index];
+    }
+  }
+
+  *values(): Generator<string> {
+    for (let index = 0; index < this.names.length; index++) {
+      yield this.contents[index];
+    }
+  }
+
+  [Symbol.iterator](): Generator<[string, string]> {
+    return this.entries();
+  }
+
+  toString(): string {
+    const parts: string[] = [];
+    for (let index = 0; index < this.names.length; index++) {
+      const name = encodeForm(this.names[index]);
+      const value = encodeForm(this.contents[index]);
+      parts.push(`${name}=${value}`);
+      free(name);
+      free(value);
+    }
+    const result = parts.join("&");
+    for (const part of parts) {
+      free(part);
+    }
+    free(parts);
+    return result;
+  }
+
+  dispose(): void {
+    this.clear();
+    free(this.names);
+    free(this.contents);
+  }
+}
+
+export class URL {
+  private text: string = "";
+  private marks: number[] = [];
+  private site: string = "";
+  private params: URLSearchParams | null = null;
+
+  constructor(address: string | URL, base: string | URL | undefined = undefined) {
+    let given = "";
+    if (typeof address === "string") {
+      given = address;
+    } else {
+      given = address.text;
+    }
+    let origin = "";
+    if (typeof base === "string") {
+      origin = base;
+      if (base === "") {
+        origin = ":";
+      }
+    } else if (base !== undefined) {
+      origin = base.text;
+    }
+    if (!readAddress(given, origin)) {
+      throw new TypeError("Invalid URL");
+    }
+    for (let index: number32 = 0; index < 12; index++) {
+      this.marks.push(0);
+    }
+    this.take();
+  }
+
+  static canParse(address: string, base: string = ""): boolean {
+    return readAddress(address, base);
+  }
+
+  static parse(address: string, base: string = ""): URL | null {
+    if (!readAddress(address, base)) {
+      return null;
+    }
+    if (base === "") {
+      return new URL(address);
+    }
+    return new URL(address, base);
+  }
+
+  private take(): void {
+    if (this.text !== "") {
+      free(this.text);
+      free(this.site);
+    }
+    this.text = writtenAddress();
+    for (let index: number32 = 0; index < 12; index++) {
+      this.marks[index] = addressMark(index);
+    }
+    const scheme = this.protocol;
+    if (scheme === "http:" || scheme === "https:" || scheme === "ws:" || scheme === "wss:" || scheme === "ftp:") {
+      this.site = `${scheme}//${this.host}`;
+    } else if (scheme === "blob:" && URL.canParse(this.pathname)) {
+      const inner = new URL(this.pathname);
+      if (inner.protocol === "http:" || inner.protocol === "https:") {
+        this.site = copyText(inner.site);
+      } else {
+        this.site = copyText("null");
+      }
+      free(inner);
+    } else {
+      this.site = copyText("null");
+    }
+  }
+
+  private change(part: string, value: string): boolean {
+    if (!changeAddress(this.text, part, value)) {
+      return false;
+    }
+    this.take();
+    return true;
+  }
+
+  writeSearch(text: string): void {
+    this.change("search", text);
+  }
+
+  private refresh(): void {
+    const params = this.params;
+    if (params !== null) {
+      params.read(this.search);
+    }
+  }
+
+  private cut(start: number, end: number): string {
+    return this.text.slice(this.marks[start], this.marks[end]);
+  }
+
+  get href(): string {
+    return this.text;
+  }
+
+  set href(value: string) {
+    if (!readAddress(value, "")) {
+      throw new TypeError("Invalid URL");
+    }
+    this.take();
+    this.refresh();
+  }
+
+  get origin(): string {
+    return this.site;
+  }
+
+  get protocol(): string {
+    return this.text.slice(0, this.marks[0]);
+  }
+
+  set protocol(value: string) {
+    this.change("protocol", value);
+  }
+
+  get username(): string {
+    return this.cut(1, 2);
+  }
+
+  set username(value: string) {
+    this.change("username", value);
+  }
+
+  get password(): string {
+    return this.cut(3, 4);
+  }
+
+  set password(value: string) {
+    this.change("password", value);
+  }
+
+  get host(): string {
+    return this.cut(5, 8);
+  }
+
+  set host(value: string) {
+    this.change("host", value);
+  }
+
+  get hostname(): string {
+    return this.cut(5, 6);
+  }
+
+  set hostname(value: string) {
+    this.change("hostname", value);
+  }
+
+  get port(): string {
+    return this.cut(7, 8);
+  }
+
+  set port(value: string) {
+    this.change("port", value);
+  }
+
+  get pathname(): string {
+    return this.cut(9, 10);
+  }
+
+  set pathname(value: string) {
+    this.change("pathname", value);
+  }
+
+  get search(): string {
+    const text = this.cut(10, 11);
+    if (text === "?") {
+      return "";
+    }
+    return text;
+  }
+
+  set search(value: string) {
+    this.change("search", value);
+    this.refresh();
+  }
+
+  get hash(): string {
+    const text = this.text.slice(this.marks[11]);
+    if (text === "#") {
+      return "";
+    }
+    return text;
+  }
+
+  set hash(value: string) {
+    this.change("hash", value);
+  }
+
+  get searchParams(): URLSearchParams {
+    const known = this.params;
+    if (known !== null) {
+      return known;
+    }
+    const params = new URLSearchParams(this.search);
+    params.connect(this);
+    this.params = params;
+    return params;
+  }
+
+  toString(): string {
+    return copyText(this.text);
+  }
+
+  toJSON(): string {
+    return copyText(this.text);
+  }
+
+  dispose(): void {
+    free(this.text);
+    free(this.site);
+    free(this.marks);
+    if (this.params !== null) {
+      free(this.params);
+    }
+  }
+}

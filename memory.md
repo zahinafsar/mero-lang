@@ -20,7 +20,12 @@ A compiled language that looks like TypeScript. `mero build main.mero` produces 
 | Overflow | Crash in debug, wrap in release |
 | Allocation | Plain code (`a + b`, `[1, 2]`) uses a current default allocator that can be swapped for an arena (confirmed 2026-12-27) |
 | Cleanup | Both `defer` and `using`. `errdefer` runs only when an error leaves the block (confirmed 2026-12-27) |
-| Strings | UTF-8. `.length` and indexing count bytes, unlike TypeScript (chosen 2026-12-27 over UTF-16) |
+| Strings | `.length` and positions count UTF-16 units as in JavaScript, the text stays UTF-8 (chosen 2027-01-01, replaces counting bytes) |
+| JavaScript match or speed | Speed wins: do not slow Mero down only to match JavaScript (user, 2027-01-01). A compile error is better than copying a JavaScript trap |
+| Left out on purpose | `WeakMap`, `WeakSet`, `Uint8Array` (ours did not behave like the real ones), `sort()` on numbers without a function, `.then`, `.catch` and `.finally` (built, then removed on 2027-01-01: `await` does the same and one way is better, code on the local branch `promise-chains-draft`), `normalize` with NFKC and NFKD. Never: `any`, `eval`, `Proxy`, loose conversions, a garbage collector by default, new globals that JavaScript does not have (agreed 2027-01-01) |
+| Built-in chains | The compiler frees unnamed values in the middle of a chain of built-in methods. Named values are the user's (chosen 2027-01-01) |
+| Languages and time zones | Not in the core: `Intl`, `toLocaleString` and the time zone tables were built and removed again on 2027-01-01. They may become a separate library. The finished code is on the local branch `locale-library-draft` |
+| JavaScript built-ins | All of them should work and match Node. Not included: `bigint`, symbols, `Proxy`, `any`, `unknown` (chosen 2027-01-01) |
 | Objects | `const b = a` shares the object, for `{ ... }` and classes, as in TypeScript. Each one is allocated and freed with `using`, `free` or an arena (confirmed 2026-12-27) |
 | Closures | A function written directly as an argument lives on the stack and needs no freeing. A stored or returned closure is allocated and must be freed. Debug builds panic if a stack closure is used too late (confirmed 2026-12-27) |
 | Class cleanup | `free` and `using` call an optional `dispose()` method first. Freeing an arena does not (confirmed 2026-12-27) |
@@ -65,6 +70,8 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 - [x] **Milestone 8, servers:** threads, async, networking, TLS, HTTP (built 2026-12-31, before milestones 6 and 7)
 - [ ] **Milestone 9, ecosystem:** packages, remaining TypeScript, dynamic features
 - [ ] **Milestone 10, production ready:** 1.0
+
+The JavaScript built-ins (part of milestone 9) were built on 2027-01-01 on the local branch `es-builtins`. All 1024 cases passed, and the behavior and error cases also on the playground compiler, apart from those that need files, threads, sockets or C. Checked against Node: 60,000 random URLs, and every string, array, number and object method. The new C++ code was clean under sanitizers on 40,000 random inputs. Compared with the old source built by the same compiler, text-heavy benchmarks (`read`, `strings`, `arena`, `write`) and `generics` are 2 to 5% slower and the other eight measured are the same. Measure with `wait4`, not with Python's `subprocess` and a timeout, which rounds to 50 ms.
 
 `ROADMAP.md` holds the full task list and the known gaps. `README.md` is a short public landing page: no task lists, measurement notes or release process. Tick items there as they land. The split of milestones 6 to 10 is proposed, not confirmed by the user.
 
@@ -120,6 +127,9 @@ Needs Homebrew `llvm@22`, `lld@22` and `openssl@3`, and Apple clang. On Linux it
 | `runtime/runtime.cpp` | Printing, string and array operations, number parsing, power. Both are linked into every program as `build/runtime.o` |
 | `runtime/system.cpp`, `runtime/process.cpp`, `runtime/number.cpp` | Files and streams, processes and signals, maths, random numbers and time zones |
 | `runtime/pattern.cpp`, `runtime/regexp.cpp`, `runtime/json.cpp` | The regular expression engine (also linked into the compiler to check literals), its entry points, and JSON |
+| `runtime/text.cpp`, `runtime/letters.cpp`, `runtime/digits.cpp`, `runtime/inspect.cpp` | String methods and positions, upper and lower case and normalization, number formatting, `console.log` layout. `node runtime/letters.mjs` generates `letters.inc` |
+| `runtime/url.cpp` | The URL parser, following the WHATWG standard |
+| `src/ownership.cpp` | Decides which values in a chain the compiler frees |
 | `runtime/tasks.cpp` | The event loop: tasks, timers, kqueue, results from other threads |
 | `runtime/threads.cpp` | Threads, locks, atomics and the data race detector |
 | `runtime/net.cpp`, `runtime/http.cpp`, `runtime/encoding.cpp` | Sockets and host names, the HTTP parser and server workers, hex and base64. Empty in the browser |
@@ -164,13 +174,15 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - Examples in `site/src/playground/examples` cover every feature that runs in the browser, one folder per topic (2026-12-31). The user does not want examples there that cannot run, such as files, threads, networking or C libraries. Add one when a feature lands. `mistakes/` holds the ones that fail on purpose.
 - Folders start closed. A shared link contains only the open file, its imports, and files that differ from the examples.
 - `wasm/build.sh` writes to `site/public/playground`, which is not committed. `site.yml` builds it.
-- There are no files, processes or signals in the browser: those calls throw a `SystemError`, through stubs in `wasm/runtime.cpp`. The page provides the clock and random numbers (`program.ts`). About 540 KB compressed on 2026-12-31. `mero:net`, `mero:tls`, `mero:http` and `mero:crypto` are compile errors there, and starting a thread panics. Async and timers work. Library functions in C++ must take handles as `uint64_t`, because pointers are 32 bits on wasm.
+- There are no files, processes or signals in the browser: those calls throw a `SystemError`, through stubs in `wasm/runtime.cpp`. The page provides the clock and random numbers (`program.ts`). About 699 KB compressed on 2027-01-01. `mero:net`, `mero:tls`, `mero:http` and `mero:crypto` are compile errors there, and starting a thread panics. Async and timers work. Library functions in C++ must take handles as `uint64_t`, because pointers are 32 bits on wasm.
+- No backward compatibility while Mero is an alpha (user, 2027-01-01). Remove old ways instead of keeping both. A name that is built in cannot also be imported: `fetch` from `mero:http` is an error.
 - `fetch` in the playground through the browser's own `fetch` was written and removed again on 2026-12-31. The user does not want it for now.
 - `python3 test/run.py --compiler wasm/mero.mjs behavior errors safety` tests it. Cases that need files, processes, signals, threads, networking or C libraries fail there. The `cli` cases are only for the native compiler.
 
 ## Memory design
 
 - `T[]` is a pointer to a 32-byte header (data, length, capacity, allocator), so arrays are shared by reference as in TypeScript. A `string` is a pointer and a length. `Slice<T>` has the same layout. `FixedArray` is stored inline and copied on assignment.
+- A string's length field is packed: the low 32 bits are bytes, the high 32 bits are bytes minus UTF-16 units, so plain ASCII costs nothing extra to index. Pieces of a plain string and lines from a plain block of a file are never counted again (`packPart`, `Input::isPlain`). Library files count bytes, and only natives declared in `<mero:text>` get the packed form.
 - `slice`, `trim`, `text[i]`, `view` and the parts from `split` point into the original and allocate nothing. Freeing one is an error.
 - Joining, templates, `String(x)`, `replace`, `join` and `split` allocate. `a + b + c` and templates allocate once.
 - Text made only to be printed, joined or compared is freed by the compiler. Printing a joined string does not allocate at all. Text returned by the user's own functions is not freed automatically.
@@ -227,6 +239,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - `declare function` works only in library files and calls the C symbol `mero_<snake_case>`. A string becomes a pointer and a length, a boolean an `int32_t`, a handle an `unumber64`.
 - A library call from user code records its position (`mero_enter_library`), so leaks, panics and uncaught errors point at the user's line. What a library file creates at its top level is permanent and never reported.
 - Library functions borrow every argument. Temporaries, including object literals, are freed after the call (`freeBorrowedArguments`). Results are new memory, except for the names in `isLibraryView`. A library function must therefore never return a literal or a stored object as a new string: use `String("...")`.
+- Methods of strings, arrays, numbers, objects and promises are routed to library functions by the `resolve*Method` functions in the checker (`callLibrary`). Code for `Object.*`, records and printing is generated per type.
 - A failed system call stores its code, and `checkFailure` throws the `SystemError`.
 - A pattern literal is one static object per place in the code, made on first use. `match[1]` turns into `groupAt(1)`. String methods with a pattern turn into functions of `library/regexp.mero`. The engine backtracks and works on code points.
 - `JSON.parse<T>` and `JSON.stringify` generate Mero source for each type in the checker (`resolveJson`). Parsing builds a document in C++, checks it against one schema for the whole program (`Program::jsonSchema`), and only then creates values, so a failure leaks nothing.
@@ -266,19 +279,22 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - C: no structs by value, unions, bit fields, packed structs or C globals. A panic ends the host process. Two static Mero libraries cannot be in one program. Timers and promises only run during an exported call.
 - Platforms: Windows was only tested under Wine on an M3 Mac, wasm only in Node. The CI and release workflows for the new platforms have not run yet. No Windows on ARM.
 
-- Async: no `.then`, `allSettled`, `any`, async generators, `for await` or rest parameters. An error from `catch` cannot be given to `reject`. `const timer = setInterval(() => clearInterval(timer))` is refused, use `let timer = 0` first. `return promise` takes 1 turn, not 3 as in Node.
+- Async: no async generators, `for await` or rest parameters. An error from `catch` cannot be given to `reject`. `const timer = setInterval(() => clearInterval(timer))` is refused, use `let timer = 0` first. `return promise` takes 1 turn, not 3 as in Node.
 - HTTP: no HTTP/2, WebSockets, compression, streamed bodies, or handlers that are not `async`. `readLine` and `readAll` on a socket have no size limit.
 - Race detection only covers code that ran in a debug build.
-- Library: no `toLocaleString`, `\p{...}`, JSON replacer, reviver or `toJSON` on own classes, `parseInt`, `toFixed`, file watching or locks. `String(date)` needs `date.toString()`. A pattern such as `(a+)+b` can take exponential time.
+- Library: no `\p{...}`, JSON replacer function or reviver, file watching or locks. `structuredClone` refuses class instances. A pattern such as `(a+)+b` can take exponential time.
 - A function that takes a new iterator or object as an argument does not free it, only library functions do.
 
 - Errors have no `cause` or `stack`, and `catch` cannot destructure. An error freed through an interface type leaks its message.
-- Tuples have no optional or rest elements. A class cannot be combined with `&`. `Record<string, T>` is refused in favour of `Map`.
+- Tuples have no optional or rest elements. A class cannot be combined with `&`. A type cannot mix `[key: string]` with other properties.
 - `Map` and `Set` keys cannot be tuples, slices, `FixedArray`, functions or allocators.
 - Generators: no `throw()`, no outer variables in nested ones, no rest parameters, no `yield` in `defer` or `finally`, and `yield*` does not pass sent values on. One with a return type cannot be passed as `Iterable<T>`.
-- Arrays cannot be passed as `Iterable<T>`. `Array.from` takes one argument.
+- Arrays cannot be passed as `Iterable<T>`.
 - Overloads cannot have type parameters or sit in interfaces.
-- `any`, `unknown` and `Number.isNaN` are not supported.
+- `any` and `unknown` are not supported.
+- No static blocks, getters in object literals, `Object.freeze`, `Object.seal`, or `for...in` over arrays. A parameter default computed from another parameter needs a type.
+- Printing: `URL`, `URLSearchParams` and `Headers` do not show their contents, an object that contains itself is not detected, a class instance prints by its static type, and optional fields that are `undefined` are left out.
+- The two accepted differences from Node: a position inside an emoji gives the whole emoji, and host names in a `URL` are cleaned with NFC plus full-width letters, not full NFKC.
 
 - `const x = "a"` has type `string`, not `"a"`.
 - Optional methods, optional parameters in function types, `void` or `FixedArray` in a union, and assigning to a property of a union are not supported.
@@ -295,12 +311,11 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - A base constructor that calls an overridden method sees unset derived fields.
 - A getter cannot satisfy an interface property, and `Dog[]` is not accepted as `Animal[]`.
 - Default values are lost when a function is stored under a function type.
-- Methods as values, default values in destructuring, `push(...list)`, rest parameters in function types and enum reverse lookup are not supported yet.
+- Methods as values, rest parameters in function types and enum reverse lookup are not supported yet.
 - `sort` takes about twice as long as Rust's.
 
 - Release builds detect neither use after free, double free nor leaks.
 - A view of a local `FixedArray` that escapes in any way other than a direct `return` is not caught.
-- Printing arrays, `array.slice`, `parseInt`, `parseFloat` and `toFixed` are not supported yet.
 - No dedicated pass turns plain `number` counters into integers. Use `number32` in hot loops.
 
 ## Developer tools (milestone 6, 2027-01-01)
@@ -352,7 +367,8 @@ Times from before 2026-12-31 are not comparable: the first four were measured at
 - `.gitattributes` turns off line ending conversion, because the expected test outputs must keep `\n` on Windows.
 - `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `mero --version` prints it.
 - CI and the website workflow pass. `v0.1.0-alpha.2` (2026-12-31) is the first release with files for all five platforms, `v0.1.0-alpha.3` (2027-01-01) the first with the developer tools. GitHub often has no free Mac and cancels the job after 15 minutes: `gh run rerun <id> --failed` fixes it.
-- When a feature lands, update `site/src/content/docs/status.md` and the language pages.
+- When a feature lands, update `site/src/content/docs/status.md` and the language pages. Push the code first and change `VERSION` only after CI passes, because the release workflow does not wait for the tests.
+- Measured 2027-01-01, before `v0.1.0-alpha.5`: the JavaScript built-ins cost about 5% of the requests per second in the JSON load test (4,497 to 4,252) and about 4 ms of compile time. The user accepted this. Part of it is `mero_pack_text`. Compare instruction counts with `/usr/bin/time -l`, times vary by a few percent.
 
 ## Working rules
 

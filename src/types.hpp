@@ -195,6 +195,7 @@ void completeShape(Shape &shape);
 std::vector<Member> declaredMembers(const Shape &shape);
 const Member *findMember(const Shape &shape, const std::string &name);
 std::string typeName(Type type);
+Type underlying(Type type);
 std::optional<Type> typeFromName(const std::string &name);
 bool isInteger(Type type);
 bool isSigned(Type type);

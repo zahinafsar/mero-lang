@@ -1,7 +1,9 @@
 #write test.ts {
-async function load(): Promise<void> {}
-load().then(() => {});
+async function load(): Promise<number> {
+  return 1;
+}
+load().then((value) => console.log(value));
 #}
 #check errors {
-test.ts:2:8: error: 'then' on a promise is not supported yet, use await
+test.ts:4:8: error: promises have no 'then' in Mero, use 'await'
 #}

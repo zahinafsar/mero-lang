@@ -66,6 +66,8 @@ Text lendText(const char *data, int64_t length);
 void reclaimText(Text text);
 char *allocateText(int64_t length, Site site);
 Array *createArray(int64_t length, int64_t elementSize, bool isZeroed, Site site);
+Array *createArrayIn(size_t headerSize, int64_t length, int64_t elementSize, bool isZeroed, Site site);
+Array *createArrayWithText(int64_t length, int64_t elementSize, const char *text, int64_t textLength, Site site);
 
 }
 

@@ -4,7 +4,7 @@ SHOWN = 200
 
 
 def read_text(value):
-    length = value.GetChildMemberWithName("length").GetValueAsSigned(0)
+    length = value.GetChildMemberWithName("length").GetValueAsUnsigned(0) & 0xFFFFFFFF
     address = value.GetChildMemberWithName("data").GetValueAsUnsigned(0)
     if length <= 0 or address == 0:
         return ""

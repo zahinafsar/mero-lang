@@ -35,7 +35,7 @@ loaded b
 - Calling an `async` function as a statement, without `await`, is a compile error.
 - A promise that is stored but never awaited is reported as a leak.
 
-To let something run on its own, pass it to `detach`:
+To let something run on its own, pass it to `detach`, or write `void` in front of it:
 
 ```ts
 import { delay } from "mero:time";
@@ -98,9 +98,13 @@ it broke
 
 If a detached promise fails, the program ends with that error.
 
+Promises have no `.then`, `.catch` or `.finally`. `await` and `try` do the same, and keep the code in the order it runs.
+
 ## Several at once
 
 - `Promise.all([...])` waits for every promise, then returns all results or throws the first error. It waits for the others even if one fails, because they may still use your data.
+- `Promise.allSettled([...])` waits for every promise and tells you how each one ended.
+- `Promise.any([...])` returns the first result, and throws an `AggregateError` if all fail.
 - `Promise.race([...])` returns the first one that finishes. The others keep running, and their results are dropped.
 - `Promise.resolve(value)` and `Promise.reject(error)` make finished promises.
 
@@ -145,7 +149,5 @@ done
 
 ## Not supported yet
 
-- `.then`, `.catch` and `.finally`. Use `await` and `try`
-- `Promise.allSettled` and `Promise.any`
 - Async generators and `for await`
 - Rest parameters in `async` functions

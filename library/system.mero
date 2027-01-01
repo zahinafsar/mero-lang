@@ -33,9 +33,12 @@ export class SystemError extends Error {
 
 export function checkFailure(action: string, subject: string = ""): void {
   const code = takeFailure();
-  if (code === 0) {
-    return;
+  if (code !== 0) {
+    throwFailure(code, action, subject);
   }
+}
+
+function throwFailure(code: number32, action: string, subject: string): never {
   const reason = failureText(code);
   defer free(reason);
   if (subject === "") {

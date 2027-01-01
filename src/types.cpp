@@ -161,6 +161,9 @@ bool isSameUnion(const std::vector<Type> &left, const std::vector<Type> &right) 
 
 std::string shapeName(const Shape &shape) {
   if (!shape.name.empty()) {
+    if (shape.name.starts_with("Dictionary<")) {
+      return "Record<string, " + shape.name.substr(11);
+    }
     return shape.name;
   }
   if (shape.members.empty()) {
@@ -429,6 +432,19 @@ Type stepOf(Type value, Type result) {
   known.push_back(std::make_unique<Type>(tupleOf({value, result})));
   type.element = known.back().get();
   return type;
+}
+
+Type underlying(Type type) {
+  if (std::optional<Type> base = literalBase(type)) {
+    return *base;
+  }
+  if (type.kind != TypeKind::Enum) {
+    return type;
+  }
+  if (type.enumeration->isText) {
+    return Type::String;
+  }
+  return Type::Number32;
 }
 
 std::string typeName(Type type) {

@@ -1,6 +1,0 @@
-#write test.ts {
-type Counts = Record<string, number>;
-#}
-#check errors {
-test.ts:1:15: error: objects with any 'string' as a key are not supported, use a Map
-#}

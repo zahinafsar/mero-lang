@@ -1,7 +1,7 @@
 class Stack {
   private items: number[] = [];
   push(value: number): void { this.items.push(value); }
-  pop(): number { return this.items.pop(); }
+  pop(): number { return this.items.pop()!; }
   get size(): number { return this.items.length; }
   dispose(): void { free(this.items); }
 }
