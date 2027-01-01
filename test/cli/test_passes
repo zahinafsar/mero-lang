@@ -1,10 +1,10 @@
-#write math.tr {
+#write math.mero {
 export function add(a: number, b: number): number {
   return a + b;
 }
 #}
-#write math.test.tr {
-import { expect, test } from "trust:test";
+#write math.test.mero {
+import { expect, test } from "mero:test";
 import { add } from "./math";
 
 test("adds", () => {
@@ -18,10 +18,10 @@ test("compares content", () => {
   expect("a").toBe("a");
 });
 #}
-#trust test
+#mero test
 #check exit 0
 #check stdout {
-math.test.tr
+math.test.mero
   ok    adds
   ok    compares content
   2 passed, 0 failed

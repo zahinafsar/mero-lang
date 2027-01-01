@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 struct LibraryFile {
   std::string path;

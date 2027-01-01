@@ -39,7 +39,7 @@ Only the ISO format can be parsed. A date that makes no sense has the time `NaN`
 ## Measuring and waiting
 
 ```ts
-import { now, sleep } from "trust:time";
+import { now, sleep } from "mero:time";
 
 const start = now();
 sleep(5);
@@ -53,7 +53,7 @@ console.log(now() - start >= 5);
 ## Random numbers
 
 ```ts
-import { Random, randomInteger } from "trust:random";
+import { Random, randomInteger } from "mero:random";
 
 const dice = randomInteger(1, 6);
 console.log(dice >= 1 && dice <= 6);

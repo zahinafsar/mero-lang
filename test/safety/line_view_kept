@@ -1,6 +1,6 @@
 #modes debug
 #write test.ts {
-import { openRead, writeFile } from "trust:fs";
+import { openRead, writeFile } from "mero:fs";
 
 writeFile("a", "one\ntwo\n");
 const reader = openRead("a");

@@ -3,7 +3,7 @@ title: Memory
 description: What allocates, how to free it, and how arenas make it fast.
 ---
 
-trust has no garbage collector. Code that needs memory gets it from the current allocator, and you decide when it is freed.
+Mero has no garbage collector. Code that needs memory gets it from the current allocator, and you decide when it is freed.
 
 ## What needs freeing
 
@@ -81,15 +81,15 @@ Debug builds check every use of memory:
 
 ```text
 panic: use after free
-  at main.tr:3:13
-  freed at main.tr:2:1
+  at main.mero:3:13
+  freed at main.mero:2:1
 ```
 
 They also list what was never freed when the program ends:
 
 ```text
 leak: 2 allocations were never freed
-  at main.tr:3:8
+  at main.mero:3:8
 ```
 
 Release builds do not check this. Always test with a debug build first.

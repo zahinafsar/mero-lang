@@ -3,7 +3,7 @@ title: Your first program
 description: Write, build and run a small program.
 ---
 
-Create a file called `hello.tr`:
+Create a file called `hello.mero`:
 
 ```ts
 function fibonacci(n: number32): number32 {
@@ -16,12 +16,12 @@ function fibonacci(n: number32): number32 {
 console.log("fibonacci(30) =", fibonacci(30));
 ```
 
-`number32` is a 32-bit integer. `fibonacci` takes one and returns one. The last line runs when the program starts, because trust has no `main` function: a file runs from top to bottom.
+`number32` is a 32-bit integer. `fibonacci` takes one and returns one. The last line runs when the program starts, because Mero has no `main` function: a file runs from top to bottom.
 
 ## Run it
 
 ```sh
-trust run hello.tr
+mero run hello.mero
 ```
 
 ```text
@@ -30,10 +30,10 @@ fibonacci(30) = 832040
 
 ## Build a program
 
-`trust build` writes a program you can keep and run without trust:
+`mero build` writes a program you can keep and run without mero:
 
 ```sh
-trust build hello.tr
+mero build hello.mero
 ./hello
 ```
 
@@ -44,7 +44,7 @@ The program is named after the source file. Use `-o` to choose another name.
 The default is a debug build, which checks every integer operation. Add `--release` for an optimized program:
 
 ```sh
-trust build hello.tr --release
+mero build hello.mero --release
 ```
 
 [Build modes](../build-modes/) explains the difference.
@@ -55,14 +55,14 @@ Change both `number32` types to `number16` and run a debug build. The result doe
 
 ```text
 panic: integer overflow
-  at hello.tr:5:27 in fibonacci
-  at hello.tr:5:10 in fibonacci
-  at hello.tr:5:10 in fibonacci
-  at hello.tr:5:10 in fibonacci
-  at hello.tr:5:10 in fibonacci
-  at hello.tr:5:10 in fibonacci
-  at hello.tr:5:10 in fibonacci
-  at hello.tr:8:32
+  at hello.mero:5:27 in fibonacci
+  at hello.mero:5:10 in fibonacci
+  at hello.mero:5:10 in fibonacci
+  at hello.mero:5:10 in fibonacci
+  at hello.mero:5:10 in fibonacci
+  at hello.mero:5:10 in fibonacci
+  at hello.mero:5:10 in fibonacci
+  at hello.mero:8:32
 ```
 
 The first line is where it happened. The others are the calls that led there.

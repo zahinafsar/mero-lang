@@ -1,5 +1,5 @@
 #write test.ts {
-import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+import { Atomic, Channel, Mutex, spawn } from "mero:thread";
 const thread = spawn(() => [1, 2]);
 const list = thread.join();
 console.log(list.length);

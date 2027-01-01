@@ -86,7 +86,7 @@ console.log(text(5));
 ```text
 fine
 panic: this value is not a 'string'
-  at main.tr:2:16
+  at main.mero:2:16
 ```
 
 The check stays in every build mode. To convert a number to another number type, write [`number32(x)`](../number-types/) instead.

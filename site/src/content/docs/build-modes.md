@@ -28,7 +28,7 @@ A debug build stops at the overflow:
 
 ```text
 panic: integer overflow
-  at main.tr:2:7
+  at main.mero:2:7
 ```
 
 A release build wraps around:

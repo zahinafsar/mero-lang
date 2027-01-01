@@ -6,7 +6,7 @@
 #include <map>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 using Overlay = std::map<std::filesystem::path, std::string>;
 

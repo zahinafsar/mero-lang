@@ -1,20 +1,20 @@
 #write main.ts {
 console.log("hello");
 #}
-#trust build main.ts --fast
+#mero build main.ts --fast
 #check exit 1
 #check stdout {
 #}
 #check stderr {
 unknown option --fast
 
-Usage: trust run <file.tr> [options] [-- <program arguments>]
-       trust build <file.tr> [options]
-       trust check [files or folders]
-       trust test [files or folders] [--filter <text>]
-       trust fmt [files or folders] [--check]
-       trust lsp
-       trust --version
+Usage: mero run <file.mero> [options] [-- <program arguments>]
+       mero build <file.mero> [options]
+       mero check [files or folders]
+       mero test [files or folders] [--filter <text>]
+       mero fmt [files or folders] [--check]
+       mero lsp
+       mero --version
 
 Options for run and build:
   -o <path>        where to write the program, only for build

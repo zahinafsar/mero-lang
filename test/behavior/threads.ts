@@ -1,4 +1,4 @@
-import { Atomic, Channel, Mutex, cpuCount, spawn } from "trust:thread";
+import { Atomic, Channel, Mutex, cpuCount, spawn } from "mero:thread";
 
 function sum(from: number, to: number): number {
   let total = 0;

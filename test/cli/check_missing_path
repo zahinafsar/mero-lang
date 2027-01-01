@@ -1,7 +1,7 @@
-#trust check nothing.tr
+#mero check nothing.mero
 #check exit 1
 #check stdout {
 #}
 #check stderr {
-cannot find nothing.tr
+cannot find nothing.mero
 #}

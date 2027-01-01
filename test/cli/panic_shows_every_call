@@ -1,4 +1,4 @@
-#write main.tr {
+#write main.mero {
 class Shop {
   prices: number[] = [1, 2];
 
@@ -15,22 +15,22 @@ const shop = new Shop();
 const sum = () => total(shop);
 console.log(sum());
 #}
-#trust run main.tr
+#mero run main.mero
 #check exit 1
 #check stdout {
 #}
 #check stderr {
 panic: index 5 is out of bounds for length 2
-  at main.tr:5:23 in Shop.price
-  at main.tr:10:31 in total
-  at main.tr:14:19 in sum
-  at main.tr:15:13
+  at main.mero:5:23 in Shop.price
+  at main.mero:10:31 in total
+  at main.mero:14:19 in sum
+  at main.mero:15:13
 #}
-#trust run main.tr --release
+#mero run main.mero --release
 #check exit 1
 #check stdout {
 #}
 #check stderr {
 panic: index 5 is out of bounds for length 2
-  at main.tr:5:23
+  at main.mero:5:23
 #}

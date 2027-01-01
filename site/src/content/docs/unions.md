@@ -148,7 +148,7 @@ if (typeof field.value === "string") {
 
 ```text
 panic: this value changed after it was checked
-  at main.tr:12:21
+  at main.mero:12:21
 ```
 
 To avoid it, copy the value into a `const` first.

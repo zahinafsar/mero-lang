@@ -53,7 +53,7 @@ def measure_native(command, program, directory, runs, starts, strip):
 def main():
     parser = argparse.ArgumentParser(description="Measure speed, build time and program size of the benchmarks.")
     parser.add_argument("names", nargs="*", help="only measure these programs")
-    parser.add_argument("--trust", required=True, type=pathlib.Path, help="the trust compiler")
+    parser.add_argument("--mero", required=True, type=pathlib.Path, help="the Mero compiler")
     parser.add_argument("--rustc", help="also measure Rust with this compiler")
     parser.add_argument("--node", help="also measure Node with this program")
     parser.add_argument("--target", help="build for another platform and measure only the size")
@@ -63,23 +63,23 @@ def main():
     parser.add_argument("--output", required=True, type=pathlib.Path)
     arguments = parser.parse_args()
     if arguments.target and (arguments.rustc or arguments.node):
-        parser.error("--target only measures trust")
+        parser.error("--target only measures Mero")
 
     suffix = ""
     if sys.platform == "win32" or (arguments.target or "").startswith("windows"):
         suffix = ".exe"
-    names = arguments.names or sorted(path.stem for path in ROOT.glob("*.tr"))
+    names = arguments.names or sorted(path.stem for path in ROOT.glob("*.mero"))
     programs = {}
-    with tempfile.TemporaryDirectory(prefix="trust-benchmark-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="mero-benchmark-") as temporary:
         directory = pathlib.Path(temporary)
         for name in names:
             results = {}
             outputs = {}
-            program = directory / f"{name}-trust{suffix}"
-            command = [arguments.trust.resolve(), "build", ROOT / f"{name}.tr", "-o", program, "--release"]
+            program = directory / f"{name}-mero{suffix}"
+            command = [arguments.mero.resolve(), "build", ROOT / f"{name}.mero", "-o", program, "--release"]
             if arguments.target:
                 command += ["--target", arguments.target]
-            results["trust"], outputs["trust"] = measure_native(
+            results["mero"], outputs["mero"] = measure_native(
                 command, program, directory, arguments.runs, arguments.target is None, arguments.strip
             )
             source = ROOT / f"{name}.rs"
@@ -91,7 +91,7 @@ def main():
                 )
             if arguments.node and name in NODE_PROGRAMS:
                 copy = directory / f"{name}.ts"
-                shutil.copyfile(ROOT / f"{name}.tr", copy)
+                shutil.copyfile(ROOT / f"{name}.mero", copy)
                 elapsed, outputs["node"] = median_of([arguments.node, copy], directory, 3)
                 results["node"] = {"run": elapsed}
             if len(set(outputs.values())) != 1:

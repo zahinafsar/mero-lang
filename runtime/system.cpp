@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -356,24 +356,24 @@ Text staticText(const char *text) {
 
 }
 
-using namespace trust;
+using namespace mero;
 
 extern "C" {
 
-int32_t trust_has_failed() {
+int32_t mero_has_failed() {
   if (failure != 0) {
     return 1;
   }
   return 0;
 }
 
-int32_t trust_take_failure() {
+int32_t mero_take_failure() {
   int result = failure;
   failure = 0;
   return result;
 }
 
-Text trust_failure_code(int32_t code) {
+Text mero_failure_code(int32_t code) {
   for (const FailureName &entry : failureNames) {
     if (entry.code == code) {
       return staticText(entry.name);
@@ -382,7 +382,7 @@ Text trust_failure_code(int32_t code) {
   return staticText("EUNKNOWN");
 }
 
-Text trust_failure_text(int32_t code) {
+Text mero_failure_text(int32_t code) {
   if (!failureDetail.empty()) {
     return copyText(std::exchange(failureDetail, ""));
   }
@@ -394,11 +394,11 @@ Text trust_failure_text(int32_t code) {
   return copyText(std::strerror(code));
 }
 
-Text trust_copy_text(const char *data, int64_t length) {
+Text mero_copy_text(const char *data, int64_t length) {
   return copyText({data, static_cast<size_t>(length)});
 }
 
-Text trust_read_file_text(const char *path, int64_t length) {
+Text mero_read_file_text(const char *path, int64_t length) {
   clearFailure();
   int descriptor = openPath(PathText(path, length), OpenMode::Read);
   if (descriptor == -1) {
@@ -417,7 +417,7 @@ Text trust_read_file_text(const char *path, int64_t length) {
   return {contents.data, static_cast<int64_t>(contents.length)};
 }
 
-Array *trust_read_file_bytes(const char *path, int64_t length) {
+Array *mero_read_file_bytes(const char *path, int64_t length) {
   clearFailure();
   Array *array = nullptr;
   int descriptor = openPath(PathText(path, length), OpenMode::Read);
@@ -434,7 +434,7 @@ Array *trust_read_file_bytes(const char *path, int64_t length) {
   return array;
 }
 
-void trust_write_file_text(const char *path, int64_t length, const char *data, int64_t size, int32_t mode) {
+void mero_write_file_text(const char *path, int64_t length, const char *data, int64_t size, int32_t mode) {
   clearFailure();
   OpenMode opened = OpenMode::Write;
   if (mode == 1) {
@@ -450,11 +450,11 @@ void trust_write_file_text(const char *path, int64_t length, const char *data, i
   }
 }
 
-void trust_write_file_bytes(const char *path, int64_t length, const char *data, int64_t size, int32_t mode) {
-  trust_write_file_text(path, length, data, size, mode);
+void mero_write_file_bytes(const char *path, int64_t length, const char *data, int64_t size, int32_t mode) {
+  mero_write_file_text(path, length, data, size, mode);
 }
 
-int32_t trust_load_details(const char *path, int64_t length, int32_t followsLinks) {
+int32_t mero_load_details(const char *path, int64_t length, int32_t followsLinks) {
   clearFailure();
   PathText text(path, length);
   if (!text.isValid) {
@@ -467,23 +467,23 @@ int32_t trust_load_details(const char *path, int64_t length, int32_t followsLink
   return 1;
 }
 
-int32_t trust_detail_kind() {
+int32_t mero_detail_kind() {
   return details.kind;
 }
 
-double trust_detail_size() {
+double mero_detail_size() {
   return static_cast<double>(details.size);
 }
 
-double trust_detail_modified() {
+double mero_detail_modified() {
   return details.modified;
 }
 
-int32_t trust_detail_mode() {
+int32_t mero_detail_mode() {
   return details.mode;
 }
 
-void trust_create_directory(const char *path, int64_t length, int32_t withParents) {
+void mero_create_directory(const char *path, int64_t length, int32_t withParents) {
   clearFailure();
   PathText text(path, length);
   if (!text.isValid) {
@@ -519,7 +519,7 @@ void trust_create_directory(const char *path, int64_t length, int32_t withParent
   }
 }
 
-Text trust_list_entries(const char *path, int64_t length) {
+Text mero_list_entries(const char *path, int64_t length) {
   clearFailure();
   PathText text(path, length);
   if (!text.isValid) {
@@ -542,7 +542,7 @@ Text trust_list_entries(const char *path, int64_t length) {
   return copyText(all);
 }
 
-void trust_remove_path(const char *path, int64_t length, int32_t isDirectory) {
+void mero_remove_path(const char *path, int64_t length, int32_t isDirectory) {
   clearFailure();
   PathText text(path, length);
   if (!text.isValid) {
@@ -559,7 +559,7 @@ void trust_remove_path(const char *path, int64_t length, int32_t isDirectory) {
   }
 }
 
-void trust_remove_tree(const char *path, int64_t length) {
+void mero_remove_tree(const char *path, int64_t length) {
   clearFailure();
   PathText text(path, length);
   if (!text.isValid) {
@@ -572,7 +572,7 @@ void trust_remove_tree(const char *path, int64_t length) {
   }
 }
 
-void trust_rename_path(const char *from, int64_t fromLength, const char *to, int64_t toLength) {
+void mero_rename_path(const char *from, int64_t fromLength, const char *to, int64_t toLength) {
   clearFailure();
   PathText source(from, fromLength);
   PathText target(to, toLength);
@@ -581,7 +581,7 @@ void trust_rename_path(const char *from, int64_t fromLength, const char *to, int
   }
 }
 
-void trust_copy_path(const char *from, int64_t fromLength, const char *to, int64_t toLength) {
+void mero_copy_path(const char *from, int64_t fromLength, const char *to, int64_t toLength) {
   clearFailure();
   PathText source(from, fromLength);
   PathText target(to, toLength);
@@ -617,7 +617,7 @@ void trust_copy_path(const char *from, int64_t fromLength, const char *to, int64
   closeFile(input);
 }
 
-void trust_create_link(const char *target, int64_t targetLength, const char *path, int64_t length) {
+void mero_create_link(const char *target, int64_t targetLength, const char *path, int64_t length) {
   clearFailure();
   PathText destination(target, targetLength);
   PathText text(path, length);
@@ -626,7 +626,7 @@ void trust_create_link(const char *target, int64_t targetLength, const char *pat
   }
 }
 
-Text trust_read_link_text(const char *path, int64_t length) {
+Text mero_read_link_text(const char *path, int64_t length) {
   clearFailure();
   PathText text(path, length);
   if (!text.isValid) {
@@ -640,7 +640,7 @@ Text trust_read_link_text(const char *path, int64_t length) {
   return copyText(target);
 }
 
-Text trust_find_real_path(const char *path, int64_t length) {
+Text mero_find_real_path(const char *path, int64_t length) {
   clearFailure();
   PathText text(path, length);
   if (!text.isValid) {
@@ -654,7 +654,7 @@ Text trust_find_real_path(const char *path, int64_t length) {
   return copyText(found);
 }
 
-Text trust_find_temporary_directory() {
+Text mero_find_temporary_directory() {
   std::string result = temporaryFolder();
   while (result.size() > 1 && result.back() == '/') {
     result.pop_back();
@@ -662,7 +662,7 @@ Text trust_find_temporary_directory() {
   return copyText(result);
 }
 
-Text trust_create_temporary_directory(const char *prefix, int64_t length) {
+Text mero_create_temporary_directory(const char *prefix, int64_t length) {
   clearFailure();
   PathText pattern(prefix, length);
   if (!pattern.isValid) {
@@ -676,7 +676,7 @@ Text trust_create_temporary_directory(const char *prefix, int64_t length) {
   return copyText(pattern.text);
 }
 
-void trust_change_mode(const char *path, int64_t length, int32_t mode) {
+void mero_change_mode(const char *path, int64_t length, int32_t mode) {
   clearFailure();
   PathText text(path, length);
   if (text.isValid && !changePathMode(text.c_str(), mode)) {
@@ -684,11 +684,11 @@ void trust_change_mode(const char *path, int64_t length, int32_t mode) {
   }
 }
 
-uint64_t trust_create_input(int32_t descriptor) {
+uint64_t mero_create_input(int32_t descriptor) {
   return reinterpret_cast<uintptr_t>(new Input{descriptor});
 }
 
-uint64_t trust_open_input(const char *path, int64_t length) {
+uint64_t mero_open_input(const char *path, int64_t length) {
   clearFailure();
   int descriptor = openPath(PathText(path, length), OpenMode::Read);
   if (descriptor == -1) {
@@ -700,10 +700,10 @@ uint64_t trust_open_input(const char *path, int64_t length) {
     closeFile(descriptor);
     return 0;
   }
-  return trust_create_input(descriptor);
+  return mero_create_input(descriptor);
 }
 
-int32_t trust_next_input_line(uint64_t handle) {
+int32_t mero_next_input_line(uint64_t handle) {
   clearFailure();
   Input &input = *reinterpret_cast<Input *>(static_cast<uintptr_t>(handle));
   reclaimText(input.line);
@@ -739,11 +739,11 @@ int32_t trust_next_input_line(uint64_t handle) {
   }
 }
 
-Text trust_input_line(uint64_t handle) {
+Text mero_input_line(uint64_t handle) {
   return reinterpret_cast<Input *>(static_cast<uintptr_t>(handle))->line;
 }
 
-double trust_read_input(uint64_t handle, char *data, int64_t length) {
+double mero_read_input(uint64_t handle, char *data, int64_t length) {
   clearFailure();
   Input &input = *reinterpret_cast<Input *>(static_cast<uintptr_t>(handle));
   if (length == 0) {
@@ -758,7 +758,7 @@ double trust_read_input(uint64_t handle, char *data, int64_t length) {
   return static_cast<double>(count);
 }
 
-Text trust_read_input_rest(uint64_t handle) {
+Text mero_read_input_rest(uint64_t handle) {
   clearFailure();
   Input &input = *reinterpret_cast<Input *>(static_cast<uintptr_t>(handle));
   while (fill(input)) {
@@ -777,7 +777,7 @@ Text trust_read_input_rest(uint64_t handle) {
   return result;
 }
 
-void trust_seek_input(uint64_t handle, double position) {
+void mero_seek_input(uint64_t handle, double position) {
   clearFailure();
   Input &input = *reinterpret_cast<Input *>(static_cast<uintptr_t>(handle));
   if (!seekFile(input.descriptor, static_cast<int64_t>(position))) {
@@ -789,11 +789,11 @@ void trust_seek_input(uint64_t handle, double position) {
   input.isEnded = false;
 }
 
-int32_t trust_input_terminal(uint64_t handle) {
+int32_t mero_input_terminal(uint64_t handle) {
   return isTerminal(reinterpret_cast<Input *>(static_cast<uintptr_t>(handle))->descriptor);
 }
 
-void trust_close_input(uint64_t handle) {
+void mero_close_input(uint64_t handle) {
   auto *input = reinterpret_cast<Input *>(static_cast<uintptr_t>(handle));
   reclaimText(input->line);
   if (input->descriptor > 2) {
@@ -803,7 +803,7 @@ void trust_close_input(uint64_t handle) {
   delete input;
 }
 
-uint64_t trust_create_output(int32_t descriptor) {
+uint64_t mero_create_output(int32_t descriptor) {
   clearFailure();
   auto *output = new Output();
   output->descriptor = descriptor;
@@ -828,7 +828,7 @@ uint64_t trust_create_output(int32_t descriptor) {
   return reinterpret_cast<uintptr_t>(output);
 }
 
-uint64_t trust_open_output(const char *path, int64_t length, int32_t appends) {
+uint64_t mero_open_output(const char *path, int64_t length, int32_t appends) {
   clearFailure();
   OpenMode mode = OpenMode::Write;
   if (appends != 0) {
@@ -838,15 +838,15 @@ uint64_t trust_open_output(const char *path, int64_t length, int32_t appends) {
   if (descriptor == -1) {
     return 0;
   }
-  return trust_create_output(descriptor);
+  return mero_create_output(descriptor);
 }
 
-void trust_write_output(uint64_t handle, const char *data, int64_t length) {
+void mero_write_output(uint64_t handle, const char *data, int64_t length) {
   clearFailure();
   putBytes(outputOf(handle), data, static_cast<size_t>(length));
 }
 
-void trust_write_output_line(uint64_t handle, const char *data, int64_t length) {
+void mero_write_output_line(uint64_t handle, const char *data, int64_t length) {
   clearFailure();
   Output &output = outputOf(handle);
   if (putBytes(output, data, static_cast<size_t>(length))) {
@@ -854,24 +854,24 @@ void trust_write_output_line(uint64_t handle, const char *data, int64_t length) 
   }
 }
 
-void trust_write_output_bytes(uint64_t handle, const char *data, int64_t length) {
-  trust_write_output(handle, data, length);
+void mero_write_output_bytes(uint64_t handle, const char *data, int64_t length) {
+  mero_write_output(handle, data, length);
 }
 
-void trust_flush_output(uint64_t handle) {
+void mero_flush_output(uint64_t handle) {
   clearFailure();
   flushOutput(outputOf(handle));
 }
 
-int32_t trust_output_terminal(uint64_t handle) {
+int32_t mero_output_terminal(uint64_t handle) {
   return isTerminal(outputOf(handle).descriptor);
 }
 
-double trust_output_columns(uint64_t handle) {
+double mero_output_columns(uint64_t handle) {
   return terminalColumns(outputOf(handle).descriptor);
 }
 
-void trust_close_output(uint64_t handle) {
+void mero_close_output(uint64_t handle) {
   clearFailure();
   Output *output = &outputOf(handle);
   flushOutput(*output);
@@ -894,11 +894,11 @@ void trust_close_output(uint64_t handle) {
 
 }
 
-extern "C" int32_t trust_on_windows() {
+extern "C" int32_t mero_on_windows() {
   return isWindows();
 }
 
-extern "C" Text trust_normalize_path(const char *data, int64_t length) {
+extern "C" Text mero_normalize_path(const char *data, int64_t length) {
   std::string whole(data, static_cast<size_t>(length));
   std::string_view path = whole;
   std::string drive;

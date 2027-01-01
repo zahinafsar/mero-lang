@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace trust {
+namespace mero {
 
 struct Site {
   int32_t line = 0;
@@ -69,4 +69,4 @@ Array *createArray(int64_t length, int64_t elementSize, bool isZeroed, Site site
 
 }
 
-extern "C" void trust_check_race(const void *memory, int32_t isWrite, int32_t line, int32_t column);
+extern "C" void mero_check_race(const void *memory, int32_t isWrite, int32_t line, int32_t column);

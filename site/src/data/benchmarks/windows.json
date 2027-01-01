@@ -4,102 +4,102 @@
   "runs": 5,
   "programs": {
     "arena": {
-      "trust": {
+      "mero": {
         "size": 483840
       }
     },
     "callbacks": {
-      "trust": {
+      "mero": {
         "size": 484864
       }
     },
     "collatz": {
-      "trust": {
+      "mero": {
         "size": 483328
       }
     },
     "errors": {
-      "trust": {
+      "mero": {
         "size": 483840
       }
     },
     "fib": {
-      "trust": {
+      "mero": {
         "size": 483328
       }
     },
     "generators": {
-      "trust": {
+      "mero": {
         "size": 484352
       }
     },
     "generics": {
-      "trust": {
+      "mero": {
         "size": 484864
       }
     },
     "mandelbrot": {
-      "trust": {
+      "mero": {
         "size": 483840
       }
     },
     "maps": {
-      "trust": {
+      "mero": {
         "size": 487424
       }
     },
     "matrix": {
-      "trust": {
+      "mero": {
         "size": 485888
       }
     },
     "primes": {
-      "trust": {
+      "mero": {
         "size": 483328
       }
     },
     "push": {
-      "trust": {
+      "mero": {
         "size": 483840
       }
     },
     "read": {
-      "trust": {
+      "mero": {
         "size": 486912
       }
     },
     "shapes": {
-      "trust": {
+      "mero": {
         "size": 484352
       }
     },
     "sieve": {
-      "trust": {
+      "mero": {
         "size": 483840
       }
     },
     "sort": {
-      "trust": {
+      "mero": {
         "size": 484352
       }
     },
     "strings": {
-      "trust": {
+      "mero": {
         "size": 483840
       }
     },
     "trees": {
-      "trust": {
+      "mero": {
         "size": 483840
       }
     },
     "unions": {
-      "trust": {
+      "mero": {
         "size": 484352
       }
     },
     "write": {
-      "trust": {
+      "mero": {
         "size": 485888
       }
     }

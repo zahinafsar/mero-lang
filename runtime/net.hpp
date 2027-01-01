@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 enum StreamState : int64_t {
   StreamEnd = 0,

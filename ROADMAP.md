@@ -32,7 +32,7 @@ The order may change as the language grows.
 - [x] Error messages with file, line, column and a source marker
 - [x] `--release`, `--release-fast` and `--native`
 - [x] Math benchmarks against Rust and Node
-- [x] Basic editor types in `lib/trust.d.ts`
+- [x] Basic editor types in `lib/mero.d.ts`
 
 ### 2. Memory, strings and arrays (done)
 
@@ -45,7 +45,7 @@ Groundwork:
 Memory:
 
 - [x] General allocator and arena allocator
-- [ ] Allocators written in trust (classes now exist, not started)
+- [ ] Allocators written in Mero (classes now exist, not started)
 - [x] Explicit allocate and free
 - [x] `defer` and `using`
 - [x] `errdefer`
@@ -114,31 +114,31 @@ Library:
 
 Release:
 
-- [x] `trust run`
-- [x] `trust --version`
-- [x] `trust check`
+- [x] `mero run`
+- [x] `mero --version`
+- [x] `mero check`
 - [x] Bundle LLVM, so users do not need Homebrew
 - [ ] Signed macOS download
 - [x] CI that builds and tests every change
 - [x] Getting started guide and language reference
-- [x] At least one real CLI tool written in trust: `examples/search`
+- [x] At least one real CLI tool written in Mero: `examples/search`
 
 ### 6. Developer tools (done)
 
 - [x] Report several errors at once instead of stopping at the first
 - [x] Warnings: unused variables, unreachable code, missing frees
-- [x] Debug info, so `lldb` shows trust source lines and variables
+- [x] Debug info, so `lldb` shows Mero source lines and variables
 - [x] Stack traces on panic
 - [x] Language server: errors, completion, hover, go to definition, rename
-- [x] VS Code extension and the file extension `.tr`
-- [x] `trust fmt`
-- [x] `trust test`
+- [x] VS Code extension and the file extension `.mero`
+- [x] `mero fmt`
+- [x] `mero test`
 - [x] Profiling guide and `--profile`
 
 ### 7. Platforms and C interop (done)
 
 - [x] Call C functions and link C libraries
-- [x] Export trust functions to C, build static and shared libraries
+- [x] Export Mero functions to C, build static and shared libraries
 - [x] C-compatible struct layout and raw pointers
 - [x] Linux x86-64 and arm64, including fully static binaries
 - [x] macOS x86-64
@@ -214,7 +214,7 @@ All of these must be true before 1.0:
 - Tuples cannot have optional or rest elements
 - Arrays cannot be passed as `Iterable<T>`
 - An error freed through an interface type leaks its message
-- The debugger shows values but cannot run trust expressions, and was not tried on Windows
+- The debugger shows values but cannot run Mero expressions, and was not tried on Windows
 - The warning for missing frees only sees values that never leave their function
 - Panic traces stop at the last `await`
 - Plain `number` is always a 64-bit float. Use `number32` in hot loops

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace trust {
+namespace mero {
 
 int serveEditor();
 

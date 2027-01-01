@@ -12,7 +12,7 @@
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/Module.h>
 
-namespace trust {
+namespace mero {
 
 struct StoredField {
   std::string name;

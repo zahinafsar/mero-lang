@@ -1,0 +1,17 @@
+#write main.mero {
+import { name } from "./lib";
+console.log(name);
+#}
+#write lib.mero {
+export const name = "mero";
+#}
+#write lib.ts {
+export const name = "ts";
+#}
+#mero run main.mero
+#check exit 0
+#check stdout {
+mero
+#}
+#check stderr {
+#}

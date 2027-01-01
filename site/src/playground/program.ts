@@ -6,7 +6,7 @@ interface Program {
   memory: WebAssembly.Memory;
   __stack_pointer: WebAssembly.Global<"i32">;
   _start: () => void;
-  trust_flush: () => void;
+  mero_flush: () => void;
 }
 
 class Exit extends Error {
@@ -102,7 +102,7 @@ export const runProgram = async (bytes: BufferSource, write: Write) => {
     }
     const reason = describeTrap(error, program.__stack_pointer.value);
     program.__stack_pointer.value = stackTop;
-    program.trust_flush();
+    program.mero_flush();
     write("stderr", new TextEncoder().encode(`panic: ${reason}\n`));
     return 1;
   }

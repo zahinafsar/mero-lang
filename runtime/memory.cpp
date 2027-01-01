@@ -24,7 +24,7 @@
 #endif
 #include <unistd.h>
 
-namespace trust {
+namespace mero {
 
 struct Chunk {
   Chunk *previous;
@@ -143,7 +143,7 @@ Site settle(Site site) {
 }
 
 bool isLibraryStart(Site site) {
-  return currentContext().caller.line == 0 && (site.line == 0 || std::strncmp(sourcePaths[fileOf(site.line)], "<trust:", 7) == 0);
+  return currentContext().caller.line == 0 && (site.line == 0 || std::strncmp(sourcePaths[fileOf(site.line)], "<mero:", 6) == 0);
 }
 
 void printFunction(const Frame *frame) {
@@ -348,7 +348,7 @@ void *allocate(Allocator &allocator, size_t size, bool isPart, Site site) {
   if (tracker != nullptr) {
     void *memory = trackedAllocate(size, &allocator, isPart, site);
     if (allocator.isArena) {
-      trust_check_race(&allocator, 1, site.line, site.column);
+      mero_check_race(&allocator, 1, site.line, site.column);
       allocator.tracked->push_back(memory);
     }
     return memory;
@@ -707,11 +707,11 @@ Array *createArray(int64_t length, int64_t elementSize, bool isZeroed, Site site
 
 }
 
-using namespace trust;
+using namespace mero;
 
 extern "C" {
 
-void trust_start(int32_t flags, const char *const *paths, const int32_t *lines, int32_t count) {
+void mero_start(int32_t flags, const char *const *paths, const int32_t *lines, int32_t count) {
   sourcePaths = paths;
   sourceLines = lines;
   sourceCount = count;
@@ -728,7 +728,7 @@ void trust_start(int32_t flags, const char *const *paths, const int32_t *lines, 
 #endif
 }
 
-void trust_open_library(int32_t (*initialize)()) {
+void mero_open_library(int32_t (*initialize)()) {
   static std::atomic<bool> isOpen = false;
   static RecursiveLock guard;
   static bool isOpening = false;
@@ -744,7 +744,7 @@ void trust_open_library(int32_t (*initialize)()) {
   isOpen.store(true, std::memory_order_release);
 }
 
-void trust_finish() {
+void mero_finish() {
   if (tracker == nullptr) {
     return;
   }
@@ -772,37 +772,37 @@ void trust_finish() {
   }
 }
 
-void trust_enter_function(Frame *frame) {
+void mero_enter_function(Frame *frame) {
   frame->newest = &currentContext().frames;
   frame->parent = std::exchange(*frame->newest, frame);
 }
 
-uint64_t trust_enter_library(int32_t line, int32_t column) {
+uint64_t mero_enter_library(int32_t line, int32_t column) {
   uint64_t previous = (static_cast<uint64_t>(static_cast<uint32_t>(currentContext().caller.line)) << 32) |
                       static_cast<uint32_t>(currentContext().caller.column);
   currentContext().caller = {line, column};
   return previous;
 }
 
-void trust_leave_library(uint64_t previous) {
+void mero_leave_library(uint64_t previous) {
   currentContext().caller = {static_cast<int32_t>(previous >> 32), static_cast<int32_t>(previous)};
 }
 
-int32_t trust_error_line(int32_t line) {
+int32_t mero_error_line(int32_t line) {
   if (currentContext().caller.line != 0) {
     return currentContext().caller.line;
   }
   return line;
 }
 
-int32_t trust_error_column(int32_t column) {
+int32_t mero_error_column(int32_t column) {
   if (currentContext().caller.line != 0) {
     return currentContext().caller.column;
   }
   return column;
 }
 
-Text trust_error_place(int32_t line, int32_t column) {
+Text mero_error_place(int32_t line, int32_t column) {
   if (line == 0 || isBuiltIn(line)) {
     return {nullptr, 0};
   }
@@ -814,7 +814,7 @@ Text trust_error_place(int32_t line, int32_t column) {
   return {text, static_cast<int64_t>(shown.size())};
 }
 
-void trust_record_test(bool passed) {
+void mero_record_test(bool passed) {
   static size_t counts[2] = {};
   if (counts[0] + counts[1] == 0) {
     std::atexit([]() {
@@ -828,22 +828,22 @@ void trust_record_test(bool passed) {
   counts[passed]++;
 }
 
-void trust_check_memory(const void *memory, int32_t line, int32_t column) {
+void mero_check_memory(const void *memory, int32_t line, int32_t column) {
   checkLive(memory, {line, column});
 }
 
-[[noreturn]] void trust_panic(const char *message, int32_t line, int32_t column) {
+[[noreturn]] void mero_panic(const char *message, int32_t line, int32_t column) {
   fail(message, {line, column});
 }
 
-[[noreturn]] void trust_panic_bounds(int64_t index, int64_t length, int32_t line, int32_t column) {
+[[noreturn]] void mero_panic_bounds(int64_t index, int64_t length, int32_t line, int32_t column) {
   char message[128];
   std::snprintf(message, sizeof(message), "index %lld is out of bounds for length %lld",
                 static_cast<long long>(index), static_cast<long long>(length));
   fail(message, {line, column});
 }
 
-Allocator *trust_create_arena(int32_t line, int32_t column) {
+Allocator *mero_create_arena(int32_t line, int32_t column) {
   Site site = {line, column};
   void *memory = allocate(general, sizeof(Allocator), false, site);
   auto *arena = new (memory) Allocator();
@@ -854,14 +854,14 @@ Allocator *trust_create_arena(int32_t line, int32_t column) {
   return arena;
 }
 
-void trust_reset_arena(Allocator *arena, int32_t line, int32_t column) {
+void mero_reset_arena(Allocator *arena, int32_t line, int32_t column) {
   Site site = {line, column};
   requireArena(arena, site);
   requireLiveAllocator(arena, site);
   emptyArena(*arena, true, site);
 }
 
-void trust_free_arena(Allocator *arena, int32_t line, int32_t column) {
+void mero_free_arena(Allocator *arena, int32_t line, int32_t column) {
   Site site = {line, column};
   requireArena(arena, site);
   if (tracker != nullptr) {
@@ -875,16 +875,16 @@ void trust_free_arena(Allocator *arena, int32_t line, int32_t column) {
   release(general, arena, site);
 }
 
-Allocator *trust_get_allocator() {
+Allocator *mero_get_allocator() {
   return currentContext().allocator;
 }
 
-Allocator *trust_set_allocator(Allocator *allocator, int32_t line, int32_t column) {
+Allocator *mero_set_allocator(Allocator *allocator, int32_t line, int32_t column) {
   requireLiveAllocator(allocator, {line, column});
   return std::exchange(currentContext().allocator, allocator);
 }
 
-void trust_free_string(char *data, int64_t length, int32_t line, int32_t column) {
+void mero_free_string(char *data, int64_t length, int32_t line, int32_t column) {
   if (length == 0) {
     return;
   }
@@ -895,7 +895,7 @@ void trust_free_string(char *data, int64_t length, int32_t line, int32_t column)
   }
 }
 
-void trust_free_array(Array *array, int32_t line, int32_t column) {
+void mero_free_array(Array *array, int32_t line, int32_t column) {
   Site site = {line, column};
   if (tracker != nullptr) {
     requireOwned(array, 0, site);
@@ -905,18 +905,18 @@ void trust_free_array(Array *array, int32_t line, int32_t column) {
   release(allocator, array, site);
 }
 
-Array *trust_create_array(int64_t length, int64_t elementSize, int32_t line, int32_t column) {
+Array *mero_create_array(int64_t length, int64_t elementSize, int32_t line, int32_t column) {
   return createArray(length, elementSize, false, {line, column});
 }
 
-Array *trust_new_array(int64_t length, int64_t elementSize, int32_t line, int32_t column) {
+Array *mero_new_array(int64_t length, int64_t elementSize, int32_t line, int32_t column) {
   if (length < 0 || length > maximumLength) {
     fail("an array length must be between 0 and 1073741823", {line, column});
   }
   return createArray(length, elementSize, true, {line, column});
 }
 
-void trust_grow_array(Array *array, int64_t elementSize, int32_t line, int32_t column) {
+void mero_grow_array(Array *array, int64_t elementSize, int32_t line, int32_t column) {
   Site site = {line, column};
   requireLiveAllocator(array->allocator, site);
   if (array->capacity == maximumLength) {
@@ -935,32 +935,32 @@ void trust_grow_array(Array *array, int64_t elementSize, int32_t line, int32_t c
   array->capacity = capacity;
 }
 
-void *trust_create_object(int64_t size, int32_t line, int32_t column) {
+void *mero_create_object(int64_t size, int32_t line, int32_t column) {
   Site site = {line, column};
   return allocateCurrent(static_cast<size_t>(size), site);
 }
 
-void *trust_create_error(int64_t size, int32_t line, int32_t column) {
+void *mero_create_error(int64_t size, int32_t line, int32_t column) {
   return allocate(general, static_cast<size_t>(size), false, {line, column});
 }
 
-void trust_free_error(void *error, int32_t line, int32_t column) {
+void mero_free_error(void *error, int32_t line, int32_t column) {
   release(general, error, {line, column});
 }
 
-void *trust_create_generator(int64_t size, int32_t line, int32_t column) {
-  return trust_create_object(size, line, column);
+void *mero_create_generator(int64_t size, int32_t line, int32_t column) {
+  return mero_create_object(size, line, column);
 }
 
-void *trust_create_promise(int64_t size, int32_t line, int32_t column) {
+void *mero_create_promise(int64_t size, int32_t line, int32_t column) {
   return allocate(general, static_cast<size_t>(size), false, {line, column});
 }
 
-void trust_free_promise(void *promise, int32_t line, int32_t column) {
+void mero_free_promise(void *promise, int32_t line, int32_t column) {
   release(general, promise, {line, column});
 }
 
-void trust_check_promise(const void *promise, int32_t line, int32_t column) {
+void mero_check_promise(const void *promise, int32_t line, int32_t column) {
   TrackerLock lock;
   const Block *block = findBlock(reinterpret_cast<uintptr_t>(promise));
   if (block != nullptr && block->isFreed) {
@@ -968,7 +968,7 @@ void trust_check_promise(const void *promise, int32_t line, int32_t column) {
   }
 }
 
-void trust_place_promise(const void *promise, int32_t line, int32_t column) {
+void mero_place_promise(const void *promise, int32_t line, int32_t column) {
   TrackerLock lock;
   Block *block = findBlock(reinterpret_cast<uintptr_t>(promise));
   if (block != nullptr && !block->isFreed) {
@@ -976,7 +976,7 @@ void trust_place_promise(const void *promise, int32_t line, int32_t column) {
   }
 }
 
-void trust_retain_box(Box *box) {
+void mero_retain_box(Box *box) {
   if (isThreaded) {
     __atomic_add_fetch(&box->count, 1, __ATOMIC_RELAXED);
   } else {
@@ -984,7 +984,7 @@ void trust_retain_box(Box *box) {
   }
 }
 
-uint64_t trust_hash_text(const char *data, int64_t length) {
+uint64_t mero_hash_text(const char *data, int64_t length) {
   uint64_t hash = static_cast<uint64_t>(length) * 0x9E3779B97F4A7C15ull;
   uint64_t word = 0;
   while (length >= 8) {
@@ -1004,7 +1004,7 @@ uint64_t trust_hash_text(const char *data, int64_t length) {
   return hash ^ (hash >> 32);
 }
 
-Text trust_copy_error_text(const char *data, int64_t length, int32_t line, int32_t column) {
+Text mero_copy_error_text(const char *data, int64_t length, int32_t line, int32_t column) {
   if (length == 0) {
     return {data, 0};
   }
@@ -1013,13 +1013,13 @@ Text trust_copy_error_text(const char *data, int64_t length, int32_t line, int32
   return {static_cast<const char *>(copy), length};
 }
 
-void trust_free_error_text(char *data, int64_t length, int32_t line, int32_t column) {
+void mero_free_error_text(char *data, int64_t length, int32_t line, int32_t column) {
   if (length > 0) {
     release(general, data, {line, column});
   }
 }
 
-[[noreturn]] void trust_uncaught(const char *name, int64_t nameLength, const char *message, int64_t messageLength,
+[[noreturn]] void mero_uncaught(const char *name, int64_t nameLength, const char *message, int64_t messageLength,
                                  int32_t line, int32_t column) {
   std::fflush(stdout);
   std::fprintf(stderr, "uncaught %.*s", static_cast<int>(nameLength), name);
@@ -1032,11 +1032,11 @@ void trust_free_error_text(char *data, int64_t length, int32_t line, int32_t col
   endProcess(1);
 }
 
-void trust_check_owned(const void *object, int32_t line, int32_t column) {
+void mero_check_owned(const void *object, int32_t line, int32_t column) {
   requireOwned(object, 0, {line, column});
 }
 
-void *trust_create_pointer(int64_t count, int64_t size, int32_t line, int32_t column) {
+void *mero_create_pointer(int64_t count, int64_t size, int32_t line, int32_t column) {
   Site site = {line, column};
   if (count < 0 || count > maximumLength) {
     fail("a count must be between 0 and 1073741823", site);
@@ -1047,7 +1047,7 @@ void *trust_create_pointer(int64_t count, int64_t size, int32_t line, int32_t co
   return memory;
 }
 
-char *trust_open_text(const char *data, int64_t length, int32_t line, int32_t column) {
+char *mero_open_text(const char *data, int64_t length, int32_t line, int32_t column) {
   Site site = {line, column};
   size_t size = static_cast<size_t>(length);
   if (std::memchr(data, 0, size) != nullptr) {
@@ -1062,7 +1062,7 @@ char *trust_open_text(const char *data, int64_t length, int32_t line, int32_t co
   return text;
 }
 
-char *trust_create_text(const char *data, int64_t length, int32_t line, int32_t column) {
+char *mero_create_text(const char *data, int64_t length, int32_t line, int32_t column) {
   Site site = {line, column};
   size_t size = static_cast<size_t>(length);
   if (std::memchr(data, 0, size) != nullptr) {
@@ -1074,11 +1074,11 @@ char *trust_create_text(const char *data, int64_t length, int32_t line, int32_t 
   return text;
 }
 
-void trust_close_text(char *text) {
+void mero_close_text(char *text) {
   std::free(text);
 }
 
-Text trust_text_at(const char *data, int64_t length, int32_t line, int32_t column) {
+Text mero_text_at(const char *data, int64_t length, int32_t line, int32_t column) {
   if (length < 0) {
     length = static_cast<int64_t>(std::strlen(data));
   }
@@ -1090,7 +1090,7 @@ Text trust_text_at(const char *data, int64_t length, int32_t line, int32_t colum
   return {text, length};
 }
 
-void trust_free_object(void *object, int32_t line, int32_t column) {
+void mero_free_object(void *object, int32_t line, int32_t column) {
   if (tracker != nullptr) [[unlikely]] {
     releaseChecked(object, 0, "this object belongs to another allocator", {line, column});
   } else if (!currentContext().allocator->isArena) {
@@ -1098,17 +1098,17 @@ void trust_free_object(void *object, int32_t line, int32_t column) {
   }
 }
 
-Box *trust_create_box(int64_t size, int32_t line, int32_t column) {
+Box *mero_create_box(int64_t size, int32_t line, int32_t column) {
   auto *box = static_cast<Box *>(allocate(general, static_cast<size_t>(size), true, {line, column}));
   box->count = 1;
   return box;
 }
 
-void trust_release_box(Box *box, int32_t line, int32_t column) {
+void mero_release_box(Box *box, int32_t line, int32_t column) {
   releaseBox(box, {line, column});
 }
 
-Closure *trust_create_closure(int64_t size, int64_t boxCount, int32_t line, int32_t column) {
+Closure *mero_create_closure(int64_t size, int64_t boxCount, int32_t line, int32_t column) {
   Site site = {line, column};
   requireLiveAllocator(currentContext().allocator, site);
   auto *closure = static_cast<Closure *>(allocate(*currentContext().allocator, static_cast<size_t>(size), false, site));
@@ -1123,7 +1123,7 @@ Closure *trust_create_closure(int64_t size, int64_t boxCount, int32_t line, int3
   return closure;
 }
 
-void trust_free_closure(Closure *closure, int32_t line, int32_t column) {
+void mero_free_closure(Closure *closure, int32_t line, int32_t column) {
   if (closure == nullptr) {
     return;
   }
@@ -1151,18 +1151,18 @@ void trust_free_closure(Closure *closure, int32_t line, int32_t column) {
   release(allocator, closure, site);
 }
 
-void *trust_create_callback(int64_t size, int32_t line, int32_t column) {
+void *mero_create_callback(int64_t size, int32_t line, int32_t column) {
   TrackerLock lock;
   void *memory = allocate(general, static_cast<size_t>(size), true, {line, column});
   tracker->blocks.at(reinterpret_cast<uintptr_t>(memory)).isCallback = true;
   return memory;
 }
 
-void trust_end_callback(void *memory, int32_t line, int32_t column) {
+void mero_end_callback(void *memory, int32_t line, int32_t column) {
   release(general, memory, {line, column});
 }
 
-void trust_check_closure(const void *closure, int32_t line, int32_t column) {
+void mero_check_closure(const void *closure, int32_t line, int32_t column) {
   TrackerLock lock;
   if (closure == nullptr) {
     return;
@@ -1175,11 +1175,11 @@ void trust_check_closure(const void *closure, int32_t line, int32_t column) {
   checkLive(closure, site);
 }
 
-char *trust_create_buffer(int64_t size, int32_t line, int32_t column) {
+char *mero_create_buffer(int64_t size, int32_t line, int32_t column) {
   return static_cast<char *>(requireMemory(std::malloc(static_cast<size_t>(size)), {line, column}));
 }
 
-void trust_free_buffer(char *buffer) {
+void mero_free_buffer(char *buffer) {
   std::free(buffer);
 }
 
@@ -1187,17 +1187,17 @@ void trust_free_buffer(char *buffer) {
 
 extern "C" {
 
-[[noreturn]] void trust_panic_with(const char *message, int64_t length) {
+[[noreturn]] void mero_panic_with(const char *message, int64_t length) {
   std::string text(message, static_cast<size_t>(length));
   fail(text.c_str(), currentContext().caller);
 }
 
-Allocator *trust_enter_permanent() {
+Allocator *mero_enter_permanent() {
   currentContext().permanentDepth++;
   return std::exchange(currentContext().allocator, &general);
 }
 
-void trust_leave_permanent(Allocator *previous) {
+void mero_leave_permanent(Allocator *previous) {
   currentContext().permanentDepth--;
   currentContext().allocator = previous;
 }

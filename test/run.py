@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 TEST_ROOT = pathlib.Path(__file__).resolve().parent
-COMPILER = TEST_ROOT.parent / "build" / "trust"
+COMPILER = TEST_ROOT.parent / "build" / "mero"
 RUNTIME = TEST_ROOT.parent / "build" / "runtime.o"
 SUITES = ["behavior", "errors", "safety", "cli"]
 MODES = {"debug": [], "release": ["--release"], "release-fast": ["--release-fast"]}
@@ -308,7 +308,7 @@ def run_cli(path, directory):
             write_file(directive, directory)
         elif directive.name == "stdin" and directive.content is not None:
             given = directive.content
-        elif directive.name == "trust":
+        elif directive.name == "mero":
             result = execute([COMPILER, *directive.words], directory, given)
         elif directive.name == "run" and directive.words:
             result = execute([directory / directive.words[0], *directive.words[1:]], directory, given)
@@ -348,7 +348,7 @@ def find_cases(filters):
 
 def run_case(case):
     name, suite, path = case
-    with tempfile.TemporaryDirectory(prefix="trust-test-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="mero-test-") as temporary:
         try:
             RUNNERS[suite](path, pathlib.Path(temporary))
         except (Failure, OSError, ValueError) as error:
@@ -359,10 +359,10 @@ def run_case(case):
 def main():
     global COMPILER, TARGET, PROGRAM, LAUNCHER
     sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Run the trust test suite.")
+    parser = argparse.ArgumentParser(description="Run the Mero test suite.")
     parser.add_argument("filters", nargs="*", help="run only the cases whose name contains one of these")
     parser.add_argument("--list", action="store_true", help="print the case names without running them")
-    parser.add_argument("--compiler", type=pathlib.Path, help="test this compiler instead of build/trust")
+    parser.add_argument("--compiler", type=pathlib.Path, help="test this compiler instead of build/mero")
     parser.add_argument("--target", help="build the programs for this platform, without the cli cases")
     parser.add_argument("--launcher", help="command that runs a program, {directory} is its folder")
     arguments = parser.parse_args()

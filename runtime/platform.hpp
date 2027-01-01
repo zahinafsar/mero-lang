@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 struct FileDetails {
   uint64_t device = 0;

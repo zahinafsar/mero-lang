@@ -1,22 +1,22 @@
-#write bad.tr {
+#write bad.mero {
 const = 1;
 #}
-#write main.tr {
+#write main.mero {
 const  a=1;
 #}
-#trust fmt
+#mero fmt
 #check exit 1
 #check stdout {
-main.tr
+main.mero
 #}
 #check stderr {
-bad.tr:1:7: error: expected a variable name but found '='
+bad.mero:1:7: error: expected a variable name but found '='
   const = 1;
         ^
 #}
-#check file bad.tr {
+#check file bad.mero {
 const = 1;
 #}
-#check file main.tr {
+#check file main.mero {
 const a = 1;
 #}

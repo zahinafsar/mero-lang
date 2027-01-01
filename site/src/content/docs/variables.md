@@ -6,7 +6,7 @@ description: Declare values with let and const, and let the compiler infer their
 Use `const` for values that never change and `let` for the rest:
 
 ```ts
-const name = "trust";
+const name = "mero";
 let count = 0;
 count += 1;
 ```
@@ -77,7 +77,7 @@ let total = 1;
 ```
 
 ```text
-main.tr:4:1: error: this call can use 'total' before it is declared
+main.mero:4:1: error: this call can use 'total' before it is declared
   read();
   ^
 ```

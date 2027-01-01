@@ -2,7 +2,7 @@ import {
   appendFile, copyFile, exists, isDirectory, isFile, makeDirectories, makeDirectory, makeLink, openAppend, openRead,
   openWrite, readBytes, readDirectory, readFile, readLink, removeAll, removeDirectory, removeFile, rename, setMode,
   stat, statLink, SystemError, writeBytes, writeFile,
-} from "trust:fs";
+} from "mero:fs";
 
 writeFile("a.txt", "one\ntwo\r\nthree");
 appendFile("a.txt", "!");

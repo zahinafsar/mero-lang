@@ -1,7 +1,7 @@
 #write a.ts {
 export const a = 1;
 #}
-#trust build a.ts --library static
+#mero build a.ts --library static
 #check exit 1
 #check stderr-contains "a.ts:1:14: error: a library can only export functions and types, not 'a'"
 #check missing liba.a

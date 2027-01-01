@@ -6,7 +6,7 @@ description: Promises, await, timers, and who frees what.
 An `async` function can wait without stopping the rest of the program:
 
 ```ts
-import { delay } from "trust:time";
+import { delay } from "mero:time";
 
 async function load(name: string, milliseconds: number): Promise<string> {
   await delay(milliseconds);
@@ -38,7 +38,7 @@ loaded b
 To let something run on its own, pass it to `detach`:
 
 ```ts
-import { delay } from "trust:time";
+import { delay } from "mero:time";
 
 async function report(): Promise<void> {
   await delay(5);
@@ -119,7 +119,7 @@ console.log(answer);
 
 ## Timers
 
-`setTimeout`, `setInterval`, `clearTimeout` and `clearInterval` are built in. `delay` from `trust:time` is usually simpler. A running interval keeps the program alive.
+`setTimeout`, `setInterval`, `clearTimeout` and `clearInterval` are built in. `delay` from `mero:time` is usually simpler. A running interval keeps the program alive.
 
 An interval that stops itself needs its variable first:
 

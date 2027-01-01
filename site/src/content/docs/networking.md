@@ -8,7 +8,7 @@ For web servers and requests, see [HTTP](../http/). This page covers the layer b
 ## TCP
 
 ```ts
-import { connect, listen } from "trust:net";
+import { connect, listen } from "mero:net";
 
 using listener = listen({ port: 0 });
 
@@ -52,7 +52,7 @@ Port 0 picks a free port. `listen` accepts connections from this computer only, 
 ## Host names
 
 ```ts
-import { lookup } from "trust:net";
+import { lookup } from "mero:net";
 
 const addresses = await lookup("127.0.0.1");
 console.log(addresses[0]);
@@ -71,7 +71,7 @@ free(addresses);
 ## UDP
 
 ```ts
-import { openUdp } from "trust:net";
+import { openUdp } from "mero:net";
 
 using here = openUdp();
 using there = openUdp();
@@ -88,10 +88,10 @@ ping true
 
 ## Secure connections
 
-`trust:tls` has the same sockets with TLS 1.2 or 1.3, from OpenSSL:
+`mero:tls` has the same sockets with TLS 1.2 or 1.3, from OpenSSL:
 
 ```ts
-import { connectSecure } from "trust:tls";
+import { connectSecure } from "mero:tls";
 
 async function main(): Promise<void> {
   using socket = await connectSecure("example.com", 443);

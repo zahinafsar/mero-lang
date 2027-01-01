@@ -50,21 +50,21 @@ void __wasm_call_ctors();
 
 void emscripten_notify_memory_growth(size_t) {}
 
-void trust_flush() {
+void mero_flush() {
   std::fflush(stdout);
 }
 
-int32_t trust_multiply_overflows(int64_t left, int64_t right) {
+int32_t mero_multiply_overflows(int64_t left, int64_t right) {
   int64_t result = 0;
   return __builtin_mul_overflow(left, right, &result);
 }
 
-int32_t trust_multiply_overflows_unsigned(uint64_t left, uint64_t right) {
+int32_t mero_multiply_overflows_unsigned(uint64_t left, uint64_t right) {
   uint64_t result = 0;
   return __builtin_mul_overflow(left, right, &result);
 }
 
-void trust_run(int32_t dataSize, int32_t (*main)()) {
+void mero_run(int32_t dataSize, int32_t (*main)()) {
   sbrk(dataSize);
   __wasm_call_ctors();
   std::exit(main());

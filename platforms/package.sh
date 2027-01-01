@@ -14,34 +14,34 @@ if [[ -e package || -e dist ]]; then
   exit 1
 fi
 
-program="trust"
+program="mero"
 if [[ "$name" == windows-* ]]; then
-  program="trust.exe"
+  program="mero.exe"
 fi
 
-mkdir -p package/trust/bin/platforms package/trust/lib package/trust/licenses dist
-cp "build/$program" package/trust/bin/
+mkdir -p package/mero/bin/platforms package/mero/lib package/mero/licenses dist
+cp "build/$program" package/mero/bin/
 if [[ "$name" == macos-* ]]; then
-  strip -x "package/trust/bin/$program"
-  codesign --force --sign - "package/trust/bin/$program"
+  strip -x "package/mero/bin/$program"
+  codesign --force --sign - "package/mero/bin/$program"
 else
-  strip "package/trust/bin/$program"
+  strip "package/mero/bin/$program"
 fi
 for target in macos-arm64 macos-x64 linux-x64 linux-arm64 linux-x64-gnu linux-arm64-gnu windows-x64 wasm; do
-  cp -R "build/platforms/$target" package/trust/bin/platforms/
+  cp -R "build/platforms/$target" package/mero/bin/platforms/
 done
-cp lib/trust.d.ts lib/trust_lldb.py package/trust/lib/
-cp build/platforms/licenses/*.txt package/trust/licenses/
+cp lib/mero.d.ts lib/mero_lldb.py package/mero/lib/
+cp build/platforms/licenses/*.txt package/mero/licenses/
 for license in "$@"; do
-  cp "${license#*=}" "package/trust/licenses/${license%%=*}.txt"
+  cp "${license#*=}" "package/mero/licenses/${license%%=*}.txt"
 done
 
-archive="trust-$name.tar.gz"
+archive="mero-$name.tar.gz"
 if [[ "$name" == windows-* ]]; then
-  archive="trust-$name.zip"
-  (cd package && python3 -m zipfile -c "../dist/$archive" trust)
+  archive="mero-$name.zip"
+  (cd package && python3 -m zipfile -c "../dist/$archive" mero)
 else
-  tar -czf "dist/$archive" -C package trust
+  tar -czf "dist/$archive" -C package mero
 fi
 cd dist
 if command -v sha256sum >/dev/null; then

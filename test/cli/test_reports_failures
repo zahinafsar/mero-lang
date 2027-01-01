@@ -1,4 +1,4 @@
-#write math.tr {
+#write math.mero {
 export function divide(a: number, b: number): number {
   if (b === 0) {
     throw new Error("cannot divide by zero");
@@ -6,8 +6,8 @@ export function divide(a: number, b: number): number {
   return a / b;
 }
 #}
-#write a.test.tr {
-import { expect, test } from "trust:test";
+#write a.test.mero {
+import { expect, test } from "mero:test";
 import { divide } from "./math";
 
 test("is wrong", () => {
@@ -32,31 +32,31 @@ test("has other content", () => {
   expect(list).toEqual([1]);
 });
 #}
-#write b.test.tr {
-import { expect, test } from "trust:test";
+#write b.test.mero {
+import { expect, test } from "mero:test";
 test("good", () => {
   expect(true).toBe(true);
 });
 #}
-#trust test
+#mero test
 #check exit 1
 #check stdout {
-a.test.tr
+a.test.mero
   FAIL  is wrong
         expected 4 but got 3
-        at a.test.tr:5:24
+        at a.test.mero:5:24
   FAIL  throws
         Error: cannot divide by zero
-        at math.tr:3:11
+        at math.mero:3:11
   ok    still runs
   FAIL  should have thrown
         expected an error but nothing was thrown
-        at a.test.tr:18:35
+        at a.test.mero:18:35
   FAIL  has other content
         expected [1] but got [1,2]
-        at a.test.tr:23:16
+        at a.test.mero:23:16
   1 passed, 4 failed
-b.test.tr
+b.test.mero
   ok    good
   1 passed, 0 failed
 

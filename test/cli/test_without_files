@@ -1,10 +1,10 @@
-#write main.tr {
+#write main.mero {
 console.log(1);
 #}
-#trust test
+#mero test
 #check exit 1
 #check stdout {
 #}
 #check stderr {
-there are no test files, their names end in .test.tr
+there are no test files, their names end in .test.mero
 #}

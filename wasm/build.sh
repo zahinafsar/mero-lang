@@ -14,7 +14,7 @@ site="$root/site/public/playground"
 emscripten="$(dirname "$(command -v emcc)")"
 tools="$emscripten/../bin"
 
-mkdir -p "$output/runtime" "$output/root/lib/trust" "$site"
+mkdir -p "$output/runtime" "$output/root/lib/mero" "$site"
 
 wait_for_jobs() {
   local job
@@ -34,7 +34,7 @@ wait_for_jobs
 
 embuilder build libclang_rt.builtins libstandalonewasm-nocatch-memgrow libc libc++-noexcept libc++abi-noexcept libdlmalloc
 "$tools/llvm-nm" --defined-only --extern-only --format=just-symbols "${runtime_objects[@]}" |
-  sed -n 's/^\(trust_[a-z0-9_]*\)$/--export=\1/p' | sort -u >"$output/exports.txt"
+  sed -n 's/^\(mero_[a-z0-9_]*\)$/--export=\1/p' | sort -u >"$output/exports.txt"
 "$tools/wasm-ld" "${runtime_objects[@]}" "@$output/exports.txt" \
   -L"$emscripten/cache/sysroot/lib/wasm32-emscripten" \
   -lstandalonewasm-nocatch-memgrow -lc -ldlmalloc -lc++-noexcept -lc++abi-noexcept -lclang_rt.builtins \
@@ -42,7 +42,7 @@ embuilder build libclang_rt.builtins libstandalonewasm-nocatch-memgrow libc libc
   --export=fmod --export=fmodf --export=memcmp --export=__stack_pointer --export=__heap_base \
   -o "$output/runtime.wasm"
 "$tools/wasm-opt" -O3 --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int \
-  --enable-mutable-globals --enable-multivalue "$output/runtime.wasm" -o "$output/root/lib/trust/runtime.wasm"
+  --enable-mutable-globals --enable-multivalue "$output/runtime.wasm" -o "$output/root/lib/mero/runtime.wasm"
 
 "$root/library/embed.sh" >"$output/library.inc"
 compiler_objects=()
@@ -61,7 +61,7 @@ em++ -Oz -fwasm-exceptions "${compiler_objects[@]}" \
   -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createCompiler -sENVIRONMENT=worker,node \
   -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=8388608 \
   -sEXPORTED_RUNTIME_METHODS=ccall,FS -sFORCE_FILESYSTEM \
-  --embed-file "$output/root/lib/trust/runtime.wasm@/lib/trust/runtime.wasm" \
+  --embed-file "$output/root/lib/mero/runtime.wasm@/lib/mero/runtime.wasm" \
   -o "$output/compiler.mjs"
 
 cp "$output/compiler.mjs" "$output/compiler.wasm" "$site/"

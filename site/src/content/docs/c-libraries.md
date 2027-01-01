@@ -1,6 +1,6 @@
 ---
 title: C libraries
-description: Calling C from trust, and calling trust from C.
+description: Calling C from Mero, and calling Mero from C.
 ---
 
 ## Call a C function
@@ -22,13 +22,13 @@ console.log(abs(-7), strlen("hello"));
 7 5
 ```
 
-The block can also sit in its own file, named after the library and ending in `.d.ts`. trust looks for `sqlite3.d.ts` next to the file that imports `c:sqlite3`, then in the folders above it.
+The block can also sit in its own file, named after the library and ending in `.d.ts`. Mero looks for `sqlite3.d.ts` next to the file that imports `c:sqlite3`, then in the folders above it.
 
-trust cannot check a declaration against the real C function. If they differ, the program may crash or give wrong results.
+Mero cannot check a declaration against the real C function. If they differ, the program may crash or give wrong results.
 
 ## Types
 
-| C | trust |
+| C | Mero |
 |---|---|
 | `int8_t` to `int64_t` | `number8` to `number64` |
 | `uint8_t` to `uint64_t` | `unumber8` to `unumber64` |
@@ -50,7 +50,7 @@ A block can also hold constants, such as `const SQLITE_OK = 0;`, and enums. For 
 
 A `string` passed as a `CString` is copied for the call and freed after it. If C keeps the pointer, make a copy that lives longer with `CString(text)` and free it yourself.
 
-A `CString` that comes back is only a pointer. `String(pointer)` copies it into a trust string:
+A `CString` that comes back is only a pointer. `String(pointer)` copies it into a Mero string:
 
 ```ts
 import { getenv } from "c:c";
@@ -94,7 +94,7 @@ console.log(numbers.value, numbers.offset(1).value, numbers[2]);
 | `pointer.text(n)` | The next `n` bytes, copied into a string |
 | `pointer.address` | The address as an `unumber64` |
 
-Pointers have no bounds checks. Debug builds catch the use of a freed pointer if trust allocated it, but know nothing about memory from C.
+Pointers have no bounds checks. Debug builds catch the use of a freed pointer if Mero allocated it, but know nothing about memory from C.
 
 ## Structs
 
@@ -154,12 +154,12 @@ An error that leaves a callback ends the program. C must call it on the thread t
 A library in an unusual folder needs `--library-path <folder>`. `--link <file>` adds an object file or a library by its path:
 
 ```sh
-trust build main.tr --library-path ./libs --link extra.o
+mero build main.mero --library-path ./libs --link extra.o
 ```
 
 On macOS, C libraries need Apple's command line tools. For Linux, see [static and glibc programs](../platforms/#linux).
 
-## Call trust from C
+## Call Mero from C
 
 `--library` builds a library instead of a program, with a header file next to it. Every exported function of the main file becomes a C function:
 
@@ -180,7 +180,7 @@ export function release(text: CString): void {
 ```
 
 ```sh
-trust build shapes.tr --library static
+mero build shapes.mero --library static
 cc main.c libshapes.a -lc++ -lm -o main
 ```
 
@@ -195,4 +195,4 @@ A panic ends the whole process, including the C part. Timers and promises only r
 - Structs passed or returned by value. Use a pointer
 - Unions, bit fields and packed structs
 - Global variables of a C library
-- Two static trust libraries in one program
+- Two static Mero libraries in one program

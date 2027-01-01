@@ -1,5 +1,5 @@
 #write test.ts {
-import { connect, listen } from "trust:net";
+import { connect, listen } from "mero:net";
 const listener = listen({ port: 0 });
 const socket = await connect("127.0.0.1", listener.port);
 setTimeout(() => socket.close(), 5);

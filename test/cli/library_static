@@ -33,7 +33,7 @@ int main(void) {
   return 0;
 }
 #}
-#trust build shapes.ts --library static
+#mero build shapes.ts --library static
 #check exit 0
 #check exists libshapes.a
 #cc main.c libshapes.a -lc++ -lm -o program

@@ -11,7 +11,7 @@
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
 
-using namespace trust;
+using namespace mero;
 
 namespace {
 
@@ -63,43 +63,43 @@ EVP_MD_CTX *hasherOf(uint64_t handle) {
 
 extern "C" {
 
-Array *trust_hash_data(int32_t name, const char *data, int64_t length) {
+Array *mero_hash_data(int32_t name, const char *data, int64_t length) {
   unsigned char digest[EVP_MAX_MD_SIZE];
   unsigned int size = 0;
   requireSuccess(EVP_Digest(data, static_cast<size_t>(length), digest, &size, digestOf(name), nullptr));
   return bytesFrom(digest, size);
 }
 
-Array *trust_hash_bytes(int32_t name, const unsigned char *data, int64_t length) {
-  return trust_hash_data(name, reinterpret_cast<const char *>(data), length);
+Array *mero_hash_bytes(int32_t name, const unsigned char *data, int64_t length) {
+  return mero_hash_data(name, reinterpret_cast<const char *>(data), length);
 }
 
-uint64_t trust_create_hasher(int32_t name) {
+uint64_t mero_create_hasher(int32_t name) {
   EVP_MD_CTX *hasher = EVP_MD_CTX_new();
   requireSuccess(EVP_DigestInit_ex(hasher, digestOf(name), nullptr));
   return reinterpret_cast<uintptr_t>(hasher);
 }
 
-void trust_update_hasher(uint64_t handle, const char *data, int64_t length) {
+void mero_update_hasher(uint64_t handle, const char *data, int64_t length) {
   requireSuccess(EVP_DigestUpdate(hasherOf(handle), data, static_cast<size_t>(length)));
 }
 
-void trust_update_hasher_bytes(uint64_t handle, const unsigned char *data, int64_t length) {
+void mero_update_hasher_bytes(uint64_t handle, const unsigned char *data, int64_t length) {
   requireSuccess(EVP_DigestUpdate(hasherOf(handle), data, static_cast<size_t>(length)));
 }
 
-Array *trust_finish_hasher(uint64_t handle) {
+Array *mero_finish_hasher(uint64_t handle) {
   unsigned char digest[EVP_MAX_MD_SIZE];
   unsigned int size = 0;
   requireSuccess(EVP_DigestFinal_ex(hasherOf(handle), digest, &size));
   return bytesFrom(digest, size);
 }
 
-void trust_free_hasher(uint64_t handle) {
+void mero_free_hasher(uint64_t handle) {
   EVP_MD_CTX_free(hasherOf(handle));
 }
 
-Array *trust_sign_data(int32_t name, const unsigned char *key, int64_t keyLength, const char *data, int64_t length) {
+Array *mero_sign_data(int32_t name, const unsigned char *key, int64_t keyLength, const char *data, int64_t length) {
   unsigned char digest[EVP_MAX_MD_SIZE];
   unsigned int size = 0;
   if (keyLength > INT_MAX || HMAC(digestOf(name), key, static_cast<int>(keyLength), raw(data),
@@ -109,7 +109,7 @@ Array *trust_sign_data(int32_t name, const unsigned char *key, int64_t keyLength
   return bytesFrom(digest, size);
 }
 
-Array *trust_derive_key(const char *password, int64_t passwordLength, const unsigned char *salt, int64_t saltLength,
+Array *mero_derive_key(const char *password, int64_t passwordLength, const unsigned char *salt, int64_t saltLength,
                         double cost, int32_t length) {
   clearFailure();
   Array *array = createArray(length, 1, false, librarySite());
@@ -121,7 +121,7 @@ Array *trust_derive_key(const char *password, int64_t passwordLength, const unsi
   return array;
 }
 
-Array *trust_encrypt_data(const unsigned char *key, int64_t, const char *data, int64_t length) {
+Array *mero_encrypt_data(const unsigned char *key, int64_t, const char *data, int64_t length) {
   Array *array = createArray(length + nonceSize + tagSize, 1, false, librarySite());
   unsigned char *output = bytesOf(array);
   requireSuccess(RAND_bytes(output, nonceSize));
@@ -135,7 +135,7 @@ Array *trust_encrypt_data(const unsigned char *key, int64_t, const char *data, i
   return array;
 }
 
-Text trust_decrypt_data(const unsigned char *key, int64_t, const unsigned char *data, int64_t length) {
+Text mero_decrypt_data(const unsigned char *key, int64_t, const unsigned char *data, int64_t length) {
   clearFailure();
   int64_t size = length - nonceSize - tagSize;
   if (size < 0) {
@@ -162,7 +162,7 @@ Text trust_decrypt_data(const unsigned char *key, int64_t, const unsigned char *
   return text;
 }
 
-int32_t trust_equal_bytes(const unsigned char *left, int64_t leftLength, const unsigned char *right,
+int32_t mero_equal_bytes(const unsigned char *left, int64_t leftLength, const unsigned char *right,
                           int64_t rightLength) {
   if (leftLength == rightLength && CRYPTO_memcmp(left, right, static_cast<size_t>(leftLength)) == 0) {
     return 1;

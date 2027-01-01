@@ -144,7 +144,7 @@ def write_mac_stubs(platform, tools, output):
     (output / "libSystem.tbd").write_text(re.sub(r"targets:(\s*)\[([^\]]*)\]", keep_known_targets, system))
     known = set(re.findall(r"[\w$]+", system))
     symbols = set()
-    for archive in ["libtrust.a", "libsecure.a"]:
+    for archive in ["libmero.a", "libsecure.a"]:
         names = run(["/usr/bin/nm", "-u", "-j", output / archive]).split()
         symbols.update(name for name in names if name.startswith(("__Z", "___cxa", "___gxx")) and name not in known)
     listed = ", ".join(f"'{name}'" for name in sorted(symbols))
@@ -190,7 +190,7 @@ def build_platform(name, archive, tools, work, output):
     folder.mkdir(parents=True, exist_ok=True)
     if "zig" in platform:
         collect_support(name, platform, tools, work, folder)
-    build_objects(sorted((ROOT / "runtime").glob("*.cpp")), folder / "libtrust.a", platform, tools, work, None)
+    build_objects(sorted((ROOT / "runtime").glob("*.cpp")), folder / "libmero.a", platform, tools, work, None)
     if "openssl" not in platform:
         return
     include = build_openssl(archive, name, platform, tools, work, folder)
@@ -233,7 +233,7 @@ def find_tool(name, value):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build the files that trust links into programs for other platforms.")
+    parser = argparse.ArgumentParser(description="Build the files that Mero links into programs for other platforms.")
     parser.add_argument("names", nargs="*", help="only build these platforms")
     parser.add_argument("--zig", required=True)
     parser.add_argument("--strip", required=True, help="path of llvm-strip")

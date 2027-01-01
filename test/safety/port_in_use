@@ -1,5 +1,5 @@
 #write test.ts {
-import { listen } from "trust:net";
+import { listen } from "mero:net";
 const first = listen({ port: 0 });
 const second = listen({ port: first.port });
 #}

@@ -1,5 +1,5 @@
-#write main.tr {
-import { join } from "trust:path";
+#write main.mero {
+import { join } from "mero:path";
 function unused(): number {
   return 1;
 }
@@ -11,30 +11,30 @@ function used(_ignored: number): number {
 const _kept = 1;
 console.log(used(1));
 #}
-#trust check main.tr
+#mero check main.mero
 #check exit 0
 #check stdout {
 #}
 #check stderr {
-main.tr:1:10: warning: the import 'join' is never used
-  import { join } from "trust:path";
+main.mero:1:10: warning: the import 'join' is never used
+  import { join } from "mero:path";
            ^
-main.tr:2:10: warning: the function 'unused' is never used
+main.mero:2:10: warning: the function 'unused' is never used
   function unused(): number {
            ^
-main.tr:6:9: warning: the variable 'forgotten' is never used
+main.mero:6:9: warning: the variable 'forgotten' is never used
     const forgotten = [1, 2];
           ^
-main.tr:8:3: warning: this code can never run
+main.mero:8:3: warning: this code can never run
     console.log("never");
     ^
 #}
-#trust run main.tr
+#mero run main.mero
 #check exit 0
 #check stdout {
 2
 #}
 #check stderr {
 leak: 1 allocation was never freed
-  at main.tr:6:21
+  at main.mero:6:21
 #}

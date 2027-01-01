@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-using namespace trust;
+using namespace mero;
 
 namespace {
 
@@ -58,7 +58,7 @@ Array *bytesFrom(const std::vector<unsigned char> &bytes) {
 
 extern "C" {
 
-Array *trust_text_bytes(const char *data, int64_t length) {
+Array *mero_text_bytes(const char *data, int64_t length) {
   Array *array = createArray(length, 1, false, librarySite());
   if (length > 0) {
     std::memcpy(array->data, data, static_cast<size_t>(length));
@@ -66,11 +66,11 @@ Array *trust_text_bytes(const char *data, int64_t length) {
   return array;
 }
 
-Text trust_bytes_text(const unsigned char *data, int64_t length) {
+Text mero_bytes_text(const unsigned char *data, int64_t length) {
   return copyText({reinterpret_cast<const char *>(data), static_cast<size_t>(length)});
 }
 
-Text trust_encode_hex(const unsigned char *data, int64_t length) {
+Text mero_encode_hex(const unsigned char *data, int64_t length) {
   std::string text;
   text.reserve(static_cast<size_t>(length) * 2);
   for (int64_t index = 0; index < length; index++) {
@@ -80,7 +80,7 @@ Text trust_encode_hex(const unsigned char *data, int64_t length) {
   return copyText(text);
 }
 
-Array *trust_decode_hex(const char *data, int64_t length) {
+Array *mero_decode_hex(const char *data, int64_t length) {
   clearFailure();
   std::vector<unsigned char> bytes;
   bytes.reserve(static_cast<size_t>(length / 2));
@@ -99,7 +99,7 @@ Array *trust_decode_hex(const char *data, int64_t length) {
   return bytesFrom(bytes);
 }
 
-Text trust_encode_base(const unsigned char *data, int64_t length, int32_t forLinks) {
+Text mero_encode_base(const unsigned char *data, int64_t length, int32_t forLinks) {
   const char *digits = plainDigits;
   if (forLinks != 0) {
     digits = linkDigits;
@@ -126,7 +126,7 @@ Text trust_encode_base(const unsigned char *data, int64_t length, int32_t forLin
   return copyText(text);
 }
 
-Array *trust_decode_base(const char *data, int64_t length) {
+Array *mero_decode_base(const char *data, int64_t length) {
   clearFailure();
   while (length > 0 && data[length - 1] == '=') {
     length--;

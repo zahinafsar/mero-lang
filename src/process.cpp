@@ -6,7 +6,7 @@
 
 #include <windows.h>
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -42,7 +42,7 @@ std::filesystem::path executablePath() {
   std::wstring buffer(32768, L'\0');
   DWORD size = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
   if (size == 0 || size == buffer.size()) {
-    throw std::runtime_error("cannot find the trust executable");
+    throw std::runtime_error("cannot find the Mero executable");
   }
   buffer.resize(size);
   return std::filesystem::canonical(buffer);
@@ -93,7 +93,7 @@ int runCommand(const std::vector<std::string> &command) {
 
 extern char **environ;
 
-namespace trust {
+namespace mero {
 
 std::filesystem::path executablePath() {
 #ifdef __APPLE__
@@ -101,7 +101,7 @@ std::filesystem::path executablePath() {
   _NSGetExecutablePath(nullptr, &size);
   std::string buffer(size, '\0');
   if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
-    throw std::runtime_error("cannot find the trust executable");
+    throw std::runtime_error("cannot find the Mero executable");
   }
   return std::filesystem::canonical(buffer.c_str());
 #else

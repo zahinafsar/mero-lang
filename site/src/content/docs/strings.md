@@ -6,9 +6,9 @@ description: Text values, string methods and console.log.
 Strings use single or double quotes:
 
 ```ts
-const name = "trust";
+const name = "mero";
 let mood = 'good';
-console.log(name === "trust");
+console.log(name === "mero");
 ```
 
 The usual escapes work: `\n`, `\t`, `\\`, `\x41`, `\u0041` and `\u{1F600}`.

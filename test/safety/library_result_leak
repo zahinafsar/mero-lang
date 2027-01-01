@@ -1,5 +1,5 @@
 #write test.ts {
-import { writeFile, readFile } from "trust:fs";
+import { writeFile, readFile } from "mero:fs";
 
 writeFile("a", "b");
 const text = readFile("a");

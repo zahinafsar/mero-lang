@@ -15,10 +15,10 @@ const until = async (check) => {
 
 const run = async () => {
   const folder = vscode.workspace.workspaceFolders[0].uri;
-  const uri = vscode.Uri.joinPath(folder, "main.tr");
+  const uri = vscode.Uri.joinPath(folder, "main.mero");
   const document = await vscode.workspace.openTextDocument(uri);
   const editor = await vscode.window.showTextDocument(document);
-  assert.equal(document.languageId, "trust");
+  assert.equal(document.languageId, "mero");
 
   const problems = await until(() => {
     const found = vscode.languages.getDiagnostics(uri);
@@ -33,7 +33,7 @@ const run = async () => {
   const hovers = await vscode.commands.executeCommand("vscode.executeHoverProvider", uri, at);
   assert.match(hovers[0].contents[0].value, /function double/);
   const places = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", uri, at);
-  assert.equal(path.basename(places[0].uri.fsPath), "math.tr");
+  assert.equal(path.basename(places[0].uri.fsPath), "math.mero");
   const list = await vscode.commands.executeCommand("vscode.executeCompletionItemProvider", uri, new vscode.Position(6, 8), ".");
   assert.ok(list.items.some((item) => item.label === "log"));
   const change = await vscode.commands.executeCommand("vscode.executeDocumentRenameProvider", uri, at, "twice");
@@ -44,14 +44,14 @@ const run = async () => {
 
   const tokens = await vscode.commands.executeCommand("_workbench.captureSyntaxTokens", uri);
   const scopeOf = (text) => tokens.find((token) => token.c === text).t;
-  assert.match(scopeOf("defer"), /keyword\.control\.trust/);
+  assert.match(scopeOf("defer"), /keyword\.control\.mero/);
   assert.match(scopeOf("number32"), /support\.type/);
   assert.match(scopeOf("const"), /storage\.type/);
 
   if (vscode.extensions.getExtension("vadimcn.vscode-lldb")) {
     editor.selection = new vscode.Selection(7, 0, 7, 0);
     vscode.debug.addBreakpoints([new vscode.SourceBreakpoint(new vscode.Location(uri, new vscode.Position(7, 0)))]);
-    await vscode.commands.executeCommand("trust.debug");
+    await vscode.commands.executeCommand("mero.debug");
     const session = await until(() => vscode.debug.activeDebugSession);
     const frame = await until(async () => {
       try {

@@ -31,7 +31,7 @@
 
 extern char **environ;
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -151,16 +151,16 @@ bool awaitReadable(int descriptor) {
 
 }
 
-using namespace trust;
+using namespace mero;
 
 extern "C" {
 
-void trust_keep_arguments(int32_t count, char **values) {
+void mero_keep_arguments(int32_t count, char **values) {
   argumentCount = count;
   argumentValues = values;
 }
 
-Array *trust_program_arguments() {
+Array *mero_program_arguments() {
   std::vector<const char *> values;
 #ifndef __wasm__
   int count = argumentCount;
@@ -176,7 +176,7 @@ Array *trust_program_arguments() {
   return createPermanentArray(values);
 }
 
-Text trust_find_executable_path() {
+Text mero_find_executable_path() {
 #ifdef __linux__
   char path[PATH_MAX];
   ssize_t length = readlink("/proc/self/exe", path, sizeof(path));
@@ -199,15 +199,15 @@ Text trust_find_executable_path() {
   return {"", 0};
 }
 
-int32_t trust_has_variable(const char *name, int64_t length) {
+int32_t mero_has_variable(const char *name, int64_t length) {
   return std::getenv(std::string(name, static_cast<size_t>(length)).c_str()) != nullptr;
 }
 
-Text trust_read_variable(const char *name, int64_t length) {
+Text mero_read_variable(const char *name, int64_t length) {
   return staticText(std::getenv(std::string(name, static_cast<size_t>(length)).c_str()));
 }
 
-void trust_change_variable(const char *name, int64_t length, const char *value, int64_t valueLength, int32_t removes) {
+void mero_change_variable(const char *name, int64_t length, const char *value, int64_t valueLength, int32_t removes) {
   clearFailure();
   std::string key(name, static_cast<size_t>(length));
   std::string entry = key + "=" + std::string(value, static_cast<size_t>(valueLength));
@@ -221,7 +221,7 @@ void trust_change_variable(const char *name, int64_t length, const char *value, 
   }
 }
 
-Array *trust_list_variables() {
+Array *mero_list_variables() {
   int64_t count = 0;
   while (environ != nullptr && environ[count] != nullptr) {
     count++;
@@ -234,11 +234,11 @@ Array *trust_list_variables() {
   return array;
 }
 
-[[noreturn]] void trust_exit_process(int32_t code) {
+[[noreturn]] void mero_exit_process(int32_t code) {
   endProcess(code);
 }
 
-double trust_find_process_id() {
+double mero_find_process_id() {
 #ifdef __wasi__
   return 1;
 #else
@@ -246,7 +246,7 @@ double trust_find_process_id() {
 #endif
 }
 
-Text trust_find_current_directory() {
+Text mero_find_current_directory() {
   clearFailure();
   char buffer[PATH_MAX];
   if (getcwd(buffer, sizeof(buffer)) == nullptr) {
@@ -256,7 +256,7 @@ Text trust_find_current_directory() {
   return copyText(buffer);
 }
 
-void trust_enter_directory(const char *path, int64_t length) {
+void mero_enter_directory(const char *path, int64_t length) {
   clearFailure();
   std::string text(path, static_cast<size_t>(length));
   if (text.find('\0') != std::string::npos) {
@@ -266,7 +266,7 @@ void trust_enter_directory(const char *path, int64_t length) {
   }
 }
 
-int32_t trust_signal_number(const char *name, int64_t length) {
+int32_t mero_signal_number(const char *name, int64_t length) {
   std::string_view text(name, static_cast<size_t>(length));
   for (const SignalName &entry : signalNames) {
     if (text == entry.name) {
@@ -276,7 +276,7 @@ int32_t trust_signal_number(const char *name, int64_t length) {
   return 0;
 }
 
-Text trust_signal_text(int32_t number) {
+Text mero_signal_text(int32_t number) {
   for (const SignalName &entry : signalNames) {
     if (entry.number == number) {
       return staticText(entry.name);
@@ -285,7 +285,7 @@ Text trust_signal_text(int32_t number) {
   return staticText("SIGUNKNOWN");
 }
 
-void trust_handle_signal(int32_t number, int32_t mode) {
+void mero_handle_signal(int32_t number, int32_t mode) {
   clearFailure();
 #ifndef __wasm__
   struct sigaction action = {};
@@ -309,7 +309,7 @@ void trust_handle_signal(int32_t number, int32_t mode) {
 #endif
 }
 
-int32_t trust_take_signal() {
+int32_t mero_take_signal() {
   for (const SignalName &entry : signalNames) {
     if (pendingSignals[entry.number] != 0) {
       pendingSignals[entry.number] = 0;
@@ -319,7 +319,7 @@ int32_t trust_take_signal() {
   return 0;
 }
 
-int32_t trust_await_signal() {
+int32_t mero_await_signal() {
   std::fflush(stdout);
 #ifndef __wasm__
   sigset_t all;
@@ -331,10 +331,10 @@ int32_t trust_await_signal() {
   }
   sigprocmask(SIG_SETMASK, &previous, nullptr);
 #endif
-  return trust_take_signal();
+  return mero_take_signal();
 }
 
-void trust_send_signal(double process, int32_t number) {
+void mero_send_signal(double process, int32_t number) {
   clearFailure();
 #ifndef __wasm__
   if (kill(static_cast<pid_t>(process), number) == -1) {
@@ -345,7 +345,7 @@ void trust_send_signal(double process, int32_t number) {
 #endif
 }
 
-int32_t trust_pause_for(double milliseconds) {
+int32_t mero_pause_for(double milliseconds) {
   std::fflush(stdout);
   if (!(milliseconds > 0)) {
     return !isInterrupted();
@@ -362,7 +362,7 @@ int32_t trust_pause_for(double milliseconds) {
   return 0;
 }
 
-double trust_spawn_process(const char *program, int64_t length, const Array *arguments, const char *directory,
+double mero_spawn_process(const char *program, int64_t length, const Array *arguments, const char *directory,
                            int64_t directoryLength, const Array *variables, int32_t modes) {
   clearFailure();
 #ifdef __wasm__
@@ -458,11 +458,11 @@ double trust_spawn_process(const char *program, int64_t length, const Array *arg
 #endif
 }
 
-int32_t trust_take_pipe(int32_t index) {
+int32_t mero_take_pipe(int32_t index) {
   return std::exchange(pipes[index], -1);
 }
 
-double trust_await_process(double process) {
+double mero_await_process(double process) {
   clearFailure();
 #ifndef __wasm__
   int status = 0;
@@ -498,7 +498,7 @@ double trust_await_process(double process) {
 #endif
 }
 
-void trust_exchange_output(const char *input, int64_t length) {
+void mero_exchange_output(const char *input, int64_t length) {
   clearFailure();
   captured[0].clear();
   captured[1].clear();
@@ -550,7 +550,7 @@ void trust_exchange_output(const char *input, int64_t length) {
 #endif
 }
 
-Text trust_take_output(int32_t index) {
+Text mero_take_output(int32_t index) {
   Text result = copyText(captured[index]);
   captured[index] = std::string();
   return result;

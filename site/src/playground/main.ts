@@ -32,7 +32,7 @@ const status = find("status");
 const position = find("position");
 
 const modeOptions = ["", "--release", "--release-fast"];
-const usage = "Commands:\n  trust run <file.tr> [--release | --release-fast]\n  ls\n  cat <file>\n  clear\n";
+const usage = "Commands:\n  mero run <file.mero> [--release | --release-fast]\n  ls\n  cat <file>\n  clear\n";
 let compiler: Worker | undefined;
 let program: Worker | undefined;
 let job: Job | undefined;
@@ -177,7 +177,7 @@ const start = (next: Job) => {
   }
 };
 
-const runTrust = (words: string[]) => {
+const runMero = (words: string[]) => {
   const options = words.filter((word) => word.startsWith("-"));
   const inputs = words.filter((word) => !word.startsWith("-"));
   const unknown = options.find((option) => !modeOptions.includes(option));
@@ -197,8 +197,8 @@ const runTrust = (words: string[]) => {
 function execute(command: string) {
   terminal.echo(command);
   const [name, ...words] = command.split(/\s+/);
-  if (name === "trust") {
-    runTrust(words);
+  if (name === "mero") {
+    runMero(words);
   } else if (name === "ls") {
     terminal.print(`${Object.keys(workspace.read()).sort().join("\n")}\n`);
   } else if (name === "cat") {
@@ -219,7 +219,7 @@ function execute(command: string) {
 
 function run() {
   if (job === undefined && !runButton.disabled) {
-    execute(`trust run ${workspace.current()} ${modeOptions[Number(modeSelect.value)]}`.trim());
+    execute(`mero run ${workspace.current()} ${modeOptions[Number(modeSelect.value)]}`.trim());
   }
 }
 
@@ -265,8 +265,8 @@ newFileInput.addEventListener("blur", () => {
 newFileForm.addEventListener("submit", (event) => {
   event.preventDefault();
   let name = newFileInput.value.trim();
-  if (!/\.(tr|ts)$/.test(name)) {
-    name += ".tr";
+  if (!/\.(mero|ts)$/.test(name)) {
+    name += ".mero";
   }
   let problem = "";
   if (!isFileName(name)) {

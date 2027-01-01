@@ -2,7 +2,7 @@
 
 #include "ast.hpp"
 
-namespace trust {
+namespace mero {
 
 bool check(Program &program, const std::vector<SourceFile> &sources);
 

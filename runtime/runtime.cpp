@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-using namespace trust;
+using namespace mero;
 
 namespace {
 
@@ -454,7 +454,7 @@ Part readElement(const char *address, PartKind kind, int32_t size) {
 
 }
 
-namespace trust {
+namespace mero {
 
 std::string formatNumber(double value) {
   Scratch scratch;
@@ -466,23 +466,23 @@ std::string formatNumber(double value) {
 
 extern "C" {
 
-void trust_print_number(double value) {
+void mero_print_number(double value) {
   printFloat(value);
 }
 
-void trust_print_float32(float value) {
+void mero_print_float32(float value) {
   printFloat(value);
 }
 
-void trust_print_signed(int64_t value) {
+void mero_print_signed(int64_t value) {
   printInteger(value);
 }
 
-void trust_print_unsigned(uint64_t value) {
+void mero_print_unsigned(uint64_t value) {
   printInteger(value);
 }
 
-void trust_print_boolean(int32_t value) {
+void mero_print_boolean(int32_t value) {
   if (value != 0) {
     print({"true", 4});
   } else {
@@ -490,20 +490,20 @@ void trust_print_boolean(int32_t value) {
   }
 }
 
-void trust_print_string(const char *data, int64_t length) {
+void mero_print_string(const char *data, int64_t length) {
   print({data, length});
 }
 
-void trust_print_part(const Part *part) {
+void mero_print_part(const Part *part) {
   Scratch scratch;
   print(formatPart(*part, scratch));
 }
 
-void trust_print_space() {
+void mero_print_space() {
   print({" ", 1});
 }
 
-void trust_lock_output() {
+void mero_lock_output() {
 #ifdef _WIN32
   _lock_file(stdout);
 #elif !defined(__wasm__)
@@ -511,7 +511,7 @@ void trust_lock_output() {
 #endif
 }
 
-void trust_unlock_output() {
+void mero_unlock_output() {
 #ifdef _WIN32
   _unlock_file(stdout);
 #elif !defined(__wasm__)
@@ -519,11 +519,11 @@ void trust_unlock_output() {
 #endif
 }
 
-void trust_print_error() {
+void mero_print_error() {
   printsError = true;
 }
 
-void trust_print_newline() {
+void mero_print_newline() {
   print({"\n", 1});
   if (printsError) {
     printsError = false;
@@ -533,18 +533,18 @@ void trust_print_newline() {
   }
 }
 
-double trust_power(double base, double exponent) {
+double mero_power(double base, double exponent) {
   if (std::isnan(exponent) || (std::isinf(exponent) && std::fabs(base) == 1)) {
     return std::nan("");
   }
   return std::pow(base, exponent);
 }
 
-int32_t trust_string_compare(const char *left, int64_t leftLength, const char *right, int64_t rightLength) {
+int32_t mero_string_compare(const char *left, int64_t leftLength, const char *right, int64_t rightLength) {
   return viewOf(left, leftLength).compare(viewOf(right, rightLength));
 }
 
-Text trust_join(const Part *parts, int64_t count, int32_t line, int32_t column) {
+Text mero_join(const Part *parts, int64_t count, int32_t line, int32_t column) {
   auto *texts = static_cast<Text *>(alloca(static_cast<size_t>(count) * sizeof(Text)));
   auto *scratch = static_cast<Scratch *>(alloca(static_cast<size_t>(count) * sizeof(Scratch)));
   for (int64_t index = 0; index < count; index++) {
@@ -553,7 +553,7 @@ Text trust_join(const Part *parts, int64_t count, int32_t line, int32_t column) 
   return joinParts(texts, count, {line, column});
 }
 
-Text trust_view(char *data, int64_t length, int64_t elementSize, int64_t start, int64_t end) {
+Text mero_view(char *data, int64_t length, int64_t elementSize, int64_t start, int64_t end) {
   start = clampPosition(start, length);
   end = clampPosition(end, length);
   if (end < start) {
@@ -565,12 +565,12 @@ Text trust_view(char *data, int64_t length, int64_t elementSize, int64_t start, 
   return {data + start * elementSize, end - start};
 }
 
-Text trust_trim(const char *data, int64_t length) {
+Text mero_trim(const char *data, int64_t length) {
   std::string_view result = trim(viewOf(data, length));
   return {result.data(), static_cast<int64_t>(result.size())};
 }
 
-int64_t trust_index_of(const char *data, int64_t length, const char *search, int64_t searchLength, int64_t from) {
+int64_t mero_index_of(const char *data, int64_t length, const char *search, int64_t searchLength, int64_t from) {
   if (from < 0) {
     from = 0;
   }
@@ -598,23 +598,23 @@ int64_t trust_index_of(const char *data, int64_t length, const char *search, int
 #endif
 }
 
-int32_t trust_starts_with(const char *data, int64_t length, const char *search, int64_t searchLength) {
+int32_t mero_starts_with(const char *data, int64_t length, const char *search, int64_t searchLength) {
   return viewOf(data, length).starts_with(viewOf(search, searchLength));
 }
 
-int32_t trust_ends_with(const char *data, int64_t length, const char *search, int64_t searchLength) {
+int32_t mero_ends_with(const char *data, int64_t length, const char *search, int64_t searchLength) {
   return viewOf(data, length).ends_with(viewOf(search, searchLength));
 }
 
-int64_t trust_character_length(const char *data, int64_t remaining) {
+int64_t mero_character_length(const char *data, int64_t remaining) {
   return characterLength(data, remaining);
 }
 
-double trust_parse_number(const char *data, int64_t length) {
+double mero_parse_number(const char *data, int64_t length) {
   return parseNumber(viewOf(data, length));
 }
 
-Array *trust_split(const char *data, int64_t length, const char *separator, int64_t separatorLength, int32_t line,
+Array *mero_split(const char *data, int64_t length, const char *separator, int64_t separatorLength, int32_t line,
                    int32_t column) {
   int64_t count = 0;
   if (separatorLength == 0) {
@@ -623,10 +623,10 @@ Array *trust_split(const char *data, int64_t length, const char *separator, int6
     }
   } else {
     count = 1;
-    int64_t offset = trust_index_of(data, length, separator, separatorLength, 0);
+    int64_t offset = mero_index_of(data, length, separator, separatorLength, 0);
     while (offset != -1) {
       count++;
-      offset = trust_index_of(data, length, separator, separatorLength, offset + separatorLength);
+      offset = mero_index_of(data, length, separator, separatorLength, offset + separatorLength);
     }
   }
   Array *array = createArray(count, sizeof(Text), false, {line, column});
@@ -637,7 +637,7 @@ Array *trust_split(const char *data, int64_t length, const char *separator, int6
     if (separatorLength == 0) {
       end = start + characterLength(data + start, length - start);
     } else if (index + 1 < count) {
-      end = trust_index_of(data, length, separator, separatorLength, start);
+      end = mero_index_of(data, length, separator, separatorLength, start);
     }
     parts[index] = {data + start, end - start};
     start = end + separatorLength;
@@ -645,11 +645,11 @@ Array *trust_split(const char *data, int64_t length, const char *separator, int6
   return array;
 }
 
-Text trust_replace(const char *data, int64_t length, const char *search, int64_t searchLength, const char *replacement,
+Text mero_replace(const char *data, int64_t length, const char *search, int64_t searchLength, const char *replacement,
                    int64_t replacementLength, int32_t line, int32_t column) {
   Site site = {line, column};
   std::string_view text = viewOf(data, length);
-  int64_t position = trust_index_of(data, length, search, searchLength, 0);
+  int64_t position = mero_index_of(data, length, search, searchLength, 0);
   if (position == -1) {
     Text whole = {data, length};
     return joinParts(&whole, 1, site);
@@ -679,7 +679,7 @@ Text trust_replace(const char *data, int64_t length, const char *search, int64_t
   return {result, total};
 }
 
-Text trust_join_array(const char *data, int64_t length, int32_t kind, int32_t elementSize, const char *separator,
+Text mero_join_array(const char *data, int64_t length, int32_t kind, int32_t elementSize, const char *separator,
                       int64_t separatorLength, int32_t line, int32_t column) {
   Site site = {line, column};
   PartKind partKind = static_cast<PartKind>(kind);

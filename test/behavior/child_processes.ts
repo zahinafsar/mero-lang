@@ -1,4 +1,4 @@
-import { run, spawn } from "trust:process";
+import { run, spawn } from "mero:process";
 
 const listed = run("/bin/echo", ["a b", "$HOME"]);
 console.log(listed.code, listed.isSuccess, listed.stdout.trim());

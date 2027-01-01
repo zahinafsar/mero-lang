@@ -3,12 +3,12 @@ title: Cryptography
 description: Hashes, signatures, passwords, encryption and encodings.
 ---
 
-`trust:crypto` uses OpenSSL, which becomes part of programs that import it.
+`mero:crypto` uses OpenSSL, which becomes part of programs that import it.
 
 ## Hashes
 
 ```ts
-import { hash, toHex } from "trust:crypto";
+import { hash, toHex } from "mero:crypto";
 
 using digest = hash("sha256", "abc");
 using text = toHex(digest);
@@ -26,7 +26,7 @@ The names are `sha256`, `sha384`, `sha512`, `sha1` and `md5`. The last two are b
 `hmac(name, key, text)` signs a message with a secret key. Compare the result with `equalBytes`, which always takes the same time:
 
 ```ts
-import { equalBytes, hmac, toBytes } from "trust:crypto";
+import { equalBytes, hmac, toBytes } from "mero:crypto";
 
 using key = toBytes("secret");
 using signature = hmac("sha256", key, "message");
@@ -43,7 +43,7 @@ true
 Never store a password or a plain hash of it. Store the salt and the result of `scrypt`, which is slow on purpose:
 
 ```ts
-import { equalBytes, randomBytes, scrypt } from "trust:crypto";
+import { equalBytes, randomBytes, scrypt } from "mero:crypto";
 
 using salt = randomBytes(16);
 using stored = scrypt("hunter2", salt);
@@ -60,7 +60,7 @@ false
 `encrypt` uses AES-256-GCM with a new random nonce each time. `decrypt` throws if the data was changed or the key is wrong:
 
 ```ts
-import { decrypt, encrypt, randomBytes } from "trust:crypto";
+import { decrypt, encrypt, randomBytes } from "mero:crypto";
 
 using key = randomBytes(32);
 using box = encrypt(key, "attack at dawn");

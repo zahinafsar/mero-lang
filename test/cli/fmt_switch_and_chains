@@ -1,4 +1,4 @@
-#write main.tr {
+#write main.mero {
 function name(value:number):string{
 switch(value){
 case 1:
@@ -19,14 +19,14 @@ return value>1
 const sum=1+
 2
 #}
-#trust fmt
+#mero fmt
 #check exit 0
 #check stdout {
-main.tr
+main.mero
 #}
 #check stderr {
 #}
-#check file main.tr {
+#check file main.mero {
 function name(value: number): string {
   switch (value) {
     case 1:

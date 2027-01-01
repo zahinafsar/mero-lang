@@ -6,7 +6,7 @@ description: Web servers and requests.
 ## A server
 
 ```ts
-import { Response, json, serve } from "trust:http";
+import { Response, json, serve } from "mero:http";
 
 serve({ port: 8080 }, async (request) => {
   if (request.path === "/hello") {
@@ -29,7 +29,7 @@ Each request gets its own [arena](../memory/#arenas). Strings, arrays and object
 The other side of this: anything that must outlive the request has to come from another allocator. The data in `request` does not outlive it either.
 
 ```ts
-import { Response, fetch, serve } from "trust:http";
+import { Response, fetch, serve } from "mero:http";
 
 const main = getAllocator();
 const names: string[] = [];
@@ -89,7 +89,7 @@ With more than one thread, handlers run at the same time. Shared data then needs
 `serveSecure` takes the same options plus the paths of a certificate and its key:
 
 ```ts
-import { Response, serveSecure } from "trust:http";
+import { Response, serveSecure } from "mero:http";
 
 function start(): void {
   serveSecure({ port: 8443, certificate: "cert.pem", key: "key.pem" }, async (request) => {
@@ -101,7 +101,7 @@ function start(): void {
 ## Requests to other servers
 
 ```ts
-import { Response, fetch, serve } from "trust:http";
+import { Response, fetch, serve } from "mero:http";
 
 const server = serve({ port: 0 }, async (request) => new Response(`${request.method} ${request.body}`));
 

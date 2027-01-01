@@ -1,21 +1,21 @@
-#write a.tr {
+#write a.mero {
 let x: number = "a";
 #}
-#write lib/b.tr {
+#write lib/b.mero {
 missing();
 #}
-#write node_modules/c.tr {
+#write node_modules/c.mero {
 broken(
 #}
-#trust check
+#mero check
 #check exit 1
 #check stdout {
 #}
 #check stderr {
-a.tr:1:17: error: type 'string' cannot be used as 'number'
+a.mero:1:17: error: type 'string' cannot be used as 'number'
   let x: number = "a";
                   ^
-lib/b.tr:1:1: error: cannot find function 'missing'
+lib/b.mero:1:1: error: cannot find function 'missing'
   missing();
   ^
 #}

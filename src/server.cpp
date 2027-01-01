@@ -19,7 +19,7 @@
 #include <llvm/Support/JSON.h>
 #include <llvm/Support/raw_ostream.h>
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -397,7 +397,7 @@ private:
         {"completionProvider", json::Object{{"triggerCharacters", json::Array{"."}}}},
     };
     return json::Object{{"capabilities", std::move(abilities)},
-                        {"serverInfo", json::Object{{"name", "trust"}, {"version", TRUST_VERSION}}}};
+                        {"serverInfo", json::Object{{"name", "mero"}, {"version", MERO_VERSION}}}};
   }
 
   static fs::path documentOf(const json::Object &parameters) {
@@ -499,7 +499,7 @@ private:
         }
         problems.push_back(json::Object{{"range", rangeAt(file.text, problem.offset, length)},
                                         {"severity", severity},
-                                        {"source", "trust"},
+                                        {"source", "mero"},
                                         {"message", problem.message}});
       }
       if (!problems.empty()) {
@@ -543,7 +543,7 @@ private:
     if (!found) {
       return nullptr;
     }
-    std::string shown = "```trust\n" + found->mentions[0].detail + "\n```";
+    std::string shown = "```mero\n" + found->mentions[0].detail + "\n```";
     return json::Object{{"contents", json::Object{{"kind", "markdown"}, {"value", shown}}},
                         {"range", rangeAt(found->text, found->offset, nameLength(found->text, found->offset))}};
   }

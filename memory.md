@@ -1,4 +1,4 @@
-# trust: project memory
+# mero: project memory
 
 Context for anyone (or any AI session) picking this project up. Update it when a decision, milestone or known gap changes.
 
@@ -6,7 +6,7 @@ Last updated: 2026-12-31
 
 ## Goal
 
-A compiled language that looks like TypeScript. `trust build main.tr` produces a native binary. Fastest possible output is the priority. It should eventually suit CLI tools, servers and systems code. CLI tools come first.
+A compiled language that looks like TypeScript. `mero build main.mero` produces a native binary. Fastest possible output is the priority. It should eventually suit CLI tools, servers and systems code. CLI tools come first.
 
 ## Decisions made by the user
 
@@ -31,24 +31,24 @@ A compiled language that looks like TypeScript. `trust build main.tr` produces a
 | What can be thrown | Only `Error` and classes that extend it (chosen 2026-12-28) |
 | Who frees an error | The `catch` block, unless it throws the error again (chosen 2026-12-28) |
 | A wrong `as` | Checked when the program runs, panics in every build (chosen 2026-12-28) |
-| Library | Own modules, `import { readFile } from "trust:fs"`, with calls that block. Not Node's names and not globals (chosen 2026-12-31) |
+| Library | Own modules, `import { readFile } from "mero:fs"`, with calls that block. Not Node's names and not globals (chosen 2026-12-31) |
 | Async | `await` frees the promise, and the caller owns the result. Awaiting twice panics in debug. A promise nobody awaits is a leak, unless `detach(promise)` is called (chosen 2026-12-31) |
 | Threads | Shared memory with `Mutex`, `Atomic` and `Channel`. Debug builds detect data races (chosen 2026-12-31) |
 | TLS and cryptography | OpenSSL, linked statically, only into programs that use it (chosen 2026-12-31) |
 | C functions | `declare module "c:sqlite3" { function ...; }`, then `import { ... } from "c:sqlite3"`. The module name is the library to link (chosen 2026-12-31) |
 | Milestone 7 scope | Everything: C interop, Linux, Intel Mac, Windows, cross-compilation, WebAssembly (chosen 2026-12-31) |
-| Cross-compilation | Built in: LLD and prebuilt musl-based runtime files ship with trust, Linux programs are fully static (chosen 2026-12-31) |
+| Cross-compilation | Built in: LLD and prebuilt musl-based runtime files ship with Mero, Linux programs are fully static (chosen 2026-12-31) |
 | First platform | macOS arm64 only, until milestone 7 added the others |
-| Marketing | Present trust as its own new language. Never brand it as TypeScript on the site, in the docs or in the README intro |
-| Name | Stays trust. On 2026-12-31 the user considered torch (taken by PyTorch) and then other names, and kept trust for now |
+| Marketing | Present Mero as its own new language. Never brand it as TypeScript on the site, in the docs or in the README intro |
+| Name | Mero, chosen 2027-01-01. It was called Trust until v0.1.0-alpha.3, but `p11-kit` already installs a `trust` command (Homebrew and most Linux systems). Write Mero in text and `mero` for the command, the `mero:` modules and the `.mero` files. Torch, Tanto, Tavo, Meco, Meo, Reo, Meca and Meko were considered |
 | Site look | Sky blue `#5cb3ff` and neutral black since 2026-12-31 (yellow before; the user tried eight colors and chose it). Everything follows `--brand` in `site/src/styles/global.css`, except `favicon.svg`, own layout that must not look like a copy of deno.com. A redesign with a black opening, a periodic table of features and the Archivo font was rejected on 2026-12-31: keep the layout with the colored opening. The home page shows benchmarks for macOS only and does not say where they ran |
-| Logo | Same style as the TypeScript logo but with Tr (small r): sky blue `#5cb3ff` rounded square, black `#141414` letters bottom right, colors swapped on blue backgrounds and in the favicon, glossy 3D finish (`site/src/components/Mark.astro`, `site/public/favicon.svg`) |
+| Logo | Same style as the TypeScript logo but with Me (small e): sky blue `#5cb3ff` rounded square, black `#141414` letters bottom right, colors swapped on blue backgrounds and in the favicon, glossy 3D finish (`site/src/components/Mark.astro`, `site/public/favicon.svg`) |
 
 An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not bring it back.
 
 ## Proposed, not explicitly confirmed by the user
 
-1. Files end in `.tr` (chosen 2027-01-01). `.ts` files keep working, in `trust run` and in imports.
+1. Files end in `.mero` (chosen 2027-01-01). `.ts` files keep working, in `mero run` and in imports.
 2. Generics make one compiled copy per set of type arguments (built this way on 2026-12-28).
 3. `Math`, `JSON`, `Date` and `RegExp` are globals as in TypeScript, everything else is imported (built this way on 2026-12-31).
 4. Signals are polled, and a line from `lines()` is a view that is valid until the next one (2026-12-31).
@@ -56,7 +56,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 ## Status
 
 - [x] **Milestone 1, core:** numbers, booleans, functions, `if`, loops, `console.log`, sized number types
-- [x] **Milestone 2, memory:** allocators, `defer`, `using`, strings, arrays, reports for leaks, double frees and use-after-free. Left over: allocators written in trust
+- [x] **Milestone 2, memory:** allocators, `defer`, `using`, strings, arrays, reports for leaks, double frees and use-after-free. Left over: allocators written in Mero
 - [x] **Milestone 3, types:** objects, interfaces, enums, classes, closures, destructuring, `switch`
 - [x] **Milestone 4, full typing:** unions, narrowing, generics, modules, errors, tuples, casts, type operators, overloads, iterators, generators, `Map` and `Set`
 - [x] **Milestone 5, CLI library:** finished 2027-01-01, except for a signed macOS download, which needs a paid Apple account
@@ -68,13 +68,13 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 
 `ROADMAP.md` holds the full task list and the known gaps. `README.md` is a short public landing page: no task lists, measurement notes or release process. Tick items there as they land. The split of milestones 6 to 10 is proposed, not confirmed by the user.
 
-Milestone 1 builds, both examples give the expected results in debug and release, and the four benchmarks match Rust and Node output. The test suite follows Zig's `test` directory. On 2026-12-27, after milestone 3, all 770 cases passed. The behavior programs were clean under address and undefined behavior sanitizers and under the macOS guard allocator. 480 random programs with classes, closures and sorting gave the same output as Node in all three build modes, apart from a few that trust refuses by design (a captured variable without an initial value).
+Milestone 1 builds, both examples give the expected results in debug and release, and the four benchmarks match Rust and Node output. The test suite follows Zig's `test` directory. On 2026-12-27, after milestone 3, all 770 cases passed. The behavior programs were clean under address and undefined behavior sanitizers and under the macOS guard allocator. 480 random programs with classes, closures and sorting gave the same output as Node in all three build modes, apart from a few that Mero refuses by design (a captured variable without an initial value).
 
-On 2026-12-28, after unions, generics and modules, all 795 cases passed, also with a compiler built with the address and undefined behavior sanitizers. The behavior programs were clean with a sanitized runtime and under the macOS guard allocator. In the last run of 520 random multi-file programs, all 398 that trust accepted matched Node in the three build modes. The other 122 were refused. In an earlier batch, TypeScript accepted 51 of 79 refused programs, mostly in branches that contradict an earlier check. The random programs, and the tests written while chasing them, exposed several wrong results and one crash in union handling, all fixed. The benchmarks were built with the compiler before and after this work: every difference was within 3 percent, except `primes`, which was 6 percent faster, probably noise.
+On 2026-12-28, after unions, generics and modules, all 795 cases passed, also with a compiler built with the address and undefined behavior sanitizers. The behavior programs were clean with a sanitized runtime and under the macOS guard allocator. In the last run of 520 random multi-file programs, all 398 that Mero accepted matched Node in the three build modes. The other 122 were refused. In an earlier batch, TypeScript accepted 51 of 79 refused programs, mostly in branches that contradict an earlier check. The random programs, and the tests written while chasing them, exposed several wrong results and one crash in union handling, all fixed. The benchmarks were built with the compiler before and after this work: every difference was within 3 percent, except `primes`, which was 6 percent faster, probably noise.
 
 Later on 2026-12-28, after the rest of milestone 4, all 867 cases passed. The compile error cases and every behavior program were clean with a sanitized compiler. With a sanitized runtime only `safety/out_of_memory` failed, because the sanitizer itself refuses the huge allocation. The behavior programs and 30 random programs were clean under the guard allocator. 420 random programs with errors, generators, tuples, `Map` and `Set` ran against Node in all three modes: one differed (`-0` as a `Set` value, fixed). The benchmarks built before and after gave the same times within noise (`push` was 10 percent slower in one run and equal when repeated).
 
-On 2026-12-31, after the library of milestone 5, all 902 cases passed. With a sanitized compiler and runtime only `safety/out_of_memory` failed, for the known reason. The behavior programs were clean under the guard allocator. Random checks against Node: 100,000 regular expressions, dates in 6 time zones including every clock change, and 20,000 JSON texts, all matching in the end. Real bugs found this way and fixed: static text returned from a library function, the repeated hour when clocks go back, and leaked default options in `run`. Not bugs: Morocco differs from 2027 on because macOS and Node ship different time zone data, and Node printed wrong JSON keys in rare cases where Python agreed with trust. The older benchmarks did not change. `primes` measured 4.5 percent slower with identical machine code, so it is code placement.
+On 2026-12-31, after the library of milestone 5, all 902 cases passed. With a sanitized compiler and runtime only `safety/out_of_memory` failed, for the known reason. The behavior programs were clean under the guard allocator. Random checks against Node: 100,000 regular expressions, dates in 6 time zones including every clock change, and 20,000 JSON texts, all matching in the end. Real bugs found this way and fixed: static text returned from a library function, the repeated hour when clocks go back, and leaked default options in `run`. Not bugs: Morocco differs from 2027 on because macOS and Node ship different time zone data, and Node printed wrong JSON keys in rare cases where Python agreed with Mero. The older benchmarks did not change. `primes` measured 4.5 percent slower with identical machine code, so it is code placement.
 
 Later on 2026-12-31, after milestone 8, all 951 cases passed. With a sanitized runtime, the behavior and safety cases were clean apart from `safety/out_of_memory`. The async, thread and network cases were also clean under the thread sanitizer, and so was the benchmark server with 4 threads under load. 10,000 malformed or split requests against a sanitized server gave no report and no hang. `async_order` and `async_errors` print the same as Node. Real bugs found this way and fixed: a panic ended the process through `exit` while other threads still used global locks, and library task functions took 32-bit pointers in the browser. The older benchmarks stayed within about 5 percent of the previous commit, after the first version had made allocation 6 to 14 percent slower through `thread_local`.
 
@@ -84,11 +84,11 @@ On 2027-01-01, after milestone 6, all 1014 cases passed on macOS, and the behavi
 
 ```
 make
-./build/trust run examples/hello.tr
-./build/trust build examples/hello.tr -o hello --release
+./build/mero run examples/hello.mero
+./build/mero build examples/hello.mero -o hello --release
 ```
 
-`trust run main.tr` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `trust main.tr` form (user's choice). `trust run main.tr -- a b` passes arguments on.
+`mero run main.mero` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `mero main.mero` form (user's choice). `mero run main.mero -- a b` passes arguments on.
 
 Commands: `run`, `build`, `check`, `test`, `fmt`, `lsp`. Options: `-o <path>`, `--release`, `--release-fast`, `--profile`, `--native`, `--target`, `--library static|shared`, `--library-path`, `--link`. Debug is the default.
 
@@ -102,18 +102,18 @@ Needs Homebrew `llvm@22`, `lld@22` and `openssl@3`, and Apple clang. On Linux it
 | `src/modules.cpp` | Finds and loads imported files, and decides the order they run in |
 | `src/parser.cpp`, `src/ast.hpp` | Tokens to syntax tree, with "not supported yet" errors |
 | `src/checker.cpp` | Type checking, inference, number conversions, initialization order |
-| `library/` | The library, written in trust. `embed.sh` puts it into the compiler as `build/library.inc`, and `src/library.cpp` serves it. `math`, `json`, `date`, `regexp`, `system` and `promise` cannot be imported by users |
-| `src/prelude.hpp` | Built-in classes and types written in trust: `Error`, `Map`, `Set`, `Generator`, `Partial` and others |
+| `library/` | The library, written in Mero. `embed.sh` puts it into the compiler as `build/library.inc`, and `src/library.cpp` serves it. `math`, `json`, `date`, `regexp`, `system` and `promise` cannot be imported by users |
+| `src/prelude.hpp` | Built-in classes and types written in mero: `Error`, `Map`, `Set`, `Generator`, `Partial` and others |
 | `src/types.cpp` | Type names, widths, widening rules |
 | `src/codegen.cpp` | Syntax tree to LLVM IR, optimization, object file |
 | `src/main.cpp` | Command line |
 | `src/debug.cpp` | DWARF: functions, lines, variables and types for debug builds and `--profile`. Not in the playground |
-| `src/format.cpp` | `trust fmt`. Works on tokens, keeps line breaks, and refuses to write if the tokens changed |
-| `src/server.cpp` | `trust lsp`. Runs the normal compiler stages on unsaved text for each request, after `resetTypes()` |
+| `src/format.cpp` | `mero fmt`. Works on tokens, keeps line breaks, and refuses to write if the tokens changed |
+| `src/server.cpp` | `mero lsp`. Runs the normal compiler stages on unsaved text for each request, after `resetTypes()` |
 | `editor/` | The VS Code extension: grammar, language client, run and debug buttons |
-| `lib/trust_lldb.py` | Shows strings, arrays and unions in `lldb`. The extension packs a copy |
+| `lib/mero_lldb.py` | Shows strings, arrays and unions in `lldb`. The extension packs a copy |
 | `src/target.cpp`, `src/linker.cpp`, `src/process.cpp` | The list of targets, linking with LLD or Apple's linker, starting programs |
-| `src/header.cpp` | Writes the C header of a trust library |
+| `src/header.cpp` | Writes the C header of a Mero library |
 | `platforms/` | `build.py` makes the files each target links, `lld.sh` builds static LLD for Mac releases, `package.sh` makes the downloads, `xml.c` replaces libxml2, which LLD never calls here |
 | `runtime/platform.cpp`, `runtime/windows.cpp`, `runtime/process_windows.cpp`, `runtime/lock.hpp` | What differs between systems |
 | `runtime/memory.cpp` | Allocators, the debug memory tracker, panics, stack overflow detection |
@@ -123,15 +123,15 @@ Needs Homebrew `llvm@22`, `lld@22` and `openssl@3`, and Apple clang. On Linux it
 | `runtime/tasks.cpp` | The event loop: tasks, timers, kqueue, results from other threads |
 | `runtime/threads.cpp` | Threads, locks, atomics and the data race detector |
 | `runtime/net.cpp`, `runtime/http.cpp`, `runtime/encoding.cpp` | Sockets and host names, the HTTP parser and server workers, hex and base64. Empty in the browser |
-| `runtime/secure/` | TLS and cryptography on OpenSSL. Built as `build/secure.o` and linked, with `libssl.a` and `libcrypto.a`, only if a program loads `trust:tls` or `trust:crypto` (`Program::usesSecurity`). `trust:http` loads `trust:tls`, and the linker drops OpenSSL again if nothing uses it |
-| `lib/trust.d.ts`, `tsconfig.json` | Types of the library for people who keep `.ts` files. Written by hand: update it with `library/` |
+| `runtime/secure/` | TLS and cryptography on OpenSSL. Built as `build/secure.o` and linked, with `libssl.a` and `libcrypto.a`, only if a program loads `mero:tls` or `mero:crypto` (`Program::usesSecurity`). `mero:http` loads `mero:tls`, and the linker drops OpenSSL again if nothing uses it |
+| `lib/mero.d.ts`, `tsconfig.json` | Types of the library for people who keep `.ts` files. Written by hand: update it with `library/` |
 | `test/` | Test cases and `run.py`, the runner behind `make test`. `server.py` tests the language server |
 | `.github/workflows/` | `ci.yml` tests, `release.yml` publishes when `VERSION` on `main` has no tag yet, `site.yml` deploys the website |
 | `wasm/` | The playground compiler: `build.sh`, its entry point, the backend that replaces LLVM, the extra runtime parts for wasm, and Node wrappers used by the tests |
 | `site/src/playground/` | The playground page: editor, workers and example programs |
 | `site/` | Marketing page, docs and `install.sh`. Astro, hosted on GitHub Pages |
 | `book/` | A simple book about the design and implementation, as of milestone 3 |
-| `examples/`, `benchmarks/` | Sample programs, and matching trust and Rust benchmarks. `benchmarks/server/` has the web server in trust, Rust, Go and Node |
+| `examples/`, `benchmarks/` | Sample programs, and matching Mero and Rust benchmarks. `benchmarks/server/` has the web server in Mero, Rust, Go and Node |
 
 There is no separate typed IR yet: codegen works directly from the checked syntax tree.
 
@@ -157,16 +157,16 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - It has no optimizer. Release programs ran at 0.4 to 3.1 times the time of the LLVM version on 2026-12-28, mostly 1 to 2.
 - `__EMSCRIPTEN__` selects the wasm code in `src/codegen.cpp`. The CLI's `--target wasm` is separate: it uses LLVM, WASI and `build/platforms/wasm`.
 - Pointers are 4 bytes on wasm. Method and interface tables pad every slot to 8 bytes (`tableType`, `padSlots`), because `loadTableSlot` steps by 8.
-- The page is laid out like VS Code (user, 2026-12-28): file tree, editor tabs, terminal. The terminal accepts `trust run`, `ls`, `cat` and `clear`.
-- `wasm/build.sh` links the runtime once into `runtime.wasm`, embedded in the compiler. The backend appends the program's types, functions, table entries and data to it, so no linker is needed. Program data sits at the runtime's `__heap_base`, and `trust_run` reserves it with `sbrk`. Programs import only WASI calls, implemented in `site/src/playground/program.ts`.
+- The page is laid out like VS Code (user, 2026-12-28): file tree, editor tabs, terminal. The terminal accepts `mero run`, `ls`, `cat` and `clear`.
+- `wasm/build.sh` links the runtime once into `runtime.wasm`, embedded in the compiler. The backend appends the program's types, functions, table entries and data to it, so no linker is needed. Program data sits at the runtime's `__heap_base`, and `mero_run` reserves it with `sbrk`. Programs import only WASI calls, implemented in `site/src/playground/program.ts`.
 - The compiler and the running program use separate workers, so Stop can end a program without loading the compiler again.
 - The editor is CodeMirror 6. Monaco was tried on 2026-12-28 and dropped because it was too heavy. The page HTML already contains the first file and the tree, so code shows before any script loads, and `loader.ts` starts the compiler download before the editor loads.
 - Examples in `site/src/playground/examples` cover every feature that runs in the browser, one folder per topic (2026-12-31). The user does not want examples there that cannot run, such as files, threads, networking or C libraries. Add one when a feature lands. `mistakes/` holds the ones that fail on purpose.
 - Folders start closed. A shared link contains only the open file, its imports, and files that differ from the examples.
 - `wasm/build.sh` writes to `site/public/playground`, which is not committed. `site.yml` builds it.
-- There are no files, processes or signals in the browser: those calls throw a `SystemError`, through stubs in `wasm/runtime.cpp`. The page provides the clock and random numbers (`program.ts`). About 540 KB compressed on 2026-12-31. `trust:net`, `trust:tls`, `trust:http` and `trust:crypto` are compile errors there, and starting a thread panics. Async and timers work. Library functions in C++ must take handles as `uint64_t`, because pointers are 32 bits on wasm.
+- There are no files, processes or signals in the browser: those calls throw a `SystemError`, through stubs in `wasm/runtime.cpp`. The page provides the clock and random numbers (`program.ts`). About 540 KB compressed on 2026-12-31. `mero:net`, `mero:tls`, `mero:http` and `mero:crypto` are compile errors there, and starting a thread panics. Async and timers work. Library functions in C++ must take handles as `uint64_t`, because pointers are 32 bits on wasm.
 - `fetch` in the playground through the browser's own `fetch` was written and removed again on 2026-12-31. The user does not want it for now.
-- `python3 test/run.py --compiler wasm/trust.mjs behavior errors safety` tests it. Cases that need files, processes, signals, threads, networking or C libraries fail there. The `cli` cases are only for the native compiler.
+- `python3 test/run.py --compiler wasm/mero.mjs behavior errors safety` tests it. Cases that need files, processes, signals, threads, networking or C libraries fail there. The `cli` cases are only for the native compiler.
 
 ## Memory design
 
@@ -207,7 +207,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - An imported name is a `Symbol` with an `alias`. `ns.name` turns into an identifier called `ns.name`.
 - Files run in JavaScript order. Files reached only through `import type` are checked but never run.
 - For panics, all files share one line numbering, and `printSite` in the runtime turns it back into a file and line.
-- `import` finds `./x.tr`, `./x.ts`, `./x/index.tr`, then `./x/index.ts`.
+- `import` finds `./x.mero`, `./x.ts`, `./x/index.mero`, then `./x/index.ts`.
 
 ## Error, tuple, iterator and generator design
 
@@ -217,30 +217,30 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - `as` on a union, class or interface emits a check (`emitAssertion`).
 - `for...of` frees the iterator, and the iterable too if it was created in the loop header (`CallExpression::isFresh`).
 - `Map` and `Set` keep insertion-ordered arrays plus an open-addressing table. They do not compact while an iterator is open. They do not own keys or values. `-0` is stored as `0`.
-- Generators are LLVM coroutines. Their state is in the prelude `Generator` object. Freeing one resumes it with `isClosing`, so `finally`, `defer` and `using` run. The object comes from `trust_create_generator`, which must not have noalias attributes, or release builds lose the value passed to `next`.
+- Generators are LLVM coroutines. Their state is in the prelude `Generator` object. Freeing one resumes it with `isClosing`, so `finally`, `defer` and `using` run. The object comes from `mero_create_generator`, which must not have noalias attributes, or release builds lose the value passed to `next`.
 - An overload's result is cast from the body's type and checked when the program runs.
 - A tight generator loop took 0.27 s of CPU time for 100 million values, against 1.65 s in Node. `%` on `number` is much slower than in Node (2.7 s against 0.2 s for 100 million): not looked into.
 
 ## Library design
 
-- `trust:name` is a file in `library/` with the path `<trust:name>`. The globals are loaded only if a file mentions their name or contains a pattern.
-- `declare function` works only in library files and calls the C symbol `trust_<snake_case>`. A string becomes a pointer and a length, a boolean an `int32_t`, a handle an `unumber64`.
-- A library call from user code records its position (`trust_enter_library`), so leaks, panics and uncaught errors point at the user's line. What a library file creates at its top level is permanent and never reported.
+- `mero:name` is a file in `library/` with the path `<mero:name>`. The globals are loaded only if a file mentions their name or contains a pattern.
+- `declare function` works only in library files and calls the C symbol `mero_<snake_case>`. A string becomes a pointer and a length, a boolean an `int32_t`, a handle an `unumber64`.
+- A library call from user code records its position (`mero_enter_library`), so leaks, panics and uncaught errors point at the user's line. What a library file creates at its top level is permanent and never reported.
 - Library functions borrow every argument. Temporaries, including object literals, are freed after the call (`freeBorrowedArguments`). Results are new memory, except for the names in `isLibraryView`. A library function must therefore never return a literal or a stored object as a new string: use `String("...")`.
 - A failed system call stores its code, and `checkFailure` throws the `SystemError`.
-- A pattern literal is one static object per place in the code, made on first use. `match[1]` turns into `groupAt(1)`. String methods with a pattern turn into functions of `library/regexp.tr`. The engine backtracks and works on code points.
-- `JSON.parse<T>` and `JSON.stringify` generate trust source for each type in the checker (`resolveJson`). Parsing builds a document in C++, checks it against one schema for the whole program (`Program::jsonSchema`), and only then creates values, so a failure leaks nothing.
+- A pattern literal is one static object per place in the code, made on first use. `match[1]` turns into `groupAt(1)`. String methods with a pattern turn into functions of `library/regexp.mero`. The engine backtracks and works on code points.
+- `JSON.parse<T>` and `JSON.stringify` generate Mero source for each type in the checker (`resolveJson`). Parsing builds a document in C++, checks it against one schema for the whole program (`Program::jsonSchema`), and only then creates values, so a failure leaks nothing.
 - File writers have their own 64 KB buffer and are flushed at exit. `stdout` goes through stdio, so it keeps its order with `console.log`.
 
 ## Async, thread and server design
 
-- An `async` function is an LLVM coroutine that starts at once. `Promise` is a class in `library/promise.tr` whose first field holds the C++ `Task`. The resume order matches JavaScript.
+- An `async` function is an LLVM coroutine that starts at once. `Promise` is a class in `library/promise.mero` whose first field holds the C++ `Task`. The resume order matches JavaScript.
 - Each task has its own `Context` (current allocator, caller position), swapped when it pauses and resumes. Before the first `spawn` the context is a plain global (`mainContext`), because `thread_local` costs a call on macOS. Keep it that way.
 - Coroutine promises are zero-filled and never run the constructor, so their optional fields use `undefined`, not `null`.
 - Library natives that wait: register `currentTask()`, then `parkTask()`, then read `taskSignal()` (0 ready, 1 timeout, 2 closed, 3 cancelled). A library `async` function must copy borrowed text before it first pauses, unless its only callers await it directly.
 - A library parameter called `ownsCallback` right after a callback is filled in by the checker. If it is true, the library frees the function.
 - `spawn` picks `spawnPlain` or `spawnAsync` by the type of the function (`siblingFunction`).
-- The race detector uses vector clocks. Codegen calls `trust_check_race` for fields, elements, array lengths, globals and boxes, only in debug builds and only if `trust:thread` is loaded (`Program::usesThreads`). Code in `trust:thread` and `trust:promise` is exempt.
+- The race detector uses vector clocks. Codegen calls `mero_check_race` for fields, elements, array lengths, globals and boxes, only in debug builds and only if `mero:thread` is loaded (`Program::usesThreads`). Code in `mero:thread` and `mero:promise` is exempt.
 - A panic or `exit` with threads running ends through `endProcess`, which skips static destructors.
 - A `Stream` has buffered input and output and an optional `Cipher`, so TCP and TLS share all code. A socket joins an event loop at its first wait, so a fresh one can be handed to another thread.
 - A server accepts on one thread and gives each connection to the worker with the fewest. macOS does not balance shared listeners.
@@ -250,20 +250,20 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 
 ## Platform and C design
 
-- Zig is only a build tool: `platforms/build.py` compiles the runtime and OpenSSL with it and copies the C library files that Zig would link. `trust` itself links with the embedded LLD. `order.txt` lists the files for each target.
+- Zig is only a build tool: `platforms/build.py` compiles the runtime and OpenSSL with it and copies the C library files that Zig would link. `mero` itself links with the embedded LLD. `order.txt` lists the files for each target.
 - `linux-x64` and `linux-arm64` are musl and fully static. The `-gnu` targets are glibc 2.31. A Linux compiler picks `-gnu` by itself for libraries and programs with C libraries (`needsGlibc` in `src/main.cpp`), because distribution libraries need glibc.
 - Zig's musl has its own allocator, so allocation is as fast as with glibc, also from 4 threads.
-- On a Mac, Apple's linker is used if it is installed, because it knows the SDK. Otherwise LLD links against small `.tbd` files in `build/platforms/macos-*`. `make` puts `runtime.o` next to `trust` for the own Mac, releases use `platforms/` instead.
+- On a Mac, Apple's linker is used if it is installed, because it knows the SDK. Otherwise LLD links against small `.tbd` files in `build/platforms/macos-*`. `make` puts `runtime.o` next to `mero` for the own Mac, releases use `platforms/` instead.
 - The Linux release compiler links glibc dynamically. A fully static one crashes on ARM: glibc's static files use a 32 KB address table that LLVM overflows, and LLD does not report it.
 - Functions that return `Text` use a hidden pointer on Windows and wasm (`returnsIndirectly`).
 - Windows: returned paths use `/`, sockets use `WSAPoll` with a UDP socket as the wake-up bell, and faults are printed by a waiting thread, because a stack overflow leaves no room.
 - On wasm, `size_t` is 32 bits, so C declarations must use `CSize`. A mismatch is a link error there (`--fatal-warnings`).
 - `declare module "c:x"` is parsed twice: `parse` skips it and `parseForeign` reads it when it is imported. C structs are stored inline like `FixedArray` (`Shape::isForeign`). Callbacks go through generated functions and cannot capture locals.
-- An exported function of a library calls `trust_open_library` first, which runs the top level once.
+- An exported function of a library calls `mero_open_library` first, which runs the top level once.
 
 ## Known gaps
 
-- C: no structs by value, unions, bit fields, packed structs or C globals. A panic ends the host process. Two static trust libraries cannot be in one program. Timers and promises only run during an exported call.
+- C: no structs by value, unions, bit fields, packed structs or C globals. A panic ends the host process. Two static Mero libraries cannot be in one program. Timers and promises only run during an exported call.
 - Platforms: Windows was only tested under Wine on an M3 Mac, wasm only in Node. The CI and release workflows for the new platforms have not run yet. No Windows on ARM.
 
 - Async: no `.then`, `allSettled`, `any`, async generators, `for await` or rest parameters. An error from `catch` cannot be given to `reject`. `const timer = setInterval(() => clearInterval(timer))` is refused, use `let timer = 0` first. `return promise` takes 1 turn, not 3 as in Node.
@@ -287,7 +287,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - An object without an optional property does not convert to an interface that has one. Object literals do.
 - `instanceof` does not work on a value typed as an interface or with a generic class.
 - `.length` on a union such as `string | number[]` needs narrowing first, and so do methods, unless a shared base class has them.
-- In a branch that contradicts an earlier check, TypeScript treats the value as `never` and accepts anything. trust reports an error.
+- In a branch that contradicts an earlier check, TypeScript treats the value as `never` and accepts anything. Mero reports an error.
 - Generic arrow functions, nested generic functions, generic methods in interfaces, overriding generic methods, and static fields in generic classes are not supported.
 - A top-level `var` cannot be used inside a function.
 
@@ -306,13 +306,13 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 ## Developer tools (milestone 6, 2027-01-01)
 
 - The checker reports every error: it works in stages (names, types, bodies) and recovers per statement. A broken declaration is flagged `isBroken`, and uses of it fail silently. Recovery is off for library files and generic instances.
-- Warnings only run when there are no errors. `trust check` and `trust build` show them, `trust run` does not. A missing free is only reported if the value never leaves the function, and never when arenas or `trust:http` are used. The behavior suite fails on any false one.
+- Warnings only run when there are no errors. `mero check` and `mero build` show them, `mero run` does not. A missing free is only reported if the value never leaves the function, and never when arenas or `mero:http` are used. The behavior suite fails on any false one.
 - Debug builds keep a linked list of call frames (`Frame` in `runtime/memory.hpp`) for panic traces. It costs up to 1.7 times on code that is nothing but calls (`fib`), and under 5% elsewhere.
-- On macOS DWARF stays in the object file, so the linker step runs `dsymutil` before the object is deleted. `trust run` skips it.
-- `trust:test` has `test` and `expect`. The checker picks `testAsync` and `expectCall` for async bodies and functions (`testSibling`). `trust test` builds and runs each `.test.tr` file as its own program.
-- Completion inserts the name `trust$complete` at the cursor and collects what the checker knows there.
+- On macOS DWARF stays in the object file, so the linker step runs `dsymutil` before the object is deleted. `mero run` skips it.
+- `mero:test` has `test` and `expect`. The checker picks `testAsync` and `expectCall` for async bodies and functions (`testSibling`). `mero test` builds and runs each `.test.mero` file as its own program.
+- Completion inserts the name `mero$complete` at the cursor and collects what the checker knows there.
 - Rename checks the changed program again and refuses if it has more errors, or if the name also appears in code nobody checked.
-- The VS Code Marketplace publisher `trust-lang` ("Trust Language") exists since 2027-01-01. The extension was uploaded by hand on 2027-01-01 as 0.1.0, because the page asks for a CAPTCHA. To update it, raise `version` in `editor/package.json` and upload the new file. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `trust-lang.vsix`.
+- The extension is published as `trust-lang.trust-lang` (version 0.1.0, 2027-01-01), from before the rename. Marketplace ids cannot change, so Mero needs a new publisher `mero-lang` and a new extension, and the old one should be marked as deprecated. It was uploaded by hand, because the page asks for a CAPTCHA. To update it, raise `version` in `editor/package.json` and upload the new file. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `mero-lang.vsix`.
 - Homebrew and paid signing were left out (2027-01-01): the install script already brings everything.
 
 ## Benchmarks (2026-12-31, M3 Pro)
@@ -321,7 +321,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 
 - macOS: full speed on power. Linux: Debian 12 ARM64 in Docker on the same Mac.
 - Windows has only sizes. Wine on an ARM Mac would measure the emulator. Run `measure.py` on a real Windows computer for speed and compile time, and use Rust with Microsoft's linker.
-- Median compile time, trust against Rust: 46 and 107 ms on macOS, 60 and 181 ms on Linux. Median size: 70 and 343 KB on macOS, 522 and 333 KB on Linux (trust is static there), 484 KB on Windows.
+- Median compile time, Mero against Rust: 46 and 107 ms on macOS, 60 and 181 ms on Linux. Median size: 70 and 343 KB on macOS, 522 and 333 KB on Linux (Mero is static there), 484 KB on Windows.
 - `push` on Linux takes 3.2 times as long as Rust with glibc, but only 1.1 times as long as Rust with musl. The static C library returns large freed blocks to the system, so every round has 1500 page faults. With `linux-arm64-gnu` it takes 261 ms instead of 448. Not changed: keeping freed memory would make programs hold more of it.
 - `sort` on Linux took 4.2 times as long as Rust until LLVM's `enable-select-opt` was turned off for ARM (`createMachine` in `src/codegen.cpp`). It is on for the generic ARM CPU, not for `apple-m1`, and turned the branch-free merge into unpredictable jumps, although the selects are marked `!unpredictable`. Now it is 2.1 times, like on macOS, and `generics` became 15% faster. The other 18 benchmarks did not change.
 - `generators` and `maps` take about twice as long as Rust on both systems. Cause not looked into.
@@ -330,7 +330,7 @@ In Low Power Mode on battery:
 
 Web servers, one thread, 128 connections, `oha` for 4 seconds, median of 3, requests per second (`benchmarks/server/`):
 
-| Test | trust | Rust (hyper) | Go | Node |
+| Test | Mero | Rust (hyper) | Go | Node |
 |---|---|---|---|---|
 | Plain text | 133272 | 131830 | 86131 | 69365 |
 | JSON in and out | 101713 | 116389 | 45091 | 49299 |
@@ -346,11 +346,11 @@ Times from before 2026-12-31 are not comparable: the first four were measured at
 - `make STATIC=1` links LLVM, LLD and zstd into the compiler, so users do not need Homebrew. Homebrew has no static LLD, so `platforms/lld.sh` builds it and `LLD=<folder>` selects it.
 - Release binaries need macOS 15, because Homebrew's static LLVM is built for the runner's macOS version.
 - Binaries are signed ad hoc, not notarized.
-- The package holds `bin/trust` and `bin/platforms/` for every target, about 40 MB plus LLVM. It must not contain `runtime.o`, which the linker would prefer on a Mac. `install.sh` removes an old one. OpenSSL in `platforms/` is built for macOS 13.3.
+- The package holds `bin/mero` and `bin/platforms/` for every target, about 40 MB plus LLVM. It must not contain `runtime.o`, which the linker would prefer on a Mac. `install.sh` removes an old one. OpenSSL in `platforms/` is built for macOS 13.3.
 - `site/public/install.sh` and `install.ps1` take the newest full release, or the newest prerelease while there is none. `install.ps1` has never been run.
 - Clang miscompiles recursive functions that take a `Type` by value and read it after the call, on x64 with `-O2` (found 2026-12-31 in `storageSize`, which returned 0). Take `const Type &` in such functions.
 - `.gitattributes` turns off line ending conversion, because the expected test outputs must keep `\n` on Windows.
-- `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `trust --version` prints it.
+- `VERSION` holds the version. Pushing a new one to `main` releases it and creates the tag. Not public yet (user, 2026-12-28): use `0.1.0-alpha.N` until the user decides to publish 0.1.0. `mero --version` prints it.
 - CI and the website workflow pass. `v0.1.0-alpha.2` (2026-12-31) is the first release with files for all five platforms, `v0.1.0-alpha.3` (2027-01-01) the first with the developer tools. GitHub often has no free Mac and cancels the job after 15 minutes: `gh run rerun <id> --failed` fixes it.
 - When a feature lands, update `site/src/content/docs/status.md` and the language pages.
 

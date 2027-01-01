@@ -1,8 +1,8 @@
 SYSTEM := $(shell uname -s)
-PROGRAM := build/trust
-TRUST_VERSION := $(shell cat VERSION)
+PROGRAM := build/mero
+MERO_VERSION := $(shell cat VERSION)
 
-ifeq ($(TRUST_VERSION),)
+ifeq ($(MERO_VERSION),)
 $(error VERSION is missing or empty)
 endif
 
@@ -32,7 +32,7 @@ LLVM := /clang64/opt/llvm22
 LLD := $(LLVM)
 CXX := clang++
 STATIC := 1
-PROGRAM := build/trust.exe
+PROGRAM := build/mero.exe
 RESOURCE := build/resource.o
 STRIP_UNUSED := -static -fuse-ld=lld -Wl,--gc-sections
 endif
@@ -73,7 +73,7 @@ endif
 $(PROGRAM): $(OBJECTS) build/pattern.o $(EXTRA_OBJECTS)
 	$(CXX) $^ $(LDFLAGS) -o $@
 
-build/library.inc: library/embed.sh $(wildcard library/*.tr) | build
+build/library.inc: library/embed.sh $(wildcard library/*.mero) | build
 	library/embed.sh > $@.tmp
 	mv $@.tmp $@
 
@@ -81,10 +81,10 @@ build/library.o: build/library.inc
 build/library.o: CXXFLAGS += -Ibuild
 
 build/main.o build/server.o: VERSION
-build/main.o build/server.o: CXXFLAGS += -DTRUST_VERSION='"$(TRUST_VERSION)"'
+build/main.o build/server.o: CXXFLAGS += -DMERO_VERSION='"$(MERO_VERSION)"'
 
-build/resource.o: platforms/trust.rc platforms/trust.manifest | build
-	windres platforms/trust.rc -o $@
+build/resource.o: platforms/mero.rc platforms/mero.manifest | build
+	windres platforms/mero.rc -o $@
 
 build/xml.o: platforms/xml.c | build
 	$(CXX) -x c -O2 -w -c $< -o $@

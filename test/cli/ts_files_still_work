@@ -7,7 +7,7 @@ export function add(a: number, b: number): number {
   return a + b;
 }
 #}
-#trust run main.ts
+#mero run main.ts
 #check exit 0
 #check stdout {
 3

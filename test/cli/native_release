@@ -3,7 +3,7 @@ let a: number8 = 127;
 a += 1;
 console.log(a);
 #}
-#trust build main.ts --native --release
+#mero build main.ts --native --release
 #check exit 0
 #check stdout {
 #}

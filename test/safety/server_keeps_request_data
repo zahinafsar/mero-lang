@@ -1,6 +1,6 @@
 #modes debug
 #write test.ts {
-import { Response, fetch, serve } from "trust:http";
+import { Response, fetch, serve } from "mero:http";
 const names: string[] = [];
 const server = serve({ port: 0 }, async (request) => {
   names.push(`name ${request.path}`);

@@ -1,5 +1,5 @@
 #write test.ts {
-import { readFile } from "trust:fs";
+import { readFile } from "mero:fs";
 
 const text = readFile("missing");
 free(text);

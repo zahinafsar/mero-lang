@@ -1,7 +1,7 @@
 #write main.ts {
 missing;
 #}
-#trust run main.ts
+#mero run main.ts
 #check exit 1
 #check stdout {
 #}

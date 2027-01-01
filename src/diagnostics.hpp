@@ -3,7 +3,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace trust {
+namespace mero {
 
 struct Span {
   size_t offset = 0;

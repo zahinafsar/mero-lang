@@ -1,7 +1,7 @@
 #write main.ts {
 console.log("hello");
 #}
-#trust run main.ts --release
+#mero run main.ts --release
 #check exit 0
 #check stdout {
 hello

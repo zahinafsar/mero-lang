@@ -16,7 +16,7 @@
 #include <string>
 #include <string_view>
 
-namespace trust {
+namespace mero {
 
 std::wstring wideText(std::string_view text);
 std::string plainText(std::wstring_view text);

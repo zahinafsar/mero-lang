@@ -24,7 +24,7 @@
 #include <sys/types.h>
 #endif
 
-namespace trust {
+namespace mero {
 
 enum TaskFlag : uint32_t {
   TaskDone = 1,
@@ -631,7 +631,7 @@ void awaitWatch(Watch *watch, bool writes, double milliseconds) {
 
 }
 
-using namespace trust;
+using namespace mero;
 
 namespace {
 
@@ -656,12 +656,12 @@ void settle(Task *task, void *error) {
 
 extern "C" {
 
-void trust_start_tasks(void (*resume)(void *), void (*report)(void *)) {
+void mero_start_tasks(void (*resume)(void *), void (*report)(void *)) {
   resumeFrame = resume;
   reportError = report;
 }
 
-void *trust_create_frame(int64_t size, int32_t line, int32_t column) {
+void *mero_create_frame(int64_t size, int32_t line, int32_t column) {
   void *frame = std::malloc(static_cast<size_t>(size));
   if (frame == nullptr) {
     fail("out of memory", {line, column});
@@ -669,7 +669,7 @@ void *trust_create_frame(int64_t size, int32_t line, int32_t column) {
   return frame;
 }
 
-void trust_free_frame(void *frame) {
+void mero_free_frame(void *frame) {
 #ifdef __wasm__
   static void *previous = nullptr;
   std::free(std::exchange(previous, frame));
@@ -678,7 +678,7 @@ void trust_free_frame(void *frame) {
 #endif
 }
 
-void trust_begin_task(Task *task, void *frame) {
+void mero_begin_task(Task *task, void *frame) {
   task->frame = frame;
   task->loop = &loop;
   task->saved = currentContext();
@@ -686,11 +686,11 @@ void trust_begin_task(Task *task, void *frame) {
   task->resumer = std::exchange(loop.current, task);
 }
 
-void trust_settle_task(uint64_t task, uint64_t error) {
+void mero_settle_task(uint64_t task, uint64_t error) {
   settle(taskAt(task), reinterpret_cast<void *>(static_cast<uintptr_t>(error)));
 }
 
-int32_t trust_finish_task(Task *task, void *error) {
+int32_t mero_finish_task(Task *task, void *error) {
   settle(task, error);
   pauseTask(task);
   if ((task->flags & TaskDetached) != 0) {
@@ -699,7 +699,7 @@ int32_t trust_finish_task(Task *task, void *error) {
   return 0;
 }
 
-int32_t trust_detach_task(uint64_t handle) {
+int32_t mero_detach_task(uint64_t handle) {
   Task *task = taskAt(handle);
   if ((task->flags & TaskDone) == 0) {
     task->flags |= TaskDetached;
@@ -711,7 +711,7 @@ int32_t trust_detach_task(uint64_t handle) {
   return 1;
 }
 
-int32_t trust_claim_task(uint64_t handle) {
+int32_t mero_claim_task(uint64_t handle) {
   Task *task = taskAt(handle);
   if ((task->flags & TaskClaimed) != 0) {
     return 0;
@@ -721,11 +721,11 @@ int32_t trust_claim_task(uint64_t handle) {
   return 1;
 }
 
-void trust_forget_failure(uint64_t task) {
+void mero_forget_failure(uint64_t task) {
   unlistFailure(taskAt(task));
 }
 
-int32_t trust_await_task(Task *task, int32_t isLibrary, int32_t line, int32_t column) {
+int32_t mero_await_task(Task *task, int32_t isLibrary, int32_t line, int32_t column) {
   Site site = {line, column};
   if (task->waiter != nullptr) {
     fail("this promise is already being awaited", site);
@@ -746,7 +746,7 @@ int32_t trust_await_task(Task *task, int32_t isLibrary, int32_t line, int32_t co
   return 0;
 }
 
-void trust_run_task(Task *task, int32_t line, int32_t column) {
+void mero_run_task(Task *task, int32_t line, int32_t column) {
   Site site = {line, column};
   if (task->waiter != nullptr) {
     fail("this promise is already being awaited", site);
@@ -765,11 +765,11 @@ void trust_run_task(Task *task, int32_t line, int32_t column) {
   }
 }
 
-void trust_park_task() {
+void mero_park_task() {
   pauseTask(loop.current);
 }
 
-void trust_finish_thread(uint64_t handle) {
+void mero_finish_thread(uint64_t handle) {
   Task *task = taskAt(handle);
   runUntil(nullptr);
   unlistFailure(task);
@@ -781,7 +781,7 @@ void trust_finish_thread(uint64_t handle) {
   }
 }
 
-int32_t trust_finish_loop() {
+int32_t mero_finish_loop() {
   runUntil(nullptr);
   waitForThreads();
   if (loop.failed != nullptr) {
@@ -790,15 +790,15 @@ int32_t trust_finish_loop() {
   return 0;
 }
 
-int32_t trust_task_signal() {
+int32_t mero_task_signal() {
   return loop.current->signal;
 }
 
-void trust_yield_turn() {
+void mero_yield_turn() {
   enqueue(loop.current);
 }
 
-double trust_create_timer(int32_t repeats) {
+double mero_create_timer(int32_t repeats) {
   loop.timerIds++;
   if (repeats != 0) {
     loop.intervals.push_back(loop.timerIds);
@@ -806,7 +806,7 @@ double trust_create_timer(int32_t repeats) {
   return loop.timerIds;
 }
 
-void trust_start_timer(double id, double milliseconds) {
+void mero_start_timer(double id, double milliseconds) {
   if (!(milliseconds > 0)) {
     milliseconds = 0;
   }
@@ -814,11 +814,11 @@ void trust_start_timer(double id, double milliseconds) {
   loop.sleepers++;
 }
 
-int32_t trust_is_repeating(double id) {
+int32_t mero_is_repeating(double id) {
   return std::find(loop.intervals.begin(), loop.intervals.end(), id) != loop.intervals.end();
 }
 
-void trust_cancel_timer(double id) {
+void mero_cancel_timer(double id) {
   loop.intervals.erase(std::remove(loop.intervals.begin(), loop.intervals.end(), id), loop.intervals.end());
   auto entry = std::find_if(loop.timers.begin(), loop.timers.end(),
                             [id](const Timer &timer) { return timer.watch == nullptr && timer.id == id; });
@@ -833,7 +833,7 @@ void trust_cancel_timer(double id) {
   wakeTask(task, SignalCancelled);
 }
 
-void trust_await_any(const uint64_t *tasks, int64_t count) {
+void mero_await_any(const uint64_t *tasks, int64_t count) {
   for (int64_t index = 0; index < count; index++) {
     if ((taskAt(tasks[index])->flags & TaskDone) != 0) {
       enqueue(loop.current);
@@ -845,7 +845,7 @@ void trust_await_any(const uint64_t *tasks, int64_t count) {
   }
 }
 
-double trust_find_done(const uint64_t *tasks, int64_t count) {
+double mero_find_done(const uint64_t *tasks, int64_t count) {
   double found = -1;
   for (int64_t index = 0; index < count; index++) {
     Task *task = taskAt(tasks[index]);

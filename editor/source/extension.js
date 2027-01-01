@@ -7,24 +7,24 @@ const { LanguageClient } = require("vscode-languageclient/node");
 
 let client;
 
-const programPath = () => vscode.workspace.getConfiguration("trust").get("path");
+const programPath = () => vscode.workspace.getConfiguration("mero").get("path");
 
 const start = async () => {
   const run = { command: programPath(), args: ["lsp"] };
-  client = new LanguageClient("trust", "trust", run, {
-    documentSelector: [{ scheme: "file", language: "trust" }],
-    synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/*.{tr,ts}") },
+  client = new LanguageClient("mero", "Mero", run, {
+    documentSelector: [{ scheme: "file", language: "mero" }],
+    synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/*.{mero,ts}") },
   });
   try {
     await client.start();
   } catch {
     client = undefined;
     const answer = await vscode.window.showErrorMessage(
-      `Could not start "${run.command} lsp". Install trust or set its path.`,
+      `Could not start "${run.command} lsp". Install Mero or set its path.`,
       "Open Settings",
     );
     if (answer === "Open Settings") {
-      await vscode.commands.executeCommand("workbench.action.openSettings", "trust.path");
+      await vscode.commands.executeCommand("workbench.action.openSettings", "mero.path");
     }
   }
 };
@@ -44,7 +44,7 @@ const restart = async () => {
 
 const savedFile = async () => {
   const editor = vscode.window.activeTextEditor;
-  if (!editor || editor.document.languageId !== "trust") {
+  if (!editor || editor.document.languageId !== "mero") {
     return undefined;
   }
   if (!(await editor.document.save()) && editor.document.isDirty) {
@@ -67,7 +67,7 @@ const runFile = async () => {
     return;
   }
   const run = new vscode.ProcessExecution(programPath(), ["run", uri.fsPath], { cwd: folderOf(uri) });
-  const task = new vscode.Task({ type: "trust" }, vscode.TaskScope.Workspace, path.basename(uri.fsPath), "trust", run);
+  const task = new vscode.Task({ type: "mero" }, vscode.TaskScope.Workspace, path.basename(uri.fsPath), "mero", run);
   task.presentationOptions = { clear: true, panel: vscode.TaskPanelKind.Shared };
   await vscode.tasks.executeTask(task);
 };
@@ -97,7 +97,7 @@ const debugFile = async (context) => {
     return;
   }
   const cwd = folderOf(uri);
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "trust-"));
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "mero-"));
   const name = path.basename(uri.fsPath, path.extname(uri.fsPath));
   let program = path.join(folder, name);
   if (process.platform === "win32") {
@@ -109,7 +109,7 @@ const debugFile = async (context) => {
     await vscode.window.showErrorMessage(error.message);
     return;
   }
-  const formatter = path.join(context.extensionPath, "trust_lldb.py");
+  const formatter = path.join(context.extensionPath, "mero_lldb.py");
   await vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(uri), {
     type: "lldb",
     request: "launch",
@@ -122,11 +122,11 @@ const debugFile = async (context) => {
 
 const activate = async (context) => {
   context.subscriptions.push(
-    vscode.commands.registerCommand("trust.run", runFile),
-    vscode.commands.registerCommand("trust.debug", () => debugFile(context)),
-    vscode.commands.registerCommand("trust.restart", restart),
+    vscode.commands.registerCommand("mero.run", runFile),
+    vscode.commands.registerCommand("mero.debug", () => debugFile(context)),
+    vscode.commands.registerCommand("mero.restart", restart),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
-      if (event.affectsConfiguration("trust.path")) {
+      if (event.affectsConfiguration("mero.path")) {
         await restart();
       }
     }),

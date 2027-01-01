@@ -1,6 +1,6 @@
 import macos from "../data/benchmarks/macos.json";
 
-type Language = "trust" | "rust" | "node";
+type Language = "mero" | "rust" | "node";
 type Metric = "run" | "build" | "size";
 type Program = Partial<Record<Language, Partial<Record<Metric, number>>>>;
 
@@ -8,7 +8,7 @@ const results: Record<string, Program> = macos.programs;
 const compared = Object.values(results).filter((program) => program.rust !== undefined);
 
 const languages: { key: Language; label: string }[] = [
-  { key: "trust", label: "trust" },
+  { key: "mero", label: "Mero" },
   { key: "rust", label: "Rust" },
   { key: "node", label: "Node" },
 ];
@@ -47,13 +47,13 @@ const rowsOf = (metric: Metric, values: Program) => {
 };
 
 const summary = (metric: Metric, name: string, claim: string) => {
-  const trust = typical("trust", metric);
+  const mero = typical("mero", metric);
   const rust = typical("rust", metric);
   return {
     name,
     claim,
-    factor: `${(rust / trust).toFixed(1)}x`,
-    rows: rowsOf(metric, { trust: { [metric]: trust }, rust: { [metric]: rust } }),
+    factor: `${(rust / mero).toFixed(1)}x`,
+    rows: rowsOf(metric, { mero: { [metric]: mero }, rust: { [metric]: rust } }),
   };
 };
 

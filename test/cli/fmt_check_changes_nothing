@@ -1,24 +1,24 @@
-#write bad.tr {
+#write bad.mero {
 const  a=1;
 #}
-#write good.tr {
+#write good.mero {
 const a = 1;
 #}
-#trust fmt --check
+#mero fmt --check
 #check exit 1
 #check stdout {
-bad.tr
+bad.mero
 #}
 #check stderr {
 #}
-#trust fmt
+#mero fmt
 #check exit 0
 #check stdout {
-bad.tr
+bad.mero
 #}
 #check stderr {
 #}
-#trust fmt --check
+#mero fmt --check
 #check exit 0
 #check stdout {
 #}

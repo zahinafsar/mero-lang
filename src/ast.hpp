@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 struct Variable {
   std::string name;
@@ -909,7 +909,7 @@ struct Completion {
   CompletionKind kind = CompletionKind::Variable;
 };
 
-inline const std::string completionName = "trust$complete";
+inline const std::string completionName = "mero$complete";
 
 struct Program {
   std::vector<std::unique_ptr<Module>> modules;

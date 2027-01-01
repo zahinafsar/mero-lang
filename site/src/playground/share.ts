@@ -17,8 +17,8 @@ const importsOf = (name: string, files: Files) => {
         parts.push(part);
       }
     }
-    const base = parts.join("/").replace(/\.(tr|ts)$/, "");
-    return [`${base}.tr`, `${base}.ts`];
+    const base = parts.join("/").replace(/\.(mero|ts)$/, "");
+    return [`${base}.mero`, `${base}.ts`];
   });
 };
 
@@ -48,7 +48,7 @@ export const encode = async (shared: Shared) => {
 };
 
 export const isFileName = (name: unknown): name is string => {
-  return typeof name === "string" && /^([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(tr|ts)$/.test(name);
+  return typeof name === "string" && /^([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(mero|ts)$/.test(name);
 };
 
 export const decode = async (code: string): Promise<Shared | undefined> => {

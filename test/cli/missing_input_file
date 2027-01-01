@@ -1,4 +1,4 @@
-#trust build missing.ts
+#mero build missing.ts
 #check exit 1
 #check stdout {
 #}

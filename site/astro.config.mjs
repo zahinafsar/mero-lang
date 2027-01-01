@@ -2,7 +2,7 @@ import { defineConfig } from "astro/config";
 
 export default defineConfig({
   site: "https://zahinafsar.github.io",
-  base: "/trust-lang",
+  base: "/mero-lang",
   trailingSlash: "always",
   markdown: {
     shikiConfig: {

@@ -26,13 +26,13 @@ namespace {
 
 namespace fs = std::filesystem;
 
-const char *usage = "Usage: trust run <file.tr> [options] [-- <program arguments>]\n"
-                    "       trust build <file.tr> [options]\n"
-                    "       trust check [files or folders]\n"
-                    "       trust test [files or folders] [--filter <text>]\n"
-                    "       trust fmt [files or folders] [--check]\n"
-                    "       trust lsp\n"
-                    "       trust --version\n"
+const char *usage = "Usage: mero run <file.mero> [options] [-- <program arguments>]\n"
+                    "       mero build <file.mero> [options]\n"
+                    "       mero check [files or folders]\n"
+                    "       mero test [files or folders] [--filter <text>]\n"
+                    "       mero fmt [files or folders] [--check]\n"
+                    "       mero lsp\n"
+                    "       mero --version\n"
                     "\n"
                     "Options for run and build:\n"
                     "  -o <path>        where to write the program, only for build\n"
@@ -49,11 +49,11 @@ const char *usage = "Usage: trust run <file.tr> [options] [-- <program arguments
 
 struct Arguments {
   fs::path input;
-  trust::BuildMode mode = trust::BuildMode::Debug;
+  mero::BuildMode mode = mero::BuildMode::Debug;
   bool keepsLines = false;
   bool tuneForHost = false;
   bool runs = false;
-  trust::LinkOptions link;
+  mero::LinkOptions link;
   std::vector<std::string> passed;
 };
 
@@ -61,7 +61,7 @@ class TemporaryFile {
 public:
   TemporaryFile() {
     llvm::SmallString<128> created;
-    if (std::error_code error = llvm::sys::fs::createTemporaryFile("trust", "o", created)) {
+    if (std::error_code error = llvm::sys::fs::createTemporaryFile("mero", "o", created)) {
       throw std::runtime_error("cannot create a temporary file: " + error.message());
     }
     path = created.str().str();
@@ -82,7 +82,7 @@ class TemporaryFolder {
 public:
   TemporaryFolder() {
     llvm::SmallString<128> created;
-    if (std::error_code error = llvm::sys::fs::createUniqueDirectory("trust", created)) {
+    if (std::error_code error = llvm::sys::fs::createUniqueDirectory("mero", created)) {
       throw std::runtime_error("cannot create a temporary folder: " + error.message());
     }
     path = created.str().str();
@@ -99,12 +99,12 @@ public:
   fs::path path;
 };
 
-bool runsHere(const trust::Target &target) {
-  const trust::Target &host = trust::hostTarget();
+bool runsHere(const mero::Target &target) {
+  const mero::Target &host = mero::hostTarget();
   if (target.system != host.system) {
     return false;
   }
-  return target.isArm == host.isArm || (host.system == trust::System::MacOS && host.isArm);
+  return target.isArm == host.isArm || (host.system == mero::System::MacOS && host.isArm);
 }
 
 Arguments parseArguments(int count, char **values) {
@@ -122,7 +122,7 @@ Arguments parseArguments(int count, char **values) {
       break;
     }
     if (value == "-o" && arguments.runs) {
-      throw std::runtime_error("-o only works with trust build");
+      throw std::runtime_error("-o only works with mero build");
     }
     if (value == "-o") {
       index++;
@@ -133,9 +133,9 @@ Arguments parseArguments(int count, char **values) {
     } else if (value == "--target") {
       index++;
       if (index >= count) {
-        throw std::runtime_error("--target needs a name, one of " + trust::targetNames());
+        throw std::runtime_error("--target needs a name, one of " + mero::targetNames());
       }
-      arguments.link.target = trust::findTarget(values[index]);
+      arguments.link.target = mero::findTarget(values[index]);
       arguments.link.isTargetChosen = true;
     } else if (value == "--library") {
       index++;
@@ -144,12 +144,12 @@ Arguments parseArguments(int count, char **values) {
         kind = values[index];
       }
       if (arguments.runs) {
-        throw std::runtime_error("--library only works with trust build");
+        throw std::runtime_error("--library only works with mero build");
       }
       if (kind == "static") {
-        arguments.link.kind = trust::OutputKind::StaticLibrary;
+        arguments.link.kind = mero::OutputKind::StaticLibrary;
       } else if (kind == "shared") {
-        arguments.link.kind = trust::OutputKind::SharedLibrary;
+        arguments.link.kind = mero::OutputKind::SharedLibrary;
       } else {
         throw std::runtime_error("--library needs a kind, static or shared");
       }
@@ -167,12 +167,12 @@ Arguments parseArguments(int count, char **values) {
         arguments.link.folders.push_back(fs::absolute(values[index]).string());
       }
     } else if (value == "--release") {
-      arguments.mode = trust::BuildMode::Release;
+      arguments.mode = mero::BuildMode::Release;
     } else if (value == "--profile") {
-      arguments.mode = trust::BuildMode::Release;
+      arguments.mode = mero::BuildMode::Release;
       arguments.keepsLines = true;
     } else if (value == "--release-fast") {
-      arguments.mode = trust::BuildMode::ReleaseFast;
+      arguments.mode = mero::BuildMode::ReleaseFast;
     } else if (value == "--native") {
       arguments.tuneForHost = true;
     } else if (value.starts_with("-")) {
@@ -186,21 +186,21 @@ Arguments parseArguments(int count, char **values) {
   if (arguments.input.empty()) {
     throw std::runtime_error(usage);
   }
-  if (!trust::isSourceFile(arguments.input)) {
-    throw std::runtime_error("the input must be a .tr file");
+  if (!mero::isSourceFile(arguments.input)) {
+    throw std::runtime_error("the input must be a .mero file");
   }
-  const trust::Target &target = arguments.link.target;
-  if (arguments.tuneForHost && (target.system != trust::hostTarget().system || target.isArm != trust::hostTarget().isArm)) {
+  const mero::Target &target = arguments.link.target;
+  if (arguments.tuneForHost && (target.system != mero::hostTarget().system || target.isArm != mero::hostTarget().isArm)) {
     throw std::runtime_error("--native only works when building for this computer");
   }
   if (arguments.runs) {
     if (!runsHere(target)) {
-      throw std::runtime_error("programs for " + target.name + " do not run on this computer, use trust build");
+      throw std::runtime_error("programs for " + target.name + " do not run on this computer, use mero build");
     }
     return arguments;
   }
   if (arguments.link.output.empty()) {
-    arguments.link.output = trust::outputName(arguments.input.stem().string(), arguments.link.kind, arguments.link.target);
+    arguments.link.output = mero::outputName(arguments.input.stem().string(), arguments.link.kind, arguments.link.target);
   }
   std::error_code ignored;
   if (fs::equivalent(arguments.input, arguments.link.output, ignored)) {
@@ -234,15 +234,15 @@ ToolArguments parseToolArguments(const std::string &command, int count, char **v
       paths.push_back(value);
     }
   }
-  arguments.files = trust::findSources(paths);
+  arguments.files = mero::findSources(paths);
   return arguments;
 }
 
-std::string showProblems(const std::vector<trust::CompileError> &problems,
-                         const std::vector<trust::SourceFile> &sources) {
+std::string showProblems(const std::vector<mero::CompileError> &problems,
+                         const std::vector<mero::SourceFile> &sources) {
   std::string shown;
-  for (const trust::CompileError &problem : problems) {
-    shown += trust::formatError(sources[problem.span.file], problem);
+  for (const mero::CompileError &problem : problems) {
+    shown += mero::formatError(sources[problem.span.file], problem);
   }
   return shown;
 }
@@ -250,25 +250,25 @@ std::string showProblems(const std::vector<trust::CompileError> &problems,
 int checkFiles(const std::vector<fs::path> &files) {
   std::set<std::string> shown;
   bool isCorrect = true;
-  auto show = [&](const trust::CompileError &problem, const std::vector<trust::SourceFile> &sources) {
+  auto show = [&](const mero::CompileError &problem, const std::vector<mero::SourceFile> &sources) {
     std::string text = showProblems({problem}, sources);
     if (shown.insert(text).second) {
       std::cerr << text;
     }
   };
   for (const fs::path &file : files) {
-    trust::resetTypes();
-    std::vector<trust::SourceFile> sources;
-    trust::Program program = trust::load(file, sources, false);
+    mero::resetTypes();
+    std::vector<mero::SourceFile> sources;
+    mero::Program program = mero::load(file, sources, false);
     program.findsWarnings = true;
     if (program.errors.empty()) {
-      trust::check(program, sources);
+      mero::check(program, sources);
     }
-    for (const trust::CompileError &problem : program.errors) {
+    for (const mero::CompileError &problem : program.errors) {
       isCorrect = false;
       show(problem, sources);
     }
-    for (const trust::CompileError &problem : program.warnings) {
+    for (const mero::CompileError &problem : program.warnings) {
       show(problem, sources);
     }
   }
@@ -293,7 +293,7 @@ int formatFiles(const ToolArguments &given) {
   for (const fs::path &path : given.files) {
     std::string text = readText(path);
     try {
-      std::string formatted = trust::formatSource(text, 0);
+      std::string formatted = mero::formatSource(text, 0);
       if (formatted == text) {
         continue;
       }
@@ -308,9 +308,9 @@ int formatFiles(const ToolArguments &given) {
       if (!file) {
         throw std::runtime_error("cannot write " + path.generic_string());
       }
-    } catch (const trust::CompileError &error) {
+    } catch (const mero::CompileError &error) {
       isCorrect = false;
-      std::cerr << trust::formatError({path.generic_string(), text}, error);
+      std::cerr << mero::formatError({path.generic_string(), text}, error);
     } catch (const std::exception &error) {
       isCorrect = false;
       std::cerr << path.generic_string() << ": " << error.what() << "\n";
@@ -340,18 +340,18 @@ int testFiles(const ToolArguments &given) {
     arguments.input = file;
     arguments.runs = true;
     arguments.link.output =
-        folder.path / trust::outputName("program", trust::OutputKind::Program, arguments.link.target);
+        folder.path / mero::outputName("program", mero::OutputKind::Program, arguments.link.target);
     std::vector<std::string> command = {arguments.link.output.string()};
     if (!given.filter.empty()) {
       command.insert(command.end(), {"--filter", given.filter});
     }
-    trust::resetTypes();
-    if (!build(arguments) || trust::runCommand(command) != 0) {
+    mero::resetTypes();
+    if (!build(arguments) || mero::runCommand(command) != 0) {
       failed++;
     }
   }
   if (files == 0) {
-    throw std::runtime_error("there are no test files, their names end in .test.tr");
+    throw std::runtime_error("there are no test files, their names end in .test.mero");
   }
   std::cout << "\n" << files - failed << " of " << files << " test files passed\n";
   if (failed > 0) {
@@ -361,35 +361,35 @@ int testFiles(const ToolArguments &given) {
 }
 
 bool build(const Arguments &arguments) {
-  std::vector<trust::SourceFile> sources;
-  bool isWeb = arguments.link.target.system == trust::System::Web;
-  trust::Program program = trust::load(arguments.input, sources, isWeb);
-  if (arguments.link.target.system == trust::System::Windows || isWeb) {
-    program.longType = trust::Type::Number32;
+  std::vector<mero::SourceFile> sources;
+  bool isWeb = arguments.link.target.system == mero::System::Web;
+  mero::Program program = mero::load(arguments.input, sources, isWeb);
+  if (arguments.link.target.system == mero::System::Windows || isWeb) {
+    program.longType = mero::Type::Number32;
   }
   if (isWeb) {
-    program.sizeType = trust::Type::Unumber32;
+    program.sizeType = mero::Type::Unumber32;
   }
-  program.isLibraryBuild = arguments.link.kind != trust::OutputKind::Program;
+  program.isLibraryBuild = arguments.link.kind != mero::OutputKind::Program;
   program.findsWarnings = !arguments.runs;
-  if (!program.errors.empty() || !trust::check(program, sources)) {
+  if (!program.errors.empty() || !mero::check(program, sources)) {
     std::cerr << showProblems(program.errors, sources);
     return false;
   }
   std::cerr << showProblems(program.warnings, sources);
-  trust::LinkOptions link = arguments.link;
+  mero::LinkOptions link = arguments.link;
   bool usesLibraries = std::any_of(program.libraries.begin(), program.libraries.end(), [](const std::string &name) {
     return name != "c" && name != "m" && name != "pthread";
   });
   bool needsGlibc = program.isLibraryBuild || usesLibraries || !link.objects.empty();
-  if (!link.isTargetChosen && link.target.system == trust::System::Linux && needsGlibc) {
-    link.target = trust::findTarget(link.target.name + "-gnu");
+  if (!link.isTargetChosen && link.target.system == mero::System::Linux && needsGlibc) {
+    link.target = mero::findTarget(link.target.name + "-gnu");
   }
 
-  bool isDebug = arguments.mode == trust::BuildMode::Debug;
+  bool isDebug = arguments.mode == mero::BuildMode::Debug;
   link.keepsDebugInfo = (isDebug || arguments.keepsLines) && !arguments.runs;
   TemporaryFile object;
-  trust::CodegenOptions options;
+  mero::CodegenOptions options;
   options.mode = arguments.mode;
   options.tuneForHost = arguments.tuneForHost;
   options.keepsLines = arguments.keepsLines;
@@ -397,12 +397,12 @@ bool build(const Arguments &arguments) {
   options.objectPath = object.path;
   options.target = link.target;
   try {
-    trust::generateObject(program, options);
-  } catch (const trust::CompileError &error) {
+    mero::generateObject(program, options);
+  } catch (const mero::CompileError &error) {
     std::cerr << showProblems({error}, sources);
     return false;
   }
-  trust::link(object.path, link, program);
+  mero::link(object.path, link, program);
   return true;
 }
 
@@ -416,7 +416,7 @@ int main(int count, char **values) {
   _setmode(_fileno(stderr), _O_BINARY);
 #endif
   if (count == 2 && std::string(values[1]) == "--version") {
-    std::cout << "trust " << TRUST_VERSION << "\n";
+    std::cout << "mero " << MERO_VERSION << "\n";
     return 0;
   }
   try {
@@ -428,7 +428,7 @@ int main(int count, char **values) {
       return checkFiles(parseToolArguments(command, count, values).files);
     }
     if (command == "lsp") {
-      return trust::serveEditor();
+      return mero::serveEditor();
     }
     if (command == "fmt") {
       return formatFiles(parseToolArguments(command, count, values));
@@ -441,7 +441,7 @@ int main(int count, char **values) {
     if (arguments.runs) {
       folder.emplace();
       arguments.link.output =
-          folder->path / trust::outputName("program", trust::OutputKind::Program, arguments.link.target);
+          folder->path / mero::outputName("program", mero::OutputKind::Program, arguments.link.target);
     }
     if (!build(arguments)) {
       return 1;
@@ -449,7 +449,7 @@ int main(int count, char **values) {
     if (arguments.runs) {
       std::vector<std::string> started = arguments.passed;
       started.insert(started.begin(), arguments.link.output.string());
-      return trust::runCommand(started);
+      return mero::runCommand(started);
     }
   } catch (const std::exception &error) {
     std::cerr << error.what() << "\n";

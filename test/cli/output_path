@@ -3,7 +3,7 @@ console.log("hello");
 #}
 #write out/keep {
 #}
-#trust build main.ts -o out/app
+#mero build main.ts -o out/app
 #check exit 0
 #check stdout {
 #}

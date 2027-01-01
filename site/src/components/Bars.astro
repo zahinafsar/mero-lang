@@ -8,7 +8,7 @@ const { rows } = Astro.props;
 
 <dl class="bars">
   {rows.map((row) => (
-    <div class:list={["bar", { "bar-trust": row.label === "trust" }]}>
+    <div class:list={["bar", { "bar-mero": row.label === "Mero" }]}>
       <dt>{row.label}</dt>
       <dd><span><i style={`width: ${row.width}%`}></i></span>{row.text}</dd>
     </div>

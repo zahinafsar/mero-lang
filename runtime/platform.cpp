@@ -23,7 +23,7 @@
 #include <signal.h>
 #endif
 
-namespace trust {
+namespace mero {
 
 namespace {
 

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace trust {
+namespace mero {
 
 namespace {
 

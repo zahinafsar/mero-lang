@@ -2,7 +2,7 @@
 
 #include <mutex>
 
-namespace trust {
+namespace mero {
 
 #ifdef __wasm__
 

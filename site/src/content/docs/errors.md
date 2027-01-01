@@ -8,14 +8,14 @@ description: How to read compile errors and runtime panics.
 A compile error shows the file, line and column, then the line itself with a marker under the problem:
 
 ```text
-cart.tr:3:9: error: type 'number' cannot be used as 'number64' without a conversion, write number64(...)
+cart.mero:3:9: error: type 'number' cannot be used as 'number64' without a conversion, write number64(...)
   total = price;
           ^
 ```
 
 The compiler shows every error it finds, and leaves out those that only follow from another one. Nothing is written when a build fails.
 
-If trust does not support a feature yet, the message ends with "not supported yet".
+If Mero does not support a feature yet, the message ends with "not supported yet".
 
 ## Panics
 

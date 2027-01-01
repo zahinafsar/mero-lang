@@ -38,7 +38,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import trustTypes from "../../../lib/trust.d.ts?raw";
+import meroTypes from "../../../lib/mero.d.ts?raw";
 
 const colors = HighlightStyle.define([
   { tag: [tags.keyword, tags.operator, tags.modifier], color: "#f97583" },
@@ -93,7 +93,7 @@ const theme = EditorView.theme(
     },
     ".cm-searchMatch": { backgroundColor: "rgb(from var(--brand) r g b / 22%)", outline: "1px solid rgb(from var(--brand) r g b / 40%)" },
     ".cm-searchMatch-selected": { backgroundColor: "rgb(from var(--brand) r g b / 50%)" },
-    ".cm-trust-keyword, .cm-trust-keyword span": { color: "#f97583" },
+    ".cm-mero-keyword, .cm-mero-keyword span": { color: "#f97583" },
     ".cm-tooltip": {
       overflow: "hidden",
       border: "1px solid #454545",
@@ -143,12 +143,12 @@ const keywordMatcher = new MatchDecorator({
   decorate: (add, from, to, _, view) => {
     const { name } = syntaxTree(view.state).resolveInner(from, 1);
     if (!/String|Comment|Property/.test(name)) {
-      add(from, to, Decoration.mark({ class: "cm-trust-keyword" }));
+      add(from, to, Decoration.mark({ class: "cm-mero-keyword" }));
     }
   },
 });
 
-const trustKeywords = ViewPlugin.define(
+const meroKeywords = ViewPlugin.define(
   (view) => {
     const plugin = {
       decorations: keywordMatcher.createDeco(view),
@@ -205,12 +205,12 @@ const indentGuides = ViewPlugin.define(
   { decorations: (plugin) => plugin.decorations },
 );
 
-const typeNames = [...trustTypes.matchAll(/^(?:type|interface) (\w+)/gm)].map((match) => match[1]);
-const functions = [...trustTypes.matchAll(/^declare function (\w+)(\(.*);$/gm)]
+const typeNames = [...meroTypes.matchAll(/^(?:type|interface) (\w+)/gm)].map((match) => match[1]);
+const functions = [...meroTypes.matchAll(/^declare function (\w+)(\(.*);$/gm)]
   .filter((match) => !typeNames.includes(match[1]))
   .map((match) => ({ label: match[1], detail: match[2], type: "function" }));
 
-const trustCompletion = typescriptLanguage.data.of({
+const meroCompletion = typescriptLanguage.data.of({
   autocomplete: ifNotIn(
     ["TemplateString", "String", "LineComment", "BlockComment", "PropertyName", "PropertyDefinition", ".", "?."],
     completeFromList([
@@ -277,8 +277,8 @@ export const createEditor = (
     highlightSelectionMatches(),
     search({ top: true }),
     javascript({ typescript: true }),
-    trustCompletion,
-    trustKeywords,
+    meroCompletion,
+    meroKeywords,
     indentGuides,
     syntaxHighlighting(colors),
     theme,

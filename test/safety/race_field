@@ -1,7 +1,7 @@
 #modes debug
 #write test.ts {
-import { Atomic, Channel, Mutex, spawn } from "trust:thread";
-import { sleep } from "trust:time";
+import { Atomic, Channel, Mutex, spawn } from "mero:thread";
+import { sleep } from "mero:time";
 class Box {
   value: number = 0;
 }

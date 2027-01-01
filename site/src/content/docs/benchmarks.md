@@ -1,11 +1,11 @@
 ---
 title: Benchmarks
-description: Speed, compile time and program size of trust, compared with Rust, Go and Node.
+description: Speed, compile time and program size of Mero, compared with Rust, Go and Node.
 ---
 
 Lower is better, unless a table says otherwise. Everything was measured on 31 December 2026, on macOS and Linux. On Windows, only the program size is measured so far.
 
-| Median of 19 programs | trust | Rust |
+| Median of 19 programs | Mero | Rust |
 |---|---|---|
 | Compile time, macOS | 46 ms | 107 ms |
 | Compile time, Linux | 60 ms | 181 ms |
@@ -19,7 +19,7 @@ Median run time in milliseconds.
 
 ### Math
 
-| Program | Tests | trust, macOS | Rust, macOS | Node, macOS | trust, Linux | Rust, Linux | Node, Linux |
+| Program | Tests | Mero, macOS | Rust, macOS | Node, macOS | Mero, Linux | Rust, Linux | Node, Linux |
 |---|---|---|---|---|---|---|---|
 | `fib` | Recursive calls | 2588 | 2762 | 7482 | 2733 | 2696 | 7445 |
 | `primes` | Integer division | 890 | 848 | 1448 | 887 | 844 | 1452 |
@@ -28,7 +28,7 @@ Median run time in milliseconds.
 
 ### Arrays and strings
 
-| Program | Tests | trust, macOS | Rust, macOS | trust, Linux | Rust, Linux |
+| Program | Tests | Mero, macOS | Rust, macOS | Mero, Linux | Rust, Linux |
 |---|---|---|---|---|---|
 | `sieve` | Array of booleans | 908 | 725 | 998 | 880 |
 | `matrix` | Array of floats | 471 | 474 | 476 | 474 |
@@ -36,11 +36,11 @@ Median run time in milliseconds.
 | `strings` | Building and searching text | 516 | 575 | 392 | 492 |
 | `arena` | `strings` with an arena | 451 | | 348 | |
 
-`strings` is faster than in Rust on both systems. `push` takes about three times as long as Rust on Linux, mostly because of the C library. The static one in trust programs returns freed memory to the system, so each new large array needs fresh memory. With `--target linux-arm64-gnu`, `push` takes 261 ms.
+`strings` is faster than in Rust on both systems. `push` takes about three times as long as Rust on Linux, mostly because of the C library. The static one in Mero programs returns freed memory to the system, so each new large array needs fresh memory. With `--target linux-arm64-gnu`, `push` takes 261 ms.
 
 ### Objects and functions
 
-| Program | Tests | trust, macOS | Rust, macOS | trust, Linux | Rust, Linux |
+| Program | Tests | Mero, macOS | Rust, macOS | Mero, Linux | Rust, Linux |
 |---|---|---|---|---|---|
 | `shapes` | Method calls on mixed classes | 381 | 366 | 381 | 374 |
 | `trees` | Creating and freeing objects | 348 | 329 | 269 | 309 |
@@ -51,7 +51,7 @@ Rust's sort is about twice as fast.
 
 ### Unions and generics
 
-| Program | Tests | trust, macOS | Rust, macOS | trust, Linux | Rust, Linux |
+| Program | Tests | Mero, macOS | Rust, macOS | Mero, Linux | Rust, Linux |
 |---|---|---|---|---|---|
 | `unions` | Checking the type of mixed values | 210 | 224 | 209 | 330 |
 | `generics` | A generic heap of a million numbers | 167 | 119 | 178 | 196 |
@@ -60,30 +60,30 @@ Rust's sort is about twice as fast.
 
 ### Files
 
-| Program | Tests | trust, macOS | Rust, macOS | trust, Linux | Rust, Linux |
+| Program | Tests | Mero, macOS | Rust, macOS | Mero, Linux | Rust, Linux |
 |---|---|---|---|---|---|
 | `read` | Reading 30 million lines | 347 | 580 | 360 | 539 |
 | `write` | Writing 20 million lines | 776 | 424 | 512 | 364 |
 
-Reading takes 30 to 40% less time than in Rust. Writing takes longer, because trust builds each line as a string first.
+Reading takes 30 to 40% less time than in Rust. Writing takes longer, because Mero builds each line as a string first.
 
 ### Errors, maps and generators
 
-| Program | Tests | trust, macOS | Rust, macOS | trust, Linux | Rust, Linux |
+| Program | Tests | Mero, macOS | Rust, macOS | Mero, Linux | Rust, Linux |
 |---|---|---|---|---|---|
 | `errors` | Throwing and catching in about one of five calls | 439 | 273 | 314 | 394 |
 | `maps` | Counting ten million numbers in a `Map` | 258 | 148 | 334 | 162 |
 | `generators` | One generator reading from another | 989 | 388 | 1030 | 455 |
 
 - `errors` is compared with a Rust `Result` with a boxed error.
-- `maps` is compared with Rust's `HashMap`. A trust `Map` also keeps its keys in the order they were added, which `HashMap` does not.
+- `maps` is compared with Rust's `HashMap`. A Mero `Map` also keeps its keys in the order they were added, which `HashMap` does not.
 - `generators` is compared with a hand-written iterator, because stable Rust has no generators.
 
 ## Compile time
 
 Milliseconds for a release build of one file, from starting the compiler to the finished program.
 
-| Program | trust, macOS | Rust, macOS | trust, Linux | Rust, Linux |
+| Program | Mero, macOS | Rust, macOS | Mero, Linux | Rust, Linux |
 |---|---|---|---|---|
 | `fib` | 41 | 88 | 55 | 151 |
 | `primes` | 42 | 89 | 56 | 156 |
@@ -111,7 +111,7 @@ Both compilers had run before, so their files were already in memory.
 
 Kilobytes without symbols (1 KB is 1000 bytes).
 
-| Program | trust, macOS | Rust, macOS | trust, Linux | Rust, Linux | trust, Windows |
+| Program | Mero, macOS | Rust, macOS | Mero, Linux | Rust, Linux | Mero, Windows |
 |---|---|---|---|---|---|
 | `fib` | 52 | 343 | 521 | 333 | 483 |
 | `primes` | 52 | 343 | 521 | 333 | 483 |
@@ -133,20 +133,20 @@ Kilobytes without symbols (1 KB is 1000 bytes).
 | `maps` | 70 | 343 | 524 | 333 | 487 |
 | `generators` | 70 | 343 | 522 | 333 | 484 |
 
-On Linux, a trust program contains the C library and runs on any distribution. The Rust programs there use the C library of the system, so they are smaller. On macOS, both use the system's.
+On Linux, a Mero program contains the C library and runs on any distribution. The Rust programs there use the C library of the system, so they are smaller. On macOS, both use the system's.
 
 ## Web servers
 
 Requests per second on one thread, with 128 connections. Higher is better here.
 
-| Test | trust | Rust | Go | Node |
+| Test | Mero | Rust | Go | Node |
 |---|---|---|---|---|
 | Plain text | 133272 | 131830 | 86131 | 69365 |
 | Read, add up and answer JSON | 101713 | 116389 | 45091 | 49299 |
 | Memory while busy | 6 MB | 5 MB | 17 MB | 90 MB |
 
-- On plain text, trust and Rust are equal. Most of that time goes to the operating system.
-- With JSON, trust answers about 13% fewer requests than Rust.
+- On plain text, Mero and Rust are equal. Most of that time goes to the operating system.
+- With JSON, Mero answers about 13% fewer requests than Rust.
 - Rust uses hyper, tokio and serde. Go and Node use their own libraries.
 - With four threads, all of them reached 95,000 to 120,000 requests. The load generator and the connection to it were probably the limit there, so that says nothing about the servers.
 
@@ -158,7 +158,7 @@ The servers and the load generator ran on the same computer. This was an Apple M
 - Linux: Debian 12 on ARM64, in Docker on the same Mac
 - Windows sizes: 64-bit programs built on the Mac
 - Median of 5 runs, or 3 for Node 24
-- trust with `--release` on LLVM 22, Rust 1.99 with `opt-level=3` on LLVM 23
+- Mero with `--release` on LLVM 22, Rust 1.99 with `opt-level=3` on LLVM 23
 - Bounds checks were on in both languages
 - Web servers: `oha` for 4 seconds, 3 runs, the middle result. The JSON test sent an order with 10 items
 
@@ -168,10 +168,10 @@ These are small programs that each test one thing. The results say nothing about
 
 ## Run them yourself
 
-The sources are in the [benchmarks folder](https://github.com/zahinafsar/trust-lang/tree/main/benchmarks). `measure.py` builds and runs them all, checks that every language prints the same, and writes the results to a file:
+The sources are in the [benchmarks folder](https://github.com/zahinafsar/mero-lang/tree/main/benchmarks). `measure.py` builds and runs them all, checks that every language prints the same, and writes the results to a file:
 
 ```sh
-python3 benchmarks/measure.py --trust build/trust --rustc rustc --node node \
+python3 benchmarks/measure.py --mero build/mero --rustc rustc --node node \
   --strip strip --machine "My computer" --output results.json
 ```
 
@@ -180,8 +180,8 @@ It also runs on Windows, with `llvm-strip` for `--strip`. Add names such as `fib
 The web servers are in `benchmarks/server`. Each takes a port and a number of threads. Start one of them:
 
 ```sh
-trust build benchmarks/server/server.tr -o server-trust --release
-./server-trust 8080 1
+mero build benchmarks/server/server.mero -o server-mero --release
+./server-mero 8080 1
 
 cargo run --release --manifest-path benchmarks/server/rust/Cargo.toml -- 8080 1
 go run benchmarks/server/server.go 8080 1

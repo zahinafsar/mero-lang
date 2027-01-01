@@ -20,7 +20,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-namespace trust {
+namespace mero {
 
 double readDecimal(std::string_view text) {
   constexpr double powers[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
@@ -58,9 +58,9 @@ double readDecimal(std::string_view text) {
 
 }
 
-using namespace trust;
+using namespace mero;
 
-extern "C" [[noreturn]] void trust_panic_with(const char *message, int64_t length);
+extern "C" [[noreturn]] void mero_panic_with(const char *message, int64_t length);
 
 namespace {
 
@@ -76,7 +76,7 @@ void fillRandom(void *target, size_t size) {
 #endif
   if (!isFilled) {
     std::string_view message = "the operating system gave no random numbers";
-    trust_panic_with(message.data(), static_cast<int64_t>(message.size()));
+    mero_panic_with(message.data(), static_cast<int64_t>(message.size()));
   }
 }
 
@@ -121,31 +121,31 @@ tm localParts(double milliseconds) {
 
 extern "C" {
 
-int32_t trust_to_int32(double value) {
+int32_t mero_to_int32(double value) {
   return toInt32(value);
 }
 
-double trust_floor(double value) {
+double mero_floor(double value) {
   return std::floor(value);
 }
 
-double trust_ceil(double value) {
+double mero_ceil(double value) {
   return std::ceil(value);
 }
 
-double trust_trunc(double value) {
+double mero_trunc(double value) {
   return std::trunc(value);
 }
 
-double trust_abs(double value) {
+double mero_abs(double value) {
   return std::fabs(value);
 }
 
-double trust_sqrt(double value) {
+double mero_sqrt(double value) {
   return std::sqrt(value);
 }
 
-double trust_minimum(double left, double right) {
+double mero_minimum(double left, double right) {
   if (std::isnan(left) || std::isnan(right)) {
     return std::nan("");
   }
@@ -158,7 +158,7 @@ double trust_minimum(double left, double right) {
   return std::fmin(left, right);
 }
 
-double trust_maximum(double left, double right) {
+double mero_maximum(double left, double right) {
   if (std::isnan(left) || std::isnan(right)) {
     return std::nan("");
   }
@@ -171,7 +171,7 @@ double trust_maximum(double left, double right) {
   return std::fmax(left, right);
 }
 
-double trust_cbrt(double value) {
+double mero_cbrt(double value) {
   double root = std::cbrt(value);
 #ifdef __GLIBC__
   double whole = std::round(root);
@@ -182,99 +182,99 @@ double trust_cbrt(double value) {
   return root;
 }
 
-double trust_sin(double value) {
+double mero_sin(double value) {
   return std::sin(value);
 }
 
-double trust_cos(double value) {
+double mero_cos(double value) {
   return std::cos(value);
 }
 
-double trust_tan(double value) {
+double mero_tan(double value) {
   return std::tan(value);
 }
 
-double trust_asin(double value) {
+double mero_asin(double value) {
   return std::asin(value);
 }
 
-double trust_acos(double value) {
+double mero_acos(double value) {
   return std::acos(value);
 }
 
-double trust_atan(double value) {
+double mero_atan(double value) {
   return std::atan(value);
 }
 
-double trust_atan2(double y, double x) {
+double mero_atan2(double y, double x) {
   return std::atan2(y, x);
 }
 
-double trust_sinh(double value) {
+double mero_sinh(double value) {
   return std::sinh(value);
 }
 
-double trust_cosh(double value) {
+double mero_cosh(double value) {
   return std::cosh(value);
 }
 
-double trust_tanh(double value) {
+double mero_tanh(double value) {
   return std::tanh(value);
 }
 
-double trust_asinh(double value) {
+double mero_asinh(double value) {
   return std::asinh(value);
 }
 
-double trust_acosh(double value) {
+double mero_acosh(double value) {
   return std::acosh(value);
 }
 
-double trust_atanh(double value) {
+double mero_atanh(double value) {
   return std::atanh(value);
 }
 
-double trust_exp(double value) {
+double mero_exp(double value) {
   return std::exp(value);
 }
 
-double trust_expm1(double value) {
+double mero_expm1(double value) {
   return std::expm1(value);
 }
 
-double trust_log(double value) {
+double mero_log(double value) {
   return std::log(value);
 }
 
-double trust_log2(double value) {
+double mero_log2(double value) {
   return std::log2(value);
 }
 
-double trust_log10(double value) {
+double mero_log10(double value) {
   return std::log10(value);
 }
 
-double trust_log1p(double value) {
+double mero_log1p(double value) {
   return std::log1p(value);
 }
 
-double trust_fround(double value) {
+double mero_fround(double value) {
   return static_cast<float>(value);
 }
 
-double trust_imul(double left, double right) {
+double mero_imul(double left, double right) {
   return static_cast<int32_t>(static_cast<uint32_t>(toInt32(left)) * static_cast<uint32_t>(toInt32(right)));
 }
 
-double trust_clz32(double value) {
+double mero_clz32(double value) {
   return std::countl_zero(static_cast<uint32_t>(toInt32(value)));
 }
 
-double trust_random_unit() {
+double mero_random_unit() {
   return static_cast<double>(nextRandom() >> 11) * 0x1.0p-53;
 }
 
-double trust_random_below(double limit) {
+double mero_random_below(double limit) {
   auto range = static_cast<uint64_t>(limit);
   uint64_t threshold = (0 - range) % range;
   while (true) {
@@ -286,7 +286,7 @@ double trust_random_below(double limit) {
   }
 }
 
-Array *trust_random_block(int32_t count) {
+Array *mero_random_block(int32_t count) {
   Array *array = createArray(count, 1, false, librarySite());
   for (int64_t start = 0; start < count; start += 256) {
     size_t size = 256;
@@ -298,19 +298,19 @@ Array *trust_random_block(int32_t count) {
   return array;
 }
 
-double trust_current_time() {
+double mero_current_time() {
   timeval now = {};
   gettimeofday(&now, nullptr);
   return static_cast<double>(now.tv_sec) * 1000 + static_cast<double>(now.tv_usec / 1000);
 }
 
-double trust_monotonic_time() {
+double mero_monotonic_time() {
   timespec now = {};
   clock_gettime(CLOCK_MONOTONIC, &now);
   return static_cast<double>(now.tv_sec) * 1000 + static_cast<double>(now.tv_nsec) / 1e6;
 }
 
-double trust_zone_offset(double milliseconds) {
+double mero_zone_offset(double milliseconds) {
 #ifdef _WIN32
   tm parts = localParts(milliseconds);
   double seconds = std::max(std::floor(milliseconds / 1000), 0.0);
@@ -320,18 +320,18 @@ double trust_zone_offset(double milliseconds) {
 #endif
 }
 
-double trust_zone_offset_of_local(double milliseconds) {
-  double before = trust_zone_offset(milliseconds - 86400000);
-  double after = trust_zone_offset(milliseconds + 86400000);
-  bool fitsBefore = trust_zone_offset(milliseconds - before) == before;
-  bool fitsAfter = trust_zone_offset(milliseconds - after) == after;
+double mero_zone_offset_of_local(double milliseconds) {
+  double before = mero_zone_offset(milliseconds - 86400000);
+  double after = mero_zone_offset(milliseconds + 86400000);
+  bool fitsBefore = mero_zone_offset(milliseconds - before) == before;
+  bool fitsAfter = mero_zone_offset(milliseconds - after) == after;
   if (!fitsBefore && fitsAfter) {
     return after;
   }
   return before;
 }
 
-Text trust_zone_name(double milliseconds) {
+Text mero_zone_name(double milliseconds) {
   tm parts = localParts(milliseconds);
 #ifdef _WIN32
   char name[128] = {};

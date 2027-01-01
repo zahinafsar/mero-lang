@@ -3,10 +3,10 @@ title: Files and paths
 description: Reading and writing files, folders, paths and the standard streams.
 ---
 
-The library comes in modules whose names start with `trust:`. Import what you need:
+The library comes in modules whose names start with `mero:`. Import what you need:
 
 ```ts
-import { readFile, writeFile } from "trust:fs";
+import { readFile, writeFile } from "mero:fs";
 
 writeFile("note.txt", "hello\n");
 using text = readFile("note.txt");
@@ -31,7 +31,7 @@ Every call waits until it is done. A module you do not import adds nothing to yo
 For large files, open a reader. It keeps only a small part of the file in memory:
 
 ```ts
-import { openRead, openWrite } from "trust:fs";
+import { openRead, openWrite } from "mero:fs";
 
 using writer = openWrite("numbers.txt");
 for (let i: number32 = 1; i <= 3; i++) {
@@ -61,7 +61,7 @@ A writer collects text and writes it in larger blocks. Call `close()` yourself t
 ## Folders
 
 ```ts
-import { makeDirectories, readDirectory, removeAll, writeFile } from "trust:fs";
+import { makeDirectories, readDirectory, removeAll, writeFile } from "mero:fs";
 
 makeDirectories("out/logs");
 writeFile("out/a.txt", "a");
@@ -82,22 +82,22 @@ There are also `makeDirectory`, `removeDirectory` for an empty folder, `temporar
 ## Paths
 
 ```ts
-import { basename, extname, join } from "trust:path";
+import { basename, extname, join } from "mero:path";
 
-using path = join("src", "../lib", "main.tr");
+using path = join("src", "../lib", "main.mero");
 console.log(path, basename(path), extname(path));
 ```
 
 ```text
-lib/main.tr main.tr .tr
+lib/main.mero main.mero .mero
 ```
 
-`trust:path` has `join`, `resolve`, `normalize`, `relative`, `dirname`, `basename`, `extname` and `isAbsolute`. `dirname`, `basename` and `extname` point into the path you pass, so they need no memory.
+`mero:path` has `join`, `resolve`, `normalize`, `relative`, `dirname`, `basename`, `extname` and `isAbsolute`. `dirname`, `basename` and `extname` point into the path you pass, so they need no memory.
 
 ## Standard input and output
 
 ```ts
-import { stdin, stdout } from "trust:io";
+import { stdin, stdout } from "mero:io";
 
 for (const line of stdin.lines()) {
   stdout.writeLine(line);
@@ -113,7 +113,7 @@ for (const line of stdin.lines()) {
 A failed call throws a `SystemError`. Its `code` is a short name such as `ENOENT`:
 
 ```ts
-import { readFile, SystemError } from "trust:fs";
+import { readFile, SystemError } from "mero:fs";
 
 try {
   using text = readFile("missing.txt");

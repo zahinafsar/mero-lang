@@ -1,14 +1,14 @@
 {
-  "name": "trust-lang",
-  "displayName": "Trust Language",
-  "description": "Highlighting, errors, completion, renaming, formatting and debugging for trust files.",
+  "name": "mero-lang",
+  "displayName": "Mero Language",
+  "description": "Highlighting, errors, completion, renaming, formatting and debugging for Mero files.",
   "version": "0.1.0",
-  "publisher": "trust-lang",
+  "publisher": "mero-lang",
   "private": true,
   "icon": "icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/zahinafsar/trust-lang",
+    "url": "https://github.com/zahinafsar/mero-lang",
     "directory": "editor"
   },
   "engines": {
@@ -23,12 +23,12 @@
   "contributes": {
     "languages": [
       {
-        "id": "trust",
+        "id": "mero",
         "aliases": [
-          "trust"
+          "Mero"
         ],
         "extensions": [
-          ".tr"
+          ".mero"
         ],
         "configuration": "./language-configuration.json",
         "icon": {
@@ -39,80 +39,80 @@
     ],
     "grammars": [
       {
-        "language": "trust",
-        "scopeName": "source.trust",
-        "path": "./syntaxes/trust.tmLanguage.json"
+        "language": "mero",
+        "scopeName": "source.mero",
+        "path": "./syntaxes/mero.tmLanguage.json"
       }
     ],
     "breakpoints": [
       {
-        "language": "trust"
+        "language": "mero"
       }
     ],
     "configuration": {
-      "title": "trust",
+      "title": "Mero",
       "properties": {
-        "trust.path": {
+        "mero.path": {
           "type": "string",
-          "default": "trust",
+          "default": "mero",
           "scope": "machine-overridable",
-          "description": "The trust program to use."
+          "description": "The Mero program to use."
         }
       }
     },
     "commands": [
       {
-        "command": "trust.run",
+        "command": "mero.run",
         "title": "Run This File",
-        "category": "trust",
+        "category": "Mero",
         "icon": "$(play)"
       },
       {
-        "command": "trust.debug",
+        "command": "mero.debug",
         "title": "Debug This File",
-        "category": "trust",
+        "category": "Mero",
         "icon": "$(debug-alt)"
       },
       {
-        "command": "trust.restart",
+        "command": "mero.restart",
         "title": "Restart Language Server",
-        "category": "trust"
+        "category": "Mero"
       }
     ],
     "menus": {
       "editor/title/run": [
         {
-          "command": "trust.run",
-          "when": "resourceLangId == trust",
+          "command": "mero.run",
+          "when": "resourceLangId == mero",
           "group": "navigation@1"
         },
         {
-          "command": "trust.debug",
-          "when": "resourceLangId == trust",
+          "command": "mero.debug",
+          "when": "resourceLangId == mero",
           "group": "navigation@2"
         }
       ],
       "commandPalette": [
         {
-          "command": "trust.run",
-          "when": "editorLangId == trust"
+          "command": "mero.run",
+          "when": "editorLangId == mero"
         },
         {
-          "command": "trust.debug",
-          "when": "editorLangId == trust"
+          "command": "mero.debug",
+          "when": "editorLangId == mero"
         }
       ]
     },
     "configurationDefaults": {
-      "[trust]": {
+      "[mero]": {
         "editor.tabSize": 2,
         "editor.insertSpaces": true
       }
     }
   },
   "scripts": {
-    "build": "cp ../lib/trust_lldb.py trust_lldb.py && esbuild source/extension.js --bundle --platform=node --external:vscode --minify --outfile=dist/extension.js",
-    "package": "npm run build && vsce package --no-dependencies --skip-license --out trust-lang.vsix"
+    "build": "cp ../lib/mero_lldb.py mero_lldb.py && esbuild source/extension.js --bundle --platform=node --external:vscode --minify --outfile=dist/extension.js",
+    "package": "npm run build && vsce package --no-dependencies --skip-license --out mero-lang.vsix"
   },
   "devDependencies": {
     "@vscode/vsce": "^3.6.0",

@@ -20,7 +20,7 @@
 #include <fcntl.h>
 #include <io.h>
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -223,13 +223,13 @@ bool awaitReadable(int) {
 
 }
 
-using namespace trust;
+using namespace mero;
 
 extern "C" {
 
-void trust_keep_arguments(int32_t, char **) {}
+void mero_keep_arguments(int32_t, char **) {}
 
-Array *trust_program_arguments() {
+Array *mero_program_arguments() {
   std::vector<std::string> values;
   std::wstring_view line = GetCommandLineW();
   size_t position = 0;
@@ -276,26 +276,26 @@ Array *trust_program_arguments() {
   return createPermanentTexts(values);
 }
 
-Text trust_find_executable_path() {
+Text mero_find_executable_path() {
   std::wstring buffer(32768, L'\0');
   buffer.resize(GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size())));
   return copyText(plainPath(buffer));
 }
 
-int32_t trust_has_variable(const char *name, int64_t length) {
+int32_t mero_has_variable(const char *name, int64_t length) {
   std::wstring key = wideText({name, static_cast<size_t>(length)});
   SetLastError(ERROR_SUCCESS);
   return GetEnvironmentVariableW(key.c_str(), nullptr, 0) != 0 || GetLastError() != ERROR_ENVVAR_NOT_FOUND;
 }
 
-Text trust_read_variable(const char *name, int64_t length) {
+Text mero_read_variable(const char *name, int64_t length) {
   std::wstring key = wideText({name, static_cast<size_t>(length)});
   std::wstring value(GetEnvironmentVariableW(key.c_str(), nullptr, 0), L'\0');
   value.resize(GetEnvironmentVariableW(key.c_str(), value.data(), static_cast<DWORD>(value.size())));
   return staticText(_strdup(plainText(value).c_str()));
 }
 
-void trust_change_variable(const char *name, int64_t length, const char *value, int64_t valueLength, int32_t removes) {
+void mero_change_variable(const char *name, int64_t length, const char *value, int64_t valueLength, int32_t removes) {
   clearFailure();
   std::string key(name, static_cast<size_t>(length));
   std::string text(value, static_cast<size_t>(valueLength));
@@ -313,7 +313,7 @@ void trust_change_variable(const char *name, int64_t length, const char *value, 
   }
 }
 
-Array *trust_list_variables() {
+Array *mero_list_variables() {
   std::vector<std::string> names;
   wchar_t *all = GetEnvironmentStringsW();
   for (const wchar_t *entry = all; *entry != L'\0'; entry += std::wcslen(entry) + 1) {
@@ -332,15 +332,15 @@ Array *trust_list_variables() {
   return array;
 }
 
-[[noreturn]] void trust_exit_process(int32_t code) {
+[[noreturn]] void mero_exit_process(int32_t code) {
   endProcess(code);
 }
 
-double trust_find_process_id() {
+double mero_find_process_id() {
   return GetCurrentProcessId();
 }
 
-Text trust_find_current_directory() {
+Text mero_find_current_directory() {
   clearFailure();
   std::wstring buffer(GetCurrentDirectoryW(0, nullptr), L'\0');
   DWORD length = GetCurrentDirectoryW(static_cast<DWORD>(buffer.size()), buffer.data());
@@ -352,7 +352,7 @@ Text trust_find_current_directory() {
   return copyText(plainPath(buffer));
 }
 
-void trust_enter_directory(const char *path, int64_t length) {
+void mero_enter_directory(const char *path, int64_t length) {
   clearFailure();
   std::string text(path, static_cast<size_t>(length));
   if (hasZero({text})) {
@@ -362,7 +362,7 @@ void trust_enter_directory(const char *path, int64_t length) {
   }
 }
 
-int32_t trust_signal_number(const char *name, int64_t length) {
+int32_t mero_signal_number(const char *name, int64_t length) {
   std::string_view text(name, static_cast<size_t>(length));
   for (const SignalName &entry : signalNames) {
     if (text == entry.name) {
@@ -372,7 +372,7 @@ int32_t trust_signal_number(const char *name, int64_t length) {
   return 0;
 }
 
-Text trust_signal_text(int32_t number) {
+Text mero_signal_text(int32_t number) {
   for (const SignalName &entry : signalNames) {
     if (entry.number == number) {
       return staticText(entry.name);
@@ -381,7 +381,7 @@ Text trust_signal_text(int32_t number) {
   return staticText("SIGUNKNOWN");
 }
 
-void trust_handle_signal(int32_t number, int32_t mode) {
+void mero_handle_signal(int32_t number, int32_t mode) {
   clearFailure();
   void (*handler)(int) = onSignal;
   if (mode == 1) {
@@ -399,7 +399,7 @@ void trust_handle_signal(int32_t number, int32_t mode) {
   }
 }
 
-int32_t trust_take_signal() {
+int32_t mero_take_signal() {
   int32_t found = 0;
   for (const SignalName &entry : signalNames) {
     if (pendingSignals[entry.number].exchange(0) != 0) {
@@ -413,15 +413,15 @@ int32_t trust_take_signal() {
   return found;
 }
 
-int32_t trust_await_signal() {
+int32_t mero_await_signal() {
   std::fflush(stdout);
   while (!isInterrupted()) {
     WaitForSingleObject(signalEvent(), INFINITE);
   }
-  return trust_take_signal();
+  return mero_take_signal();
 }
 
-void trust_send_signal(double process, int32_t number) {
+void mero_send_signal(double process, int32_t number) {
   clearFailure();
   DWORD id = static_cast<DWORD>(process);
   if (id == GetCurrentProcessId() && number != 9) {
@@ -448,7 +448,7 @@ void trust_send_signal(double process, int32_t number) {
   CloseHandle(handle);
 }
 
-int32_t trust_pause_for(double milliseconds) {
+int32_t mero_pause_for(double milliseconds) {
   std::fflush(stdout);
   if (isInterrupted()) {
     return 0;
@@ -467,7 +467,7 @@ int32_t trust_pause_for(double milliseconds) {
   return 1;
 }
 
-double trust_spawn_process(const char *program, int64_t length, const Array *arguments, const char *directory,
+double mero_spawn_process(const char *program, int64_t length, const Array *arguments, const char *directory,
                            int64_t directoryLength, const Array *variables, int32_t modes) {
   clearFailure();
   std::vector<std::string> values = readTexts(arguments);
@@ -543,11 +543,11 @@ double trust_spawn_process(const char *program, int64_t length, const Array *arg
   return started.dwProcessId;
 }
 
-int32_t trust_take_pipe(int32_t index) {
+int32_t mero_take_pipe(int32_t index) {
   return std::exchange(pipes[index], -1);
 }
 
-double trust_await_process(double process) {
+double mero_await_process(double process) {
   clearFailure();
   DWORD id = static_cast<DWORD>(process);
   HANDLE handle = nullptr;
@@ -579,7 +579,7 @@ double trust_await_process(double process) {
   return static_cast<int32_t>(code);
 }
 
-void trust_exchange_output(const char *input, int64_t length) {
+void mero_exchange_output(const char *input, int64_t length) {
   clearFailure();
   captured[0].clear();
   captured[1].clear();
@@ -613,7 +613,7 @@ void trust_exchange_output(const char *input, int64_t length) {
   }
 }
 
-Text trust_take_output(int32_t index) {
+Text mero_take_output(int32_t index) {
   Text result = copyText(captured[index]);
   captured[index] = std::string();
   return result;

@@ -1,6 +1,6 @@
-#write a.test.tr {
-import { expect, test } from "trust:test";
-import { delay } from "trust:time";
+#write a.test.mero {
+import { expect, test } from "mero:test";
+import { delay } from "mero:time";
 
 async function load(): Promise<number> {
   await delay(1);
@@ -15,14 +15,14 @@ await test("waits and fails", async () => {
   expect(await load()).toBe(6);
 });
 #}
-#trust test a.test.tr
+#mero test a.test.mero
 #check exit 1
 #check stdout {
-a.test.tr
+a.test.mero
   ok    waits
   FAIL  waits and fails
         expected 6 but got 5
-        at a.test.tr:14:24
+        at a.test.mero:14:24
   1 passed, 1 failed
 
 0 of 1 test files passed

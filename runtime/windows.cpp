@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 #include <winioctl.h>
 
-namespace trust {
+namespace mero {
 
 std::wstring wideText(std::string_view text) {
   if (text.empty()) {

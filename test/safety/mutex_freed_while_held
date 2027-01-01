@@ -1,5 +1,5 @@
 #write test.ts {
-import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+import { Atomic, Channel, Mutex, spawn } from "mero:thread";
 const lock = new Mutex();
 lock.lock();
 free(lock);

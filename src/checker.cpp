@@ -13,7 +13,7 @@
 #include <map>
 #include <unordered_map>
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -664,7 +664,7 @@ private:
   bool importsServer() const {
     for (const std::unique_ptr<Module> &module : program.modules) {
       for (const ModuleRequest &request : module->requests) {
-        if (!module->isLibrary && request.specifier == "trust:http") {
+        if (!module->isLibrary && request.specifier == "mero:http") {
           return true;
         }
       }
@@ -1253,7 +1253,7 @@ private:
       if (function.isForeign || function.generic || !function.overloads.empty()) {
         throw CompileError(entry.span, "'" + entry.name + "' cannot be exported from a library, write a function for it");
       }
-      if (entry.name.starts_with("trust_") || entry.name == "main" || entry.name == "default") {
+      if (entry.name.starts_with("mero_") || entry.name == "main" || entry.name == "default") {
         throw CompileError(entry.span, "'" + entry.name + "' cannot be the name of a C function");
       }
       for (const Parameter &parameter : function.parameters) {
@@ -8628,7 +8628,7 @@ private:
     const std::string &name = static_cast<const IdentifierExpression &>(*call.callee).name;
     const Symbol *symbol = lookup(name);
     if (symbol == nullptr || symbol->function == nullptr || symbol->function->span.file != program.globals.at("JSON") ||
-        (program.isLibrary(call.span.file) && sources[call.span.file].path != "<trust:test>")) {
+        (program.isLibrary(call.span.file) && sources[call.span.file].path != "<mero:test>")) {
       return std::nullopt;
     }
     jsonSpan = call.span;

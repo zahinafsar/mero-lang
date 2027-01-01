@@ -1,6 +1,6 @@
 #write test.ts {
-import { nothing } from "trust:fs";
+import { nothing } from "mero:fs";
 #}
 #check errors {
-test.ts:1:10: error: 'trust:fs' does not export 'nothing'
+test.ts:1:10: error: 'mero:fs' does not export 'nothing'
 #}

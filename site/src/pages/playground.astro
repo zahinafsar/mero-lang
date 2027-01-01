@@ -25,7 +25,7 @@ if (existsSync("public/playground/compiler.wasm")) {
 }
 ---
 
-<Base title="Playground | trust" description="Write trust programs and run them in your browser.">
+<Base title="Playground | Mero" description="Write Mero programs and run them in your browser.">
   <Header current="playground" isWide />
   <main id="main" class="ide" tabindex="-1" data-playground data-base={link("/playground/")} data-version={version}>
     <h1 class="visually-hidden">Playground</h1>
@@ -37,7 +37,7 @@ if (existsSync("public/playground/compiler.wasm")) {
             <button class="ide-icon" type="button" aria-label="New file" title="New file" data-add-file><FilePlus size={16} aria-hidden="true" /></button>
           </div>
           <form class="ide-new-file" data-new-file hidden>
-            <input type="text" aria-label="File name" placeholder="lib/name.tr" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <input type="text" aria-label="File name" placeholder="lib/name.mero" autocomplete="off" autocapitalize="off" spellcheck="false" />
           </form>
           <ul class="ide-tree" data-tree>
             {folders.map((folder) => (
@@ -102,7 +102,7 @@ if (existsSync("public/playground/compiler.wasm")) {
       <span class="ide-status-right" data-position></span>
       <span>Spaces: 2</span>
       <span>UTF-8</span>
-      <span>trust</span>
+      <span>Mero</span>
     </div>
     <template data-icon="file"><FileCode size={15} aria-hidden="true" /></template>
     <template data-icon="folder"><Folder size={15} aria-hidden="true" /></template>

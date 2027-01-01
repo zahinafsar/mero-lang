@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from "trust:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from "mero:path";
 
 const arena = createArena();
 const outer = setAllocator(arena);

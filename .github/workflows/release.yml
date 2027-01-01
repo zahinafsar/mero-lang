@@ -104,14 +104,14 @@ jobs:
       - name: Check that nothing depends on installed libraries
         run: |
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            otool -L build/trust | tee libraries.txt
+            otool -L build/mero | tee libraries.txt
             unwanted="/opt/homebrew|/usr/local"
           else
-            ldd build/trust | tee libraries.txt
+            ldd build/mero | tee libraries.txt
             unwanted="LLVM|libz|libstdc"
           fi
           if grep -qE "$unwanted" libraries.txt; then
-            echo "::error::build/trust still needs a library that users may not have"
+            echo "::error::build/mero still needs a library that users may not have"
             exit 1
           fi
 
@@ -130,10 +130,10 @@ jobs:
       - name: Try the packaged compiler
         run: |
           mkdir unpacked
-          tar -xzf "dist/trust-${{ matrix.name }}.tar.gz" -C unpacked
-          test "$(./unpacked/trust/bin/trust --version)" = "trust $(cat VERSION)"
-          ./unpacked/trust/bin/trust run examples/hello.tr
-          ./unpacked/trust/bin/trust build examples/hello.tr -o hello --release
+          tar -xzf "dist/mero-${{ matrix.name }}.tar.gz" -C unpacked
+          test "$(./unpacked/mero/bin/mero --version)" = "mero $(cat VERSION)"
+          ./unpacked/mero/bin/mero run examples/hello.mero
+          ./unpacked/mero/bin/mero build examples/hello.mero -o hello --release
           ./hello
 
       - uses: actions/upload-artifact@v7
@@ -191,10 +191,10 @@ jobs:
       - name: Try the packaged compiler
         shell: pwsh
         run: |
-          Expand-Archive dist/trust-windows-x64.zip unpacked
-          ./unpacked/trust/bin/trust.exe run examples/hello.tr
+          Expand-Archive dist/mero-windows-x64.zip unpacked
+          ./unpacked/mero/bin/mero.exe run examples/hello.mero
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./unpacked/trust/bin/trust.exe build examples/hello.tr -o hello.exe --release
+          ./unpacked/mero/bin/mero.exe build examples/hello.mero -o hello.exe --release
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./hello.exe
 
@@ -226,7 +226,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: release-editor
-          path: editor/trust-lang.vsix
+          path: editor/mero-lang.vsix
           if-no-files-found: error
 
   publish:
@@ -258,7 +258,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
-          options=(--target "$GITHUB_SHA" --generate-notes --title "trust $TAG")
+          options=(--target "$GITHUB_SHA" --generate-notes --title "Mero $TAG")
           if [[ "$TAG" == *-* ]]; then
             options+=(--prerelease)
           fi

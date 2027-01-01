@@ -102,7 +102,7 @@ The program prints the error and where it was thrown, then exits with code 1:
 
 ```text
 uncaught Error: broken
-  at main.tr:4:9
+  at main.mero:4:9
 ```
 
 ## Errors from the library

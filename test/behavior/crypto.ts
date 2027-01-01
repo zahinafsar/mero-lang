@@ -15,7 +15,7 @@ import {
   toBytes,
   toHex,
   toText,
-} from "trust:crypto";
+} from "mero:crypto";
 
 function show(bytes: unumber8[]): void {
   const text = toHex(bytes);

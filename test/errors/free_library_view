@@ -1,5 +1,5 @@
 #write test.ts {
-import { basename } from "trust:path";
+import { basename } from "mero:path";
 free(basename("a/b"));
 #}
 #check errors {

@@ -1,7 +1,7 @@
 #write main.ts {
 let a =
 #}
-#trust build main.ts
+#mero build main.ts
 #check exit 1
 #check stdout {
 #}

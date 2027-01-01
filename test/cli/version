@@ -1,4 +1,4 @@
-#trust --version
+#mero --version
 #check exit 0
 #check stderr {
 #}

@@ -6,7 +6,7 @@ description: Running work on several cores, with locks, atomics and channels.
 `spawn` runs a function on a new thread. `join` waits for it, returns its result and frees the thread:
 
 ```ts
-import { spawn } from "trust:thread";
+import { spawn } from "mero:thread";
 
 function sum(from: number, to: number): number {
   let total = 0;
@@ -32,7 +32,7 @@ An error thrown in the thread comes out of `join`. `cpuCount()` returns the numb
 Threads share everything: globals, captured variables, objects and arrays. If two threads use the same value and at least one changes it, a lock has to protect it:
 
 ```ts
-import { Mutex, spawn } from "trust:thread";
+import { Mutex, spawn } from "mero:thread";
 
 using lock = new Mutex();
 let count = 0;
@@ -64,8 +64,8 @@ Debug builds watch every shared value. Without the lock, the program above stops
 
 ```text
 panic: data race: two threads use this value at the same time without a lock
-  at main.tr:8:10 in work
-  changed by another thread at main.tr:8:10
+  at main.mero:8:10 in work
+  changed by another thread at main.mero:8:10
 ```
 
 The check does not need the two accesses to collide. It reports any two that nothing puts in order. It only sees code that ran, so test with realistic input. Release builds do not check.
@@ -77,7 +77,7 @@ These put accesses in order: starting and joining a thread, a `Mutex`, an `Atomi
 An `Atomic` is one 64-bit integer that several threads can change without a lock:
 
 ```ts
-import { Atomic, spawn } from "trust:thread";
+import { Atomic, spawn } from "mero:thread";
 
 using hits = new Atomic(0);
 const thread = spawn(() => {
@@ -99,7 +99,7 @@ There are `load`, `store`, `add`, `subtract`, `exchange` and `compareExchange(ex
 A `Channel` passes values from thread to thread. The loop ends when the channel is closed and empty:
 
 ```ts
-import { Channel, spawn } from "trust:thread";
+import { Channel, spawn } from "mero:thread";
 
 using lines = new Channel<string>(16);
 const writer = spawn(() => {
@@ -134,7 +134,7 @@ The number is how many values may wait, 64 if you leave it out. `send` waits whi
 `join` stops the current thread. In [async](../async/) code, await `finished()` instead:
 
 ```ts
-import { spawn } from "trust:thread";
+import { spawn } from "mero:thread";
 
 const thread = spawn(() => 6 * 7);
 console.log(await thread.finished());

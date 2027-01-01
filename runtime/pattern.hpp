@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 struct CharacterSet {
   std::vector<std::pair<uint32_t, uint32_t>> ranges;

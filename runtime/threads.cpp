@@ -22,7 +22,7 @@
 #include "windows.hpp"
 #endif
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -91,9 +91,9 @@ void acquireClock(const Clock &clock) {
 
 }
 
-using namespace trust;
+using namespace mero;
 
-extern "C" void trust_check_race(const void *memory, int32_t isWrite, int32_t line, int32_t column) {
+extern "C" void mero_check_race(const void *memory, int32_t isWrite, int32_t line, int32_t column) {
   if (races == nullptr) {
     return;
   }
@@ -137,7 +137,7 @@ extern "C" void trust_check_race(const void *memory, int32_t isWrite, int32_t li
 
 #ifdef __wasm__
 
-namespace trust {
+namespace mero {
 
 void waitForThreads() {}
 
@@ -155,45 +155,45 @@ int __cxa_thread_atexit(void (*callback)(void *), void *value, void *library) {
 
 #endif
 
-uint64_t trust_start_thread(void (*)(void *), void *) {
+uint64_t mero_start_thread(void (*)(void *), void *) {
   fail("threads do not work in WebAssembly", librarySite());
 }
 
-void trust_join_thread(uint64_t) {}
+void mero_join_thread(uint64_t) {}
 
-int32_t trust_watch_thread(uint64_t) {
+int32_t mero_watch_thread(uint64_t) {
   return 1;
 }
 
-uint64_t trust_create_mutex() {
+uint64_t mero_create_mutex() {
   return 1;
 }
 
-void trust_lock_mutex(uint64_t) {}
+void mero_lock_mutex(uint64_t) {}
 
-int32_t trust_try_mutex(uint64_t) {
+int32_t mero_try_mutex(uint64_t) {
   return 1;
 }
 
-void trust_unlock_mutex(uint64_t) {}
+void mero_unlock_mutex(uint64_t) {}
 
-void trust_free_mutex(uint64_t) {}
+void mero_free_mutex(uint64_t) {}
 
-uint64_t trust_create_condition() {
+uint64_t mero_create_condition() {
   return 1;
 }
 
-void trust_await_condition(uint64_t, uint64_t) {
+void mero_await_condition(uint64_t, uint64_t) {
   fail("this wait would never end, because there are no other threads", librarySite());
 }
 
-void trust_signal_condition(uint64_t) {}
+void mero_signal_condition(uint64_t) {}
 
-void trust_signal_all(uint64_t) {}
+void mero_signal_all(uint64_t) {}
 
-void trust_free_condition(uint64_t) {}
+void mero_free_condition(uint64_t) {}
 
-double trust_count_cores() {
+double mero_count_cores() {
   return 1;
 }
 
@@ -268,7 +268,7 @@ void *runThread(void *argument) {
 
 }
 
-namespace trust {
+namespace mero {
 
 void waitForThreads() {
   std::unique_lock<Lock> lock(countGuard);
@@ -279,7 +279,7 @@ void waitForThreads() {
 
 extern "C" {
 
-uint64_t trust_start_thread(void (*code)(void *), void *environment) {
+uint64_t mero_start_thread(void (*code)(void *), void *environment) {
   if (!isThreaded) {
     isThreaded = true;
   }
@@ -321,7 +321,7 @@ uint64_t trust_start_thread(void (*code)(void *), void *environment) {
   return reinterpret_cast<uintptr_t>(thread);
 }
 
-void trust_join_thread(uint64_t handle) {
+void mero_join_thread(uint64_t handle) {
   Thread &thread = threadOf(handle);
   if (pthread_equal(thread.handle, pthread_self())) {
     fail("a thread cannot join itself", librarySite());
@@ -335,7 +335,7 @@ void trust_join_thread(uint64_t handle) {
   delete &thread;
 }
 
-int32_t trust_watch_thread(uint64_t handle) {
+int32_t mero_watch_thread(uint64_t handle) {
   Thread &thread = threadOf(handle);
   std::lock_guard<Lock> lock(thread.guard);
   if (thread.isDone) {
@@ -347,13 +347,13 @@ int32_t trust_watch_thread(uint64_t handle) {
   return 0;
 }
 
-uint64_t trust_create_mutex() {
+uint64_t mero_create_mutex() {
   auto *mutex = new Mutex();
   pthread_mutex_init(&mutex->handle, nullptr);
   return reinterpret_cast<uintptr_t>(mutex);
 }
 
-void trust_lock_mutex(uint64_t handle) {
+void mero_lock_mutex(uint64_t handle) {
   Mutex &mutex = mutexOf(handle);
   if (mutex.owner.load(std::memory_order_relaxed) == pthread_self()) {
     fail("this thread already holds this lock, so it would wait for itself", librarySite());
@@ -363,7 +363,7 @@ void trust_lock_mutex(uint64_t handle) {
   acquireClock(mutex.clock);
 }
 
-int32_t trust_try_mutex(uint64_t handle) {
+int32_t mero_try_mutex(uint64_t handle) {
   Mutex &mutex = mutexOf(handle);
   if (mutex.owner.load(std::memory_order_relaxed) == pthread_self() || pthread_mutex_trylock(&mutex.handle) != 0) {
     return 0;
@@ -373,7 +373,7 @@ int32_t trust_try_mutex(uint64_t handle) {
   return 1;
 }
 
-void trust_unlock_mutex(uint64_t handle) {
+void mero_unlock_mutex(uint64_t handle) {
   Mutex &mutex = mutexOf(handle);
   if (mutex.owner.load(std::memory_order_relaxed) != pthread_self()) {
     fail("this thread does not hold this lock, so it cannot unlock it", librarySite());
@@ -383,7 +383,7 @@ void trust_unlock_mutex(uint64_t handle) {
   pthread_mutex_unlock(&mutex.handle);
 }
 
-void trust_free_mutex(uint64_t handle) {
+void mero_free_mutex(uint64_t handle) {
   Mutex &mutex = mutexOf(handle);
   if (mutex.owner.load(std::memory_order_relaxed) != pthread_t()) {
     fail("this lock is still held, so it cannot be freed", librarySite());
@@ -392,13 +392,13 @@ void trust_free_mutex(uint64_t handle) {
   delete &mutex;
 }
 
-uint64_t trust_create_condition() {
+uint64_t mero_create_condition() {
   auto *condition = new pthread_cond_t();
   pthread_cond_init(condition, nullptr);
   return reinterpret_cast<uintptr_t>(condition);
 }
 
-void trust_await_condition(uint64_t condition, uint64_t handle) {
+void mero_await_condition(uint64_t condition, uint64_t handle) {
   Mutex &mutex = mutexOf(handle);
   releaseClock(mutex.clock);
   mutex.owner.store(pthread_t(), std::memory_order_relaxed);
@@ -407,15 +407,15 @@ void trust_await_condition(uint64_t condition, uint64_t handle) {
   acquireClock(mutex.clock);
 }
 
-void trust_signal_condition(uint64_t condition) {
+void mero_signal_condition(uint64_t condition) {
   pthread_cond_signal(&conditionOf(condition));
 }
 
-void trust_signal_all(uint64_t condition) {
+void mero_signal_all(uint64_t condition) {
   pthread_cond_broadcast(&conditionOf(condition));
 }
 
-void trust_free_condition(uint64_t handle) {
+void mero_free_condition(uint64_t handle) {
   pthread_cond_t &condition = conditionOf(handle);
   pthread_cond_destroy(&condition);
   delete &condition;
@@ -423,13 +423,13 @@ void trust_free_condition(uint64_t handle) {
 
 #ifdef _WIN32
 
-double trust_count_cores() {
+double mero_count_cores() {
   return std::max<double>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS), 1);
 }
 
 #elif defined(__linux__)
 
-double trust_count_cores() {
+double mero_count_cores() {
   cpu_set_t allowed;
   CPU_ZERO(&allowed);
   if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0) {
@@ -440,7 +440,7 @@ double trust_count_cores() {
 
 #else
 
-double trust_count_cores() {
+double mero_count_cores() {
   int count = 0;
   size_t size = sizeof(count);
   if (sysctlbyname("hw.activecpu", &count, &size, nullptr, 0) != 0 || count < 1) {
@@ -477,27 +477,27 @@ int64_t *cellOf(uint64_t address) {
 
 extern "C" {
 
-int64_t trust_atomic_load(uint64_t address) {
+int64_t mero_atomic_load(uint64_t address) {
   std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   return __atomic_load_n(cellOf(address), __ATOMIC_SEQ_CST);
 }
 
-void trust_atomic_store(uint64_t address, int64_t value) {
+void mero_atomic_store(uint64_t address, int64_t value) {
   std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   __atomic_store_n(cellOf(address), value, __ATOMIC_SEQ_CST);
 }
 
-int64_t trust_atomic_add(uint64_t address, int64_t value) {
+int64_t mero_atomic_add(uint64_t address, int64_t value) {
   std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   return __atomic_fetch_add(cellOf(address), value, __ATOMIC_SEQ_CST);
 }
 
-int64_t trust_atomic_exchange(uint64_t address, int64_t value) {
+int64_t mero_atomic_exchange(uint64_t address, int64_t value) {
   std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   return __atomic_exchange_n(cellOf(address), value, __ATOMIC_SEQ_CST);
 }
 
-int32_t trust_atomic_replace(uint64_t address, int64_t expected, int64_t value) {
+int32_t mero_atomic_replace(uint64_t address, int64_t expected, int64_t value) {
   std::unique_lock<Lock> turn = syncAddress(cellOf(address));
   bool isReplaced =
       __atomic_compare_exchange_n(cellOf(address), &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);

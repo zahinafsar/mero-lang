@@ -1,6 +1,6 @@
 const labels = new Map([
   ["sh", "bash"],
-  ["ts", "trust"],
+  ["ts", "mero"],
   ["text", "output"],
   ["json", "json"],
 ]);

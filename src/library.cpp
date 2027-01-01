@@ -1,6 +1,6 @@
 #include "library.hpp"
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -11,7 +11,7 @@ namespace {
 std::optional<LibraryFile> findLibrary(const std::string &name) {
   for (const auto &[known, text] : libraryFiles) {
     if (name == known) {
-      return LibraryFile{"<trust:" + name + ">", text};
+      return LibraryFile{"<mero:" + name + ">", text};
     }
   }
   return std::nullopt;

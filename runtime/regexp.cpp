@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-using namespace trust;
+using namespace mero;
 
 namespace {
 
@@ -17,7 +17,7 @@ Pattern &patternOf(uint64_t handle) {
 
 extern "C" {
 
-uint64_t trust_compile_pattern(const char *source, int64_t length, const char *flags, int64_t flagsLength) {
+uint64_t mero_compile_pattern(const char *source, int64_t length, const char *flags, int64_t flagsLength) {
   auto *pattern = new Pattern({source, static_cast<size_t>(length)}, {flags, static_cast<size_t>(flagsLength)});
   patternProblem = pattern->problem;
   if (!patternProblem.empty()) {
@@ -27,22 +27,22 @@ uint64_t trust_compile_pattern(const char *source, int64_t length, const char *f
   return reinterpret_cast<uintptr_t>(pattern);
 }
 
-Text trust_find_pattern_problem() {
+Text mero_find_pattern_problem() {
   return copyText(patternProblem);
 }
 
-void trust_free_pattern(uint64_t handle) {
+void mero_free_pattern(uint64_t handle) {
   delete &patternOf(handle);
 }
 
-int32_t trust_match_pattern(uint64_t handle, const char *text, int64_t length, double from) {
+int32_t mero_match_pattern(uint64_t handle, const char *text, int64_t length, double from) {
   if (!(from >= 0) || from > static_cast<double>(length)) {
     return 0;
   }
   return patternOf(handle).find({text, static_cast<size_t>(length)}, static_cast<size_t>(from));
 }
 
-int32_t trust_match_start(uint64_t handle, int32_t group) {
+int32_t mero_match_start(uint64_t handle, int32_t group) {
   const Pattern &pattern = patternOf(handle);
   if (pattern.registers[static_cast<size_t>(group) * 2 + 1] == -1) {
     return -1;
@@ -50,15 +50,15 @@ int32_t trust_match_start(uint64_t handle, int32_t group) {
   return static_cast<int32_t>(pattern.registers[static_cast<size_t>(group) * 2]);
 }
 
-int32_t trust_match_end(uint64_t handle, int32_t group) {
+int32_t mero_match_end(uint64_t handle, int32_t group) {
   return static_cast<int32_t>(patternOf(handle).registers[static_cast<size_t>(group) * 2 + 1]);
 }
 
-int32_t trust_pattern_groups(uint64_t handle) {
+int32_t mero_pattern_groups(uint64_t handle) {
   return static_cast<int32_t>(patternOf(handle).groupCount);
 }
 
-int32_t trust_find_group(uint64_t handle, const char *name, int64_t length) {
+int32_t mero_find_group(uint64_t handle, const char *name, int64_t length) {
   const std::vector<std::string> &names = patternOf(handle).names;
   auto found = std::find(names.begin() + 1, names.end(), std::string_view(name, static_cast<size_t>(length)));
   if (found == names.end()) {
@@ -67,7 +67,7 @@ int32_t trust_find_group(uint64_t handle, const char *name, int64_t length) {
   return static_cast<int32_t>(found - names.begin());
 }
 
-double trust_next_position(const char *text, int64_t length, double position) {
+double mero_next_position(const char *text, int64_t length, double position) {
   auto offset = static_cast<int64_t>(position) + 1;
   while (offset < length && (static_cast<unsigned char>(text[offset]) & 0xC0) == 0x80) {
     offset++;
@@ -75,7 +75,7 @@ double trust_next_position(const char *text, int64_t length, double position) {
   return static_cast<double>(offset);
 }
 
-Text trust_replace_pattern(uint64_t handle, const char *data, int64_t length, const char *replacement,
+Text mero_replace_pattern(uint64_t handle, const char *data, int64_t length, const char *replacement,
                            int64_t replacementLength, int32_t replacesAll) {
   Pattern &pattern = patternOf(handle);
   std::string_view text(data, static_cast<size_t>(length));
@@ -148,7 +148,7 @@ Text trust_replace_pattern(uint64_t handle, const char *data, int64_t length, co
     }
     from = end;
     if (end == start) {
-      from = static_cast<size_t>(trust_next_position(data, length, static_cast<double>(end)));
+      from = static_cast<size_t>(mero_next_position(data, length, static_cast<double>(end)));
     }
   }
   result += text.substr(copied);

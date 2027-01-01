@@ -3,7 +3,7 @@ title: Modules
 description: Split a program into files with import and export.
 ---
 
-`export` makes a name available to other files. This is `shapes.tr`:
+`export` makes a name available to other files. This is `shapes.mero`:
 
 ```ts
 export interface Size {
@@ -16,7 +16,7 @@ export function area(size: Size): number {
 }
 ```
 
-`main.tr` uses it with `import`:
+`main.mero` uses it with `import`:
 
 ```ts
 import { area } from "./shapes";
@@ -28,12 +28,12 @@ console.log(area(size));
 Build the main file. The compiler finds the rest:
 
 ```sh
-trust build main.tr
+mero build main.mero
 ```
 
 ## Paths
 
-A path starts with `./` or `../`. `"./shapes"` finds `shapes.tr`, then `shapes.ts`, and then `index.tr` or `index.ts` in the folder `shapes`. You can also write the ending, as in `"./shapes.tr"`.
+A path starts with `./` or `../`. `"./shapes"` finds `shapes.mero`, then `shapes.ts`, and then `index.mero` or `index.ts` in the folder `shapes`. You can also write the ending, as in `"./shapes.mero"`.
 
 ## Forms
 
@@ -59,10 +59,10 @@ Two files can import each other. Functions and types work both ways. If top-leve
 
 ## The library
 
-Names that start with `trust:` belong to the library:
+Names that start with `mero:` belong to the library:
 
 ```ts
-import { join } from "trust:path";
+import { join } from "mero:path";
 
 using path = join("logs", "today.txt");
 console.log(path);
@@ -70,12 +70,12 @@ console.log(path);
 
 | Module | Has |
 |---|---|
-| [`trust:fs`](../files/) | Files and folders |
-| [`trust:path`](../files/#paths) | Paths |
-| [`trust:io`](../files/#standard-input-and-output) | Standard input and output |
-| [`trust:process`](../processes/) | Arguments, environment, other programs and signals |
-| [`trust:time`](../math-and-time/#measuring-and-waiting) | Measuring and waiting |
-| [`trust:random`](../math-and-time/#random-numbers) | Random numbers |
+| [`mero:fs`](../files/) | Files and folders |
+| [`mero:path`](../files/#paths) | Paths |
+| [`mero:io`](../files/#standard-input-and-output) | Standard input and output |
+| [`mero:process`](../processes/) | Arguments, environment, other programs and signals |
+| [`mero:time`](../math-and-time/#measuring-and-waiting) | Measuring and waiting |
+| [`mero:random`](../math-and-time/#random-numbers) | Random numbers |
 
 `Math`, `Date`, [`JSON`](../json/) and [`RegExp`](../regular-expressions/) need no import. Only what you use becomes part of the program.
 

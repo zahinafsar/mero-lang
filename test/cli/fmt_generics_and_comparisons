@@ -1,4 +1,4 @@
-#write main.tr {
+#write main.mero {
 const ages=new Map<string,Array<number>>()
 const less=1<2
 const both=1<2&&3>(2)
@@ -11,14 +11,14 @@ label:for(;;){break label}
 let maybe:number|null=null
 maybe!
 #}
-#trust fmt
+#mero fmt
 #check exit 0
 #check stdout {
-main.tr
+main.mero
 #}
 #check stderr {
 #}
-#check file main.tr {
+#check file main.mero {
 const ages = new Map<string, Array<number>>()
 const less = 1 < 2
 const both = 1 < 2 && 3 > (2)

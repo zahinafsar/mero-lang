@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 enum class TokenKind {
   End,

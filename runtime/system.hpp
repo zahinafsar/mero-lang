@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace trust {
+namespace mero {
 
 void setFailure(int code);
 void setFailure(int code, std::string detail);

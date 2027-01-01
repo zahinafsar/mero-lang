@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace trust {
+namespace mero {
 
 std::string writeHeader(const Program &program, const std::string &name);
 

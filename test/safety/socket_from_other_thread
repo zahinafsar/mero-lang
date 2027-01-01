@@ -1,6 +1,6 @@
 #write test.ts {
-import { connect, listen } from "trust:net";
-import { spawn } from "trust:thread";
+import { connect, listen } from "mero:net";
+import { spawn } from "mero:thread";
 const listener = listen({ port: 0 });
 const socket = await connect("127.0.0.1", listener.port);
 const thread = spawn(async () => {

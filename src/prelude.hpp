@@ -1,10 +1,10 @@
 #pragma once
 
-namespace trust {
+namespace mero {
 
 inline const char *preludePath = "<built-in>";
 
-inline const char *preludeSource = R"trust(
+inline const char *preludeSource = R"mero(
 export class Error {
   name: string = "Error";
   readonly message: string;
@@ -500,6 +500,6 @@ export type Extract<T, U> = T extends U ? T : never;
 export type Omit<T, K> = { [P in Exclude<keyof T, K>]: T[P] };
 export type Record<K, V> = { [P in K]: V };
 export type NonNullable<T> = Exclude<T, null | undefined>;
-)trust";
+)mero";
 
 }

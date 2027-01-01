@@ -6,7 +6,7 @@ description: Arguments, environment variables, exit codes, other programs and si
 ## Arguments and exit codes
 
 ```ts
-import { args, exit } from "trust:process";
+import { args, exit } from "mero:process";
 
 if (args.length === 0) {
   console.error("Usage: greet <name>");
@@ -15,10 +15,10 @@ if (args.length === 0) {
 console.log("hello", args[0]);
 ```
 
-`args` holds only the arguments, not the program name. With `trust run`, write them after `--`:
+`args` holds only the arguments, not the program name. With `mero run`, write them after `--`:
 
 ```sh
-trust run greet.tr -- Ann
+mero run greet.mero -- Ann
 ```
 
 `exit` stops the program at once. `defer`, `using` and `finally` do not run.
@@ -34,7 +34,7 @@ trust run greet.tr -- Ann
 `run` waits until the program ends:
 
 ```ts
-import { run } from "trust:process";
+import { run } from "mero:process";
 
 using result = run("/bin/echo", ["hi there"]);
 console.log(result.code, result.stdout.trim());
@@ -51,7 +51,7 @@ The third argument takes `directory`, `env`, `input` (text for its standard inpu
 `spawn` returns a `ChildProcess` right away:
 
 ```ts
-import { spawn } from "trust:process";
+import { spawn } from "mero:process";
 
 using child = spawn("/bin/cat", [], { stdin: "pipe", stdout: "pipe" });
 child.stdin!.writeLine("one");
@@ -74,8 +74,8 @@ one
 A program asks for signals instead of being interrupted by them:
 
 ```ts
-import { receivedSignal, watchSignal } from "trust:process";
-import { sleep } from "trust:time";
+import { receivedSignal, watchSignal } from "mero:process";
+import { sleep } from "mero:time";
 
 watchSignal("SIGINT");
 let ticks = 0;

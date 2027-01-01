@@ -4,7 +4,7 @@ let a: number8 = 127;
 a += 1;
 console.log(a);
 #}
-#trust run main.ts
+#mero run main.ts
 #check exit 1
 #check stdout {
 start

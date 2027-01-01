@@ -1,7 +1,7 @@
-#write main.tr {
+#write main.mero {
 console.log(1);
 #}
-#trust check main.tr
+#mero check main.mero
 #check exit 0
 #check stdout {
 #}

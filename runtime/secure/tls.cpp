@@ -18,7 +18,7 @@
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 
-using namespace trust;
+using namespace mero;
 
 namespace {
 
@@ -176,7 +176,7 @@ long controlCipher(BIO *link, int command, long, void *) {
 
 void attachSocket(SSL *session, int descriptor) {
   static BIO_METHOD *const method = [] {
-    BIO_METHOD *result = BIO_meth_new(BIO_get_new_index() | BIO_TYPE_SOURCE_SINK, "trust");
+    BIO_METHOD *result = BIO_meth_new(BIO_get_new_index() | BIO_TYPE_SOURCE_SINK, "mero");
     BIO_meth_set_read(result, receiveCipher);
     BIO_meth_set_write(result, sendCipher);
     BIO_meth_set_ctrl(result, controlCipher);
@@ -244,7 +244,7 @@ bool isAddress(const std::string &host) {
 
 extern "C" {
 
-uint64_t trust_create_tls_client(const char *authorities, int64_t length) {
+uint64_t mero_create_tls_client(const char *authorities, int64_t length) {
   clearFailure();
   SSL_CTX *context = createContext(TLS_client_method());
   if (context == nullptr) {
@@ -275,16 +275,16 @@ uint64_t trust_create_tls_client(const char *authorities, int64_t length) {
   return reinterpret_cast<uintptr_t>(context);
 }
 
-uint64_t trust_shared_tls_client() {
+uint64_t mero_shared_tls_client() {
   clearFailure();
-  static const uint64_t shared = trust_create_tls_client("", 0);
+  static const uint64_t shared = mero_create_tls_client("", 0);
   if (shared == 0 && !hasFailure()) {
     setFailure(EPROTO, "cannot read the system certificates");
   }
   return shared;
 }
 
-uint64_t trust_create_tls_server(const char *certificate, int64_t certificateLength, const char *key,
+uint64_t mero_create_tls_server(const char *certificate, int64_t certificateLength, const char *key,
                                  int64_t keyLength) {
   clearFailure();
   SSL_CTX *context = createContext(TLS_server_method());
@@ -307,7 +307,7 @@ uint64_t trust_create_tls_server(const char *certificate, int64_t certificateLen
   return 0;
 }
 
-void trust_connect_tls(uint64_t handle, uint64_t context, const char *host, int64_t length) {
+void mero_connect_tls(uint64_t handle, uint64_t context, const char *host, int64_t length) {
   Stream &stream = streamOf(handle);
   SSL *session = SSL_new(contextOf(context));
   if (session == nullptr) {
@@ -327,7 +327,7 @@ void trust_connect_tls(uint64_t handle, uint64_t context, const char *host, int6
   stream.cipher = &tlsCipher;
 }
 
-int32_t trust_continue_handshake(uint64_t handle) {
+int32_t mero_continue_handshake(uint64_t handle) {
   clearFailure();
   Stream &stream = streamOf(handle);
   SSL *session = sessionOf(stream);

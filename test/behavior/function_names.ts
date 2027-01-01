@@ -4,7 +4,7 @@ function main(): number {
 function printf(): number {
   return 2;
 }
-function trust_panic(): number {
+function mero_panic(): number {
   return 3;
 }
-console.log(main(), printf(), trust_panic());
+console.log(main(), printf(), mero_panic());

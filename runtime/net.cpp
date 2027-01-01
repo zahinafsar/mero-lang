@@ -25,7 +25,7 @@
 #include <unistd.h>
 #endif
 
-namespace trust {
+namespace mero {
 
 const Security *security = nullptr;
 
@@ -415,19 +415,19 @@ uint64_t acceptFrom(Stream &listener) {
 
 }
 
-using namespace trust;
+using namespace mero;
 
 extern "C" {
 
-void trust_accept_tls(uint64_t handle, uint64_t context) {
+void mero_accept_tls(uint64_t handle, uint64_t context) {
   security->accept(handle, context);
 }
 
-void trust_free_tls(uint64_t context) {
+void mero_free_tls(uint64_t context) {
   security->release(context);
 }
 
-uint64_t trust_start_lookup(const char *host, int64_t length, double port) {
+uint64_t mero_start_lookup(const char *host, int64_t length, double port) {
   auto *lookup = new Lookup();
   lookup->host.assign(host, static_cast<size_t>(length));
   lookup->port = static_cast<uint32_t>(port);
@@ -446,14 +446,14 @@ uint64_t trust_start_lookup(const char *host, int64_t length, double port) {
   return reinterpret_cast<uintptr_t>(lookup);
 }
 
-int32_t trust_is_looking(uint64_t handle) {
+int32_t mero_is_looking(uint64_t handle) {
   if (lookupOf(handle).task != nullptr) {
     return 1;
   }
   return 0;
 }
 
-Text trust_lookup_problem(uint64_t handle) {
+Text mero_lookup_problem(uint64_t handle) {
   const Lookup &lookup = lookupOf(handle);
   if (lookup.problem == 0) {
     return {"", 0};
@@ -464,11 +464,11 @@ Text trust_lookup_problem(uint64_t handle) {
   return staticText(gai_strerror(lookup.problem));
 }
 
-int32_t trust_lookup_count(uint64_t handle) {
+int32_t mero_lookup_count(uint64_t handle) {
   return static_cast<int32_t>(lookupOf(handle).list.size());
 }
 
-Text trust_lookup_address(uint64_t handle, int32_t index) {
+Text mero_lookup_address(uint64_t handle, int32_t index) {
   const addrinfo &entry = *lookupOf(handle).list[static_cast<size_t>(index)];
   Peer peer;
   std::memcpy(&peer.address, entry.ai_addr, entry.ai_addrlen);
@@ -476,7 +476,7 @@ Text trust_lookup_address(uint64_t handle, int32_t index) {
   return addressText(peer);
 }
 
-void trust_free_lookup(uint64_t handle) {
+void mero_free_lookup(uint64_t handle) {
   Lookup &lookup = lookupOf(handle);
   if (lookup.found != nullptr) {
     freeaddrinfo(lookup.found);
@@ -484,7 +484,7 @@ void trust_free_lookup(uint64_t handle) {
   delete &lookup;
 }
 
-uint64_t trust_open_connection(uint64_t handle, int32_t index) {
+uint64_t mero_open_connection(uint64_t handle, int32_t index) {
   clearFailure();
   const addrinfo &entry = *lookupOf(handle).list[static_cast<size_t>(index)];
   int descriptor = openSocket(entry.ai_family, SOCK_STREAM);
@@ -501,7 +501,7 @@ uint64_t trust_open_connection(uint64_t handle, int32_t index) {
   return handleOf(createStream(descriptor));
 }
 
-void trust_check_connection(uint64_t handle) {
+void mero_check_connection(uint64_t handle) {
   clearFailure();
   int code = 0;
   socklen_t size = sizeof(code);
@@ -518,7 +518,7 @@ void trust_check_connection(uint64_t handle) {
   }
 }
 
-uint64_t trust_open_listener(const char *host, int64_t length, double port, double backlog) {
+uint64_t mero_open_listener(const char *host, int64_t length, double port, double backlog) {
   clearFailure();
   int descriptor = bindSocket(host, length, port, SOCK_STREAM);
   if (descriptor == -1) {
@@ -533,12 +533,12 @@ uint64_t trust_open_listener(const char *host, int64_t length, double port, doub
   return handleOf(createStream(descriptor));
 }
 
-uint64_t trust_accept_stream(uint64_t handle) {
+uint64_t mero_accept_stream(uint64_t handle) {
   clearFailure();
   return acceptFrom(streamOf(handle));
 }
 
-void trust_await_stream(uint64_t handle, int32_t writes, double milliseconds) {
+void mero_await_stream(uint64_t handle, int32_t writes, double milliseconds) {
   Stream &stream = streamOf(handle);
   bool direction = writes != 0;
   if (direction && stream.writeNeedsRead) {
@@ -549,12 +549,12 @@ void trust_await_stream(uint64_t handle, int32_t writes, double milliseconds) {
   awaitWatch(stream.watch, direction, milliseconds);
 }
 
-double trust_fill_stream(uint64_t handle) {
+double mero_fill_stream(uint64_t handle) {
   clearFailure();
   return static_cast<double>(fillInput(streamOf(handle)));
 }
 
-double trust_read_stream(uint64_t handle, unsigned char *data, int64_t size) {
+double mero_read_stream(uint64_t handle, unsigned char *data, int64_t size) {
   clearFailure();
   Stream &stream = streamOf(handle);
   if (size == 0) {
@@ -569,11 +569,11 @@ double trust_read_stream(uint64_t handle, unsigned char *data, int64_t size) {
   return static_cast<double>(readFrom(stream, reinterpret_cast<char *>(data), static_cast<size_t>(size)));
 }
 
-double trust_buffered_bytes(uint64_t handle) {
+double mero_buffered_bytes(uint64_t handle) {
   return static_cast<double>(streamOf(handle).input.size());
 }
 
-double trust_find_line(uint64_t handle, double from) {
+double mero_find_line(uint64_t handle, double from) {
   const Buffer &input = streamOf(handle).input;
   size_t start = static_cast<size_t>(from);
   if (start >= input.size()) {
@@ -586,21 +586,21 @@ double trust_find_line(uint64_t handle, double from) {
   return static_cast<double>(static_cast<const char *>(found) - input.begin());
 }
 
-Text trust_take_input(uint64_t handle, double count, double skipped) {
+Text mero_take_input(uint64_t handle, double count, double skipped) {
   Buffer &input = streamOf(handle).input;
   Text text = copyText({input.begin(), static_cast<size_t>(count)});
   input.consume(static_cast<size_t>(count + skipped));
   return text;
 }
 
-int32_t trust_input_ends_with_return(uint64_t handle, double length) {
+int32_t mero_input_ends_with_return(uint64_t handle, double length) {
   if (length >= 1 && streamOf(handle).input.begin()[static_cast<size_t>(length) - 1] == '\r') {
     return 1;
   }
   return 0;
 }
 
-int32_t trust_write_stream(uint64_t handle, const char *data, int64_t length) {
+int32_t mero_write_stream(uint64_t handle, const char *data, int64_t length) {
   clearFailure();
   Stream &stream = streamOf(handle);
   size_t size = static_cast<size_t>(length);
@@ -625,11 +625,11 @@ int32_t trust_write_stream(uint64_t handle, const char *data, int64_t length) {
   return 0;
 }
 
-int32_t trust_write_stream_bytes(uint64_t handle, const unsigned char *data, int64_t length) {
-  return trust_write_stream(handle, reinterpret_cast<const char *>(data), length);
+int32_t mero_write_stream_bytes(uint64_t handle, const unsigned char *data, int64_t length) {
+  return mero_write_stream(handle, reinterpret_cast<const char *>(data), length);
 }
 
-int32_t trust_flush_stream(uint64_t handle) {
+int32_t mero_flush_stream(uint64_t handle) {
   clearFailure();
   if (flushStream(streamOf(handle))) {
     return 1;
@@ -637,7 +637,7 @@ int32_t trust_flush_stream(uint64_t handle) {
   return 0;
 }
 
-void trust_end_stream(uint64_t handle) {
+void mero_end_stream(uint64_t handle) {
   Stream &stream = streamOf(handle);
   if (stream.cipher != nullptr) {
     stream.cipher->close(stream);
@@ -650,23 +650,23 @@ void trust_end_stream(uint64_t handle) {
 #endif
 }
 
-void trust_close_stream(uint64_t handle) {
+void mero_close_stream(uint64_t handle) {
   destroyStream(streamOf(handle));
 }
 
-double trust_local_port(uint64_t handle) {
+double mero_local_port(uint64_t handle) {
   return portOf(localOf(streamOf(handle).watch->descriptor));
 }
 
-Text trust_remote_address(uint64_t handle) {
+Text mero_remote_address(uint64_t handle) {
   return addressText(remoteOf(streamOf(handle)));
 }
 
-double trust_remote_port(uint64_t handle) {
+double mero_remote_port(uint64_t handle) {
   return portOf(remoteOf(streamOf(handle)));
 }
 
-uint64_t trust_open_datagrams(const char *host, int64_t length, double port) {
+uint64_t mero_open_datagrams(const char *host, int64_t length, double port) {
   clearFailure();
   int descriptor = bindSocket(host, length, port, SOCK_DGRAM);
   if (descriptor == -1) {
@@ -678,11 +678,11 @@ uint64_t trust_open_datagrams(const char *host, int64_t length, double port) {
   return reinterpret_cast<uintptr_t>(datagrams);
 }
 
-double trust_datagram_port(uint64_t handle) {
+double mero_datagram_port(uint64_t handle) {
   return portOf(localOf(datagramsOf(handle).stream.watch->descriptor));
 }
 
-int32_t trust_receive_datagram(uint64_t handle) {
+int32_t mero_receive_datagram(uint64_t handle) {
   clearFailure();
   Datagrams &datagrams = datagramsOf(handle);
   while (true) {
@@ -707,24 +707,24 @@ int32_t trust_receive_datagram(uint64_t handle) {
   }
 }
 
-void trust_await_datagram(uint64_t handle, int32_t writes, double milliseconds) {
+void mero_await_datagram(uint64_t handle, int32_t writes, double milliseconds) {
   awaitWatch(datagramsOf(handle).stream.watch, writes != 0, milliseconds);
 }
 
-Text trust_datagram_text(uint64_t handle) {
+Text mero_datagram_text(uint64_t handle) {
   const Datagrams &datagrams = datagramsOf(handle);
   return copyText({datagrams.data.get(), datagrams.length});
 }
 
-Text trust_sender_address(uint64_t handle) {
+Text mero_sender_address(uint64_t handle) {
   return addressText(datagramsOf(handle).sender);
 }
 
-double trust_sender_port(uint64_t handle) {
+double mero_sender_port(uint64_t handle) {
   return portOf(datagramsOf(handle).sender);
 }
 
-int32_t trust_send_datagram(uint64_t handle, uint64_t lookup, const char *data, int64_t length) {
+int32_t mero_send_datagram(uint64_t handle, uint64_t lookup, const char *data, int64_t length) {
   clearFailure();
   int descriptor = datagramsOf(handle).stream.watch->descriptor;
   int family = localOf(descriptor).address.ss_family;
@@ -750,7 +750,7 @@ int32_t trust_send_datagram(uint64_t handle, uint64_t lookup, const char *data, 
   return 1;
 }
 
-void trust_close_datagrams(uint64_t handle) {
+void mero_close_datagrams(uint64_t handle) {
   Datagrams &datagrams = datagramsOf(handle);
   closeWatch(datagrams.stream.watch);
   delete &datagrams;

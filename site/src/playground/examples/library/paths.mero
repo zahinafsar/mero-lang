@@ -1,0 +1,5 @@
+import { basename, dirname, extname, join } from "mero:path";
+
+using path = join("src", "../lib", "main.mero");
+console.log(path);
+console.log(dirname(path), basename(path), extname(path));

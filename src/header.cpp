@@ -4,7 +4,7 @@
 #include <cctype>
 #include <set>
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -93,7 +93,7 @@ std::string nameInC(const std::string &name) {
 }
 
 std::string writeHeader(const Program &program, const std::string &name) {
-  std::string guard = "TRUST_";
+  std::string guard = "MERO_";
   for (unsigned char character : name) {
     if (std::isalnum(character)) {
       guard += static_cast<char>(std::toupper(character));

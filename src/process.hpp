@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 std::filesystem::path executablePath();
 int runCommand(const std::vector<std::string> &command);

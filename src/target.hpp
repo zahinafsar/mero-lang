@@ -3,7 +3,7 @@
 #include <optional>
 #include <string>
 
-namespace trust {
+namespace mero {
 
 enum class System {
   MacOS,

@@ -14,9 +14,9 @@
 #include <deque>
 #include <unordered_map>
 
-using namespace trust;
+using namespace mero;
 
-extern "C" int32_t trust_is_target(const char *data, int64_t length);
+extern "C" int32_t mero_is_target(const char *data, int64_t length);
 
 namespace {
 
@@ -478,7 +478,7 @@ bool readUrl(std::string_view text, Url &result) {
   if (result.target.empty() || result.target[0] != '/') {
     result.target.insert(0, "/");
   }
-  if (trust_is_target(text.data(), static_cast<int64_t>(text.size())) == 0 ||
+  if (mero_is_target(text.data(), static_cast<int64_t>(text.size())) == 0 ||
       place.find('@') != std::string_view::npos || place.find('\\') != std::string_view::npos) {
     return false;
   }
@@ -537,38 +537,38 @@ bool isAlive(Stream &stream) {
 
 extern "C" {
 
-int32_t trust_parse_head(uint64_t stream, int32_t isResponse) {
+int32_t mero_parse_head(uint64_t stream, int32_t isResponse) {
   return parseHead(streamOf(stream), isResponse != 0);
 }
 
-int32_t trust_parse_body(uint64_t stream, double limit, int32_t hasNone) {
+int32_t mero_parse_body(uint64_t stream, double limit, int32_t hasNone) {
   return parseBody(streamOf(stream), static_cast<size_t>(limit), hasNone != 0);
 }
 
-void trust_finish_message(uint64_t handle) {
+void mero_finish_message(uint64_t handle) {
   Stream &stream = streamOf(handle);
   stream.input.consume(std::min(stream.message.scanned, stream.input.size()));
   stream.message.scanned = 0;
 }
 
-int32_t trust_is_kept(uint64_t handle) {
+int32_t mero_is_kept(uint64_t handle) {
   if (streamOf(handle).message.isKept) {
     return 1;
   }
   return 0;
 }
 
-Text trust_message_method(uint64_t handle) {
+Text mero_message_method(uint64_t handle) {
   const Stream &stream = streamOf(handle);
   return viewText(sliceOf(stream, stream.message.method, stream.message.methodLength));
 }
 
-Text trust_message_target(uint64_t handle) {
+Text mero_message_target(uint64_t handle) {
   const Stream &stream = streamOf(handle);
   return viewText(sliceOf(stream, stream.message.target, stream.message.targetLength));
 }
 
-Text trust_message_path(uint64_t handle) {
+Text mero_message_path(uint64_t handle) {
   const Stream &stream = streamOf(handle);
   std::string_view target = sliceOf(stream, stream.message.target, stream.message.targetLength);
   size_t scheme = target.find("://");
@@ -582,7 +582,7 @@ Text trust_message_path(uint64_t handle) {
   return viewText(target.substr(0, target.find('?')));
 }
 
-Text trust_message_query(uint64_t handle) {
+Text mero_message_query(uint64_t handle) {
   const Stream &stream = streamOf(handle);
   std::string_view target = sliceOf(stream, stream.message.target, stream.message.targetLength);
   size_t mark = target.find('?');
@@ -592,32 +592,32 @@ Text trust_message_query(uint64_t handle) {
   return viewText(target.substr(mark + 1));
 }
 
-Text trust_message_body(uint64_t handle) {
+Text mero_message_body(uint64_t handle) {
   const Stream &stream = streamOf(handle);
   return viewText({stream.input.begin() + stream.message.bodyStart, stream.message.bodyLength});
 }
 
-int32_t trust_message_status(uint64_t handle) {
+int32_t mero_message_status(uint64_t handle) {
   return streamOf(handle).message.status;
 }
 
-int32_t trust_header_count(uint64_t handle) {
+int32_t mero_header_count(uint64_t handle) {
   return static_cast<int32_t>(streamOf(handle).message.headers.size());
 }
 
-Text trust_header_name(uint64_t handle, int32_t index) {
+Text mero_header_name(uint64_t handle, int32_t index) {
   const Stream &stream = streamOf(handle);
   const Header &header = stream.message.headers[static_cast<size_t>(index)];
   return viewText(sliceOf(stream, header.name, header.nameLength));
 }
 
-Text trust_header_value(uint64_t handle, int32_t index) {
+Text mero_header_value(uint64_t handle, int32_t index) {
   const Stream &stream = streamOf(handle);
   const Header &header = stream.message.headers[static_cast<size_t>(index)];
   return viewText(sliceOf(stream, header.value, header.valueLength));
 }
 
-int32_t trust_find_header(uint64_t handle, const char *name, int64_t length, int32_t from) {
+int32_t mero_find_header(uint64_t handle, const char *name, int64_t length, int32_t from) {
   const Stream &stream = streamOf(handle);
   std::string_view wanted(name, static_cast<size_t>(length));
   for (size_t index = static_cast<size_t>(from); index < stream.message.headers.size(); index++) {
@@ -629,21 +629,21 @@ int32_t trust_find_header(uint64_t handle, const char *name, int64_t length, int
   return -1;
 }
 
-int32_t trust_same_name(const char *left, int64_t leftLength, const char *right, int64_t rightLength) {
+int32_t mero_same_name(const char *left, int64_t leftLength, const char *right, int64_t rightLength) {
   if (isSame({left, static_cast<size_t>(leftLength)}, {right, static_cast<size_t>(rightLength)})) {
     return 1;
   }
   return 0;
 }
 
-int32_t trust_is_header(const char *name, int64_t nameLength, const char *value, int64_t valueLength) {
+int32_t mero_is_header(const char *name, int64_t nameLength, const char *value, int64_t valueLength) {
   if (isToken({name, static_cast<size_t>(nameLength)}) && isValue({value, static_cast<size_t>(valueLength)})) {
     return 1;
   }
   return 0;
 }
 
-int32_t trust_is_target(const char *data, int64_t length) {
+int32_t mero_is_target(const char *data, int64_t length) {
   for (int64_t index = 0; index < length; index++) {
     auto code = static_cast<unsigned char>(data[index]);
     if (code <= 32 || code == 127) {
@@ -653,11 +653,11 @@ int32_t trust_is_target(const char *data, int64_t length) {
   return 1;
 }
 
-void trust_add_output(uint64_t handle, const char *data, int64_t length) {
+void mero_add_output(uint64_t handle, const char *data, int64_t length) {
   streamOf(handle).output.append(data, static_cast<size_t>(length));
 }
 
-void trust_add_header(uint64_t handle, const char *name, int64_t nameLength, const char *value, int64_t valueLength) {
+void mero_add_header(uint64_t handle, const char *name, int64_t nameLength, const char *value, int64_t valueLength) {
   Buffer &output = streamOf(handle).output;
   output.append(name, static_cast<size_t>(nameLength));
   output.append(": ");
@@ -665,14 +665,14 @@ void trust_add_header(uint64_t handle, const char *name, int64_t nameLength, con
   output.append("\r\n");
 }
 
-void trust_add_length(uint64_t handle, double length) {
+void mero_add_length(uint64_t handle, double length) {
   Buffer &output = streamOf(handle).output;
   output.append("content-length: ");
   appendNumber(output, static_cast<size_t>(length));
   output.append("\r\n");
 }
 
-void trust_add_status(uint64_t handle, int32_t status, int32_t isKept) {
+void mero_add_status(uint64_t handle, int32_t status, int32_t isKept) {
   Buffer &output = streamOf(handle).output;
   if (status == 200) {
     output.append("HTTP/1.1 200 OK\r\n");
@@ -689,7 +689,7 @@ void trust_add_status(uint64_t handle, int32_t status, int32_t isKept) {
   }
 }
 
-int32_t trust_has_input(uint64_t handle) {
+int32_t mero_has_input(uint64_t handle) {
   const Stream &stream = streamOf(handle);
   if (stream.input.size() > 0 && stream.output.size() < 65536) {
     return 1;
@@ -697,7 +697,7 @@ int32_t trust_has_input(uint64_t handle) {
   return 0;
 }
 
-Text trust_find_parameter(const char *data, int64_t length, const char *name, int64_t nameLength) {
+Text mero_find_parameter(const char *data, int64_t length, const char *name, int64_t nameLength) {
   clearFailure();
   std::string_view query(data, static_cast<size_t>(length));
   std::string_view wanted(name, static_cast<size_t>(nameLength));
@@ -745,15 +745,15 @@ Text trust_find_parameter(const char *data, int64_t length, const char *name, in
   return {"", 0};
 }
 
-uint64_t trust_create_worker() {
+uint64_t mero_create_worker() {
   return reinterpret_cast<uintptr_t>(new Worker());
 }
 
-void trust_free_worker(uint64_t handle) {
+void mero_free_worker(uint64_t handle) {
   delete &workerOf(handle);
 }
 
-int32_t trust_choose_worker(const uint64_t *workers, int64_t count) {
+int32_t mero_choose_worker(const uint64_t *workers, int64_t count) {
   int64_t chosen = 0;
   for (int64_t index = 1; index < count; index++) {
     if (workerOf(workers[index]).load.load() < workerOf(workers[chosen]).load.load()) {
@@ -763,7 +763,7 @@ int32_t trust_choose_worker(const uint64_t *workers, int64_t count) {
   return static_cast<int32_t>(chosen);
 }
 
-void trust_give_stream(uint64_t handle, uint64_t stream) {
+void mero_give_stream(uint64_t handle, uint64_t stream) {
   Worker &worker = workerOf(handle);
   worker.load++;
   std::lock_guard<Lock> lock(worker.guard);
@@ -772,7 +772,7 @@ void trust_give_stream(uint64_t handle, uint64_t stream) {
   wakeWorker(worker);
 }
 
-uint64_t trust_take_stream(uint64_t handle) {
+uint64_t mero_take_stream(uint64_t handle) {
   Worker &worker = workerOf(handle);
   std::lock_guard<Lock> lock(worker.guard);
   acquireClock(worker.clock);
@@ -784,7 +784,7 @@ uint64_t trust_take_stream(uint64_t handle) {
   return handleOf(stream);
 }
 
-int32_t trust_await_worker(uint64_t handle) {
+int32_t mero_await_worker(uint64_t handle) {
   Worker &worker = workerOf(handle);
   std::lock_guard<Lock> lock(worker.guard);
   if (!worker.waiting.empty() || worker.isClosing) {
@@ -796,14 +796,14 @@ int32_t trust_await_worker(uint64_t handle) {
   return 1;
 }
 
-void trust_close_worker(uint64_t handle) {
+void mero_close_worker(uint64_t handle) {
   Worker &worker = workerOf(handle);
   std::lock_guard<Lock> lock(worker.guard);
   worker.isClosing = true;
   wakeWorker(worker);
 }
 
-int32_t trust_is_busy(const uint64_t *workers, int64_t count) {
+int32_t mero_is_busy(const uint64_t *workers, int64_t count) {
   for (int64_t index = 0; index < count; index++) {
     if (workerOf(workers[index]).load > 0) {
       return 1;
@@ -812,14 +812,14 @@ int32_t trust_is_busy(const uint64_t *workers, int64_t count) {
   return 0;
 }
 
-int32_t trust_is_closing(uint64_t handle) {
+int32_t mero_is_closing(uint64_t handle) {
   if (workerOf(handle).isClosing) {
     return 1;
   }
   return 0;
 }
 
-void trust_enter_idle(uint64_t handle, uint64_t stream) {
+void mero_enter_idle(uint64_t handle, uint64_t stream) {
   Worker &worker = workerOf(handle);
   Stream &entry = streamOf(stream);
   if (entry.idleIndex == -1) {
@@ -828,7 +828,7 @@ void trust_enter_idle(uint64_t handle, uint64_t stream) {
   }
 }
 
-void trust_leave_idle(uint64_t handle, uint64_t stream) {
+void mero_leave_idle(uint64_t handle, uint64_t stream) {
   Worker &worker = workerOf(handle);
   Stream &entry = streamOf(stream);
   if (entry.idleIndex != -1) {
@@ -842,17 +842,17 @@ void trust_leave_idle(uint64_t handle, uint64_t stream) {
   }
 }
 
-void trust_wake_idle(uint64_t handle) {
+void mero_wake_idle(uint64_t handle) {
   for (Stream *stream : workerOf(handle).idle) {
     interruptWatch(stream->watch, SignalCancelled);
   }
 }
 
-void trust_finish_stream(uint64_t handle) {
+void mero_finish_stream(uint64_t handle) {
   workerOf(handle).load--;
 }
 
-void trust_keep_stream(uint64_t handle, const char *key, int64_t length) {
+void mero_keep_stream(uint64_t handle, const char *key, int64_t length) {
   Stream &stream = streamOf(handle);
   if (pool.count >= poolLimit || stream.input.size() > 0) {
     destroyStream(stream);
@@ -862,7 +862,7 @@ void trust_keep_stream(uint64_t handle, const char *key, int64_t length) {
   pool.idle[std::string(key, static_cast<size_t>(length))].push_back(&stream);
 }
 
-uint64_t trust_reuse_stream(const char *key, int64_t length) {
+uint64_t mero_reuse_stream(const char *key, int64_t length) {
   auto entry = pool.idle.find(std::string(key, static_cast<size_t>(length)));
   if (entry == pool.idle.end()) {
     return 0;
@@ -880,41 +880,41 @@ uint64_t trust_reuse_stream(const char *key, int64_t length) {
   return 0;
 }
 
-int32_t trust_parse_url(const char *text, int64_t length) {
+int32_t mero_parse_url(const char *text, int64_t length) {
   if (readUrl({text, static_cast<size_t>(length)}, url)) {
     return 1;
   }
   return 0;
 }
 
-Text trust_url_host() {
+Text mero_url_host() {
   return copyText(url.host);
 }
 
-Text trust_url_name() {
+Text mero_url_name() {
   return copyText(url.name);
 }
 
-Text trust_url_target() {
+Text mero_url_target() {
   return copyText(url.target);
 }
 
-Text trust_url_key() {
+Text mero_url_key() {
   return copyText(originOf(url));
 }
 
-double trust_url_port() {
+double mero_url_port() {
   return url.port;
 }
 
-int32_t trust_url_is_secure() {
+int32_t mero_url_is_secure() {
   if (url.isSecure) {
     return 1;
   }
   return 0;
 }
 
-Text trust_join_url(const char *base, int64_t baseLength, const char *target, int64_t length) {
+Text mero_join_url(const char *base, int64_t baseLength, const char *target, int64_t length) {
   std::string_view next(target, static_cast<size_t>(length));
   Url known;
   if (next.find("://") != std::string_view::npos || !readUrl({base, static_cast<size_t>(baseLength)}, known)) {
@@ -934,7 +934,7 @@ Text trust_join_url(const char *base, int64_t baseLength, const char *target, in
   return copyText(originOf(known) + path.substr(0, path.rfind('/') + 1) + std::string(next));
 }
 
-int32_t trust_same_origin(const char *left, int64_t leftLength, const char *right, int64_t rightLength) {
+int32_t mero_same_origin(const char *left, int64_t leftLength, const char *right, int64_t rightLength) {
   Url one;
   Url two;
   if (readUrl({left, static_cast<size_t>(leftLength)}, one) && readUrl({right, static_cast<size_t>(rightLength)}, two) &&

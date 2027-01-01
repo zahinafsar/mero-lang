@@ -11,9 +11,9 @@
 #include <unordered_map>
 #include <vector>
 
-using namespace trust;
+using namespace mero;
 
-namespace trust {
+namespace mero {
 
 std::string formatNumber(double value);
 
@@ -890,9 +890,9 @@ JsonWriter &writerOf(uint64_t handle) {
 
 extern "C" {
 
-[[noreturn]] void trust_panic_with(const char *message, int64_t length);
+[[noreturn]] void mero_panic_with(const char *message, int64_t length);
 
-uint64_t trust_open_document(const char *text, int64_t length, const char *schema, int64_t schemaLength, int32_t type) {
+uint64_t mero_open_document(const char *text, int64_t length, const char *schema, int64_t schemaLength, int32_t type) {
   {
     static Lock guard;
     std::lock_guard<Lock> lock(guard);
@@ -908,43 +908,43 @@ uint64_t trust_open_document(const char *text, int64_t length, const char *schem
   return reinterpret_cast<uintptr_t>(document.release());
 }
 
-void trust_close_document(uint64_t handle) {
+void mero_close_document(uint64_t handle) {
   delete &documentOf(handle);
 }
 
-Text trust_find_json_problem() {
+Text mero_find_json_problem() {
   return copyText(problem);
 }
 
-int32_t trust_node_kind(uint64_t handle, int32_t node) {
+int32_t mero_node_kind(uint64_t handle, int32_t node) {
   return static_cast<int32_t>(nodeOf(handle, node).kind);
 }
 
-int32_t trust_node_count(uint64_t handle, int32_t node) {
+int32_t mero_node_count(uint64_t handle, int32_t node) {
   return static_cast<int32_t>(nodeOf(handle, node).count);
 }
 
-int32_t trust_next_node(uint64_t handle, int32_t node) {
+int32_t mero_next_node(uint64_t handle, int32_t node) {
   return static_cast<int32_t>(nodeOf(handle, node).next);
 }
 
-int32_t trust_is_skipped(uint64_t handle, int32_t node) {
+int32_t mero_is_skipped(uint64_t handle, int32_t node) {
   return nodeOf(handle, node).isSkipped;
 }
 
-int32_t trust_choice_of(uint64_t handle, int32_t node) {
+int32_t mero_choice_of(uint64_t handle, int32_t node) {
   return static_cast<int32_t>(nodeOf(handle, node).choice);
 }
 
-int32_t trust_entry_of(uint64_t handle, int32_t node) {
+int32_t mero_entry_of(uint64_t handle, int32_t node) {
   return static_cast<int32_t>(nodeOf(handle, node).slots);
 }
 
-int32_t trust_member_at(uint64_t handle, int32_t node, int32_t field) {
+int32_t mero_member_at(uint64_t handle, int32_t node, int32_t field) {
   return documentOf(handle).slots[nodeOf(handle, node).slots + static_cast<size_t>(field)];
 }
 
-Text trust_read_text(uint64_t handle, int32_t node) {
+Text mero_read_text(uint64_t handle, int32_t node) {
   const Node &found = nodeOf(handle, node);
   if (!found.hasEscapes) {
     return copyText(rawText(documentOf(handle), found));
@@ -952,27 +952,27 @@ Text trust_read_text(uint64_t handle, int32_t node) {
   return copyText(readText(documentOf(handle), found));
 }
 
-double trust_read_number(uint64_t handle, int32_t node) {
+double mero_read_number(uint64_t handle, int32_t node) {
   return readDouble(documentOf(handle), nodeOf(handle, node));
 }
 
-int64_t trust_read_integer(uint64_t handle, int32_t node) {
+int64_t mero_read_integer(uint64_t handle, int32_t node) {
   int64_t value = 0;
   readWhole(documentOf(handle), nodeOf(handle, node), value);
   return value;
 }
 
-uint64_t trust_read_unsigned(uint64_t handle, int32_t node) {
+uint64_t mero_read_unsigned(uint64_t handle, int32_t node) {
   uint64_t value = 0;
   readWhole(documentOf(handle), nodeOf(handle, node), value);
   return value;
 }
 
-int32_t trust_read_boolean(uint64_t handle, int32_t node) {
+int32_t mero_read_boolean(uint64_t handle, int32_t node) {
   return nodeOf(handle, node).kind == NodeKind::True;
 }
 
-uint64_t trust_open_json(double width, const char *indent, int64_t length) {
+uint64_t mero_open_json(double width, const char *indent, int64_t length) {
   auto *writer = new JsonWriter();
   writer->indent.assign(indent, static_cast<size_t>(std::min<int64_t>(length, 10)));
   if (width >= 1) {
@@ -984,19 +984,19 @@ uint64_t trust_open_json(double width, const char *indent, int64_t length) {
   return reinterpret_cast<uintptr_t>(writer);
 }
 
-Text trust_close_json(uint64_t handle) {
+Text mero_close_json(uint64_t handle) {
   JsonWriter &writer = writerOf(handle);
   Text result = copyText(writer.output);
   delete &writer;
   return result;
 }
 
-void trust_open_list(uint64_t handle, int32_t isObject) {
+void mero_open_list(uint64_t handle, int32_t isObject) {
   JsonWriter &writer = writerOf(handle);
   writer.startValue();
   if (writer.filled.size() >= static_cast<size_t>(maximumDepth)) {
     std::string_view message = "this value is nested too deeply for JSON, or it contains itself";
-    trust_panic_with(message.data(), static_cast<int64_t>(message.size()));
+    mero_panic_with(message.data(), static_cast<int64_t>(message.size()));
   }
   if (isObject != 0) {
     writer.output += '{';
@@ -1006,7 +1006,7 @@ void trust_open_list(uint64_t handle, int32_t isObject) {
   writer.filled.push_back(false);
 }
 
-void trust_close_list(uint64_t handle, int32_t isObject) {
+void mero_close_list(uint64_t handle, int32_t isObject) {
   JsonWriter &writer = writerOf(handle);
   bool isFilled = writer.filled.back();
   writer.filled.pop_back();
@@ -1020,7 +1020,7 @@ void trust_close_list(uint64_t handle, int32_t isObject) {
   }
 }
 
-void trust_put_name(uint64_t handle, const char *name, int64_t length) {
+void mero_put_name(uint64_t handle, const char *name, int64_t length) {
   JsonWriter &writer = writerOf(handle);
   writer.startValue();
   writer.putText({name, static_cast<size_t>(length)});
@@ -1028,13 +1028,13 @@ void trust_put_name(uint64_t handle, const char *name, int64_t length) {
   writer.followsName = true;
 }
 
-void trust_put_text(uint64_t handle, const char *text, int64_t length) {
+void mero_put_text(uint64_t handle, const char *text, int64_t length) {
   JsonWriter &writer = writerOf(handle);
   writer.startValue();
   writer.putText({text, static_cast<size_t>(length)});
 }
 
-void trust_put_number(uint64_t handle, double value) {
+void mero_put_number(uint64_t handle, double value) {
   JsonWriter &writer = writerOf(handle);
   writer.startValue();
   if (std::isfinite(value)) {
@@ -1044,19 +1044,19 @@ void trust_put_number(uint64_t handle, double value) {
   }
 }
 
-void trust_put_integer(uint64_t handle, int64_t value) {
+void mero_put_integer(uint64_t handle, int64_t value) {
   JsonWriter &writer = writerOf(handle);
   writer.startValue();
   writer.output += std::to_string(value);
 }
 
-void trust_put_unsigned(uint64_t handle, uint64_t value) {
+void mero_put_unsigned(uint64_t handle, uint64_t value) {
   JsonWriter &writer = writerOf(handle);
   writer.startValue();
   writer.output += std::to_string(value);
 }
 
-void trust_put_boolean(uint64_t handle, int32_t value) {
+void mero_put_boolean(uint64_t handle, int32_t value) {
   JsonWriter &writer = writerOf(handle);
   writer.startValue();
   if (value != 0) {
@@ -1066,7 +1066,7 @@ void trust_put_boolean(uint64_t handle, int32_t value) {
   }
 }
 
-void trust_put_null(uint64_t handle) {
+void mero_put_null(uint64_t handle) {
   JsonWriter &writer = writerOf(handle);
   writer.startValue();
   writer.output += "null";

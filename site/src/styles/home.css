@@ -437,12 +437,12 @@
   background: #7c7c7c;
 }
 
-.bar-trust {
+.bar-mero {
   color: #ffffff;
   font-weight: 650;
 }
 
-.bar-trust i {
+.bar-mero i {
   background: var(--brand);
 }
 

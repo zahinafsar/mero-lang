@@ -1,5 +1,5 @@
-#write a.test.tr {
-import { expect, test } from "trust:test";
+#write a.test.mero {
+import { expect, test } from "mero:test";
 function fail(text: string): void {
   throw new Error(text);
 }
@@ -14,10 +14,10 @@ test("catches", () => {
   expect(() => text.length).not.toThrow();
 });
 #}
-#trust test
+#mero test
 #check exit 0
 #check stdout {
-a.test.tr
+a.test.mero
   ok    catches
   1 passed, 0 failed
 

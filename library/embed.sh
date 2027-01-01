@@ -7,9 +7,9 @@ echo "constexpr struct {"
 echo "  const char *name;"
 echo "  const char *text;"
 echo "} libraryFiles[] = {"
-for file in "$folder"/*.tr; do
-  printf '    {"%s", R"trust(' "$(basename "$file" .tr)"
+for file in "$folder"/*.mero; do
+  printf '    {"%s", R"mero(' "$(basename "$file" .mero)"
   cat "$file"
-  printf ')trust"},\n'
+  printf ')mero"},\n'
 done
 echo "};"

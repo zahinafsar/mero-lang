@@ -2,7 +2,7 @@
 
 #include "memory.hpp"
 
-namespace trust {
+namespace mero {
 
 struct Loop;
 

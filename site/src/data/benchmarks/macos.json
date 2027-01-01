@@ -4,14 +4,14 @@
   "runs": 5,
   "programs": {
     "arena": {
-      "trust": {
+      "mero": {
         "build": 43.5,
         "size": 70312,
         "run": 451.4
       }
     },
     "callbacks": {
-      "trust": {
+      "mero": {
         "build": 49.5,
         "size": 70072,
         "run": 345.7
@@ -23,7 +23,7 @@
       }
     },
     "collatz": {
-      "trust": {
+      "mero": {
         "build": 41.7,
         "size": 52056,
         "run": 1197.5
@@ -38,7 +38,7 @@
       }
     },
     "errors": {
-      "trust": {
+      "mero": {
         "build": 45.2,
         "size": 69768,
         "run": 439.3
@@ -50,7 +50,7 @@
       }
     },
     "fib": {
-      "trust": {
+      "mero": {
         "build": 40.7,
         "size": 52032,
         "run": 2588.1
@@ -65,7 +65,7 @@
       }
     },
     "generators": {
-      "trust": {
+      "mero": {
         "build": 52.4,
         "size": 69768,
         "run": 989.3
@@ -77,7 +77,7 @@
       }
     },
     "generics": {
-      "trust": {
+      "mero": {
         "build": 54.2,
         "size": 70200,
         "run": 167.4
@@ -89,7 +89,7 @@
       }
     },
     "mandelbrot": {
-      "trust": {
+      "mero": {
         "build": 41.7,
         "size": 52232,
         "run": 1281.2
@@ -104,7 +104,7 @@
       }
     },
     "maps": {
-      "trust": {
+      "mero": {
         "build": 72.2,
         "size": 70208,
         "run": 258.2
@@ -116,7 +116,7 @@
       }
     },
     "matrix": {
-      "trust": {
+      "mero": {
         "build": 55.7,
         "size": 70056,
         "run": 471.4
@@ -128,7 +128,7 @@
       }
     },
     "primes": {
-      "trust": {
+      "mero": {
         "build": 42.1,
         "size": 52264,
         "run": 889.9
@@ -143,7 +143,7 @@
       }
     },
     "push": {
-      "trust": {
+      "mero": {
         "build": 45.1,
         "size": 69872,
         "run": 273.3
@@ -155,7 +155,7 @@
       }
     },
     "read": {
-      "trust": {
+      "mero": {
         "build": 60.2,
         "size": 88496,
         "run": 347.0
@@ -167,7 +167,7 @@
       }
     },
     "shapes": {
-      "trust": {
+      "mero": {
         "build": 44.0,
         "size": 70120,
         "run": 380.8
@@ -179,7 +179,7 @@
       }
     },
     "sieve": {
-      "trust": {
+      "mero": {
         "build": 48.2,
         "size": 69880,
         "run": 908.1
@@ -191,7 +191,7 @@
       }
     },
     "sort": {
-      "trust": {
+      "mero": {
         "build": 54.5,
         "size": 70144,
         "run": 366.7
@@ -203,7 +203,7 @@
       }
     },
     "strings": {
-      "trust": {
+      "mero": {
         "build": 42.8,
         "size": 70232,
         "run": 516.0
@@ -215,7 +215,7 @@
       }
     },
     "trees": {
-      "trust": {
+      "mero": {
         "build": 44.7,
         "size": 70088,
         "run": 348.0
@@ -227,7 +227,7 @@
       }
     },
     "unions": {
-      "trust": {
+      "mero": {
         "build": 45.5,
         "size": 70056,
         "run": 210.2
@@ -239,7 +239,7 @@
       }
     },
     "write": {
-      "trust": {
+      "mero": {
         "build": 53.1,
         "size": 71336,
         "run": 775.7

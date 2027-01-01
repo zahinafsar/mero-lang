@@ -1,4 +1,4 @@
 /node_modules/
 /dist/
-/trust_lldb.py
+/mero_lldb.py
 /*.vsix

@@ -1,16 +1,16 @@
-#write a.tr {
+#write a.mero {
 import { value } from "./b";
 console.log(value);
 #}
-#write b.tr {
+#write b.mero {
 export const value: number = "a";
 #}
-#trust check
+#mero check
 #check exit 1
 #check stdout {
 #}
 #check stderr {
-b.tr:1:30: error: type 'string' cannot be used as 'number'
+b.mero:1:30: error: type 'string' cannot be used as 'number'
   export const value: number = "a";
                                ^
 #}

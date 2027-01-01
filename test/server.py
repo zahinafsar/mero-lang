@@ -71,7 +71,7 @@ class Client:
     def open(self, name, text):
         self.notify(
             "textDocument/didOpen",
-            {"textDocument": {"uri": self.uri(name), "languageId": "trust", "version": 1, "text": text}},
+            {"textDocument": {"uri": self.uri(name), "languageId": "mero", "version": 1, "text": text}},
         )
 
     def change(self, name, text):
@@ -118,73 +118,73 @@ def names(answer):
 
 
 def run(compiler, folder):
-    (folder / "shapes.tr").write_text(SHAPES)
-    (folder / "main.tr").write_text(MAIN)
+    (folder / "shapes.mero").write_text(SHAPES)
+    (folder / "main.mero").write_text(MAIN)
     client = Client(compiler, folder)
     answer = client.ask("initialize", {"workspaceFolders": [{"uri": folder.as_uri(), "name": "test"}]})
     equal(answer["result"]["capabilities"]["hoverProvider"], True)
     client.notify("initialized", {})
 
-    client.open("main.tr", MAIN)
-    equal(client.wait_for_problems("main.tr"), [])
-    client.change("main.tr", MAIN + 'const wrong: number = "x";\nlet unused = 1;\n')
-    problems = client.wait_for_problems("main.tr")
+    client.open("main.mero", MAIN)
+    equal(client.wait_for_problems("main.mero"), [])
+    client.change("main.mero", MAIN + 'const wrong: number = "x";\nlet unused = 1;\n')
+    problems = client.wait_for_problems("main.mero")
     equal([entry[:2] for entry in problems], [(6, 1)])
-    client.change("main.tr", MAIN + "const unused = 1;\n")
-    equal(client.wait_for_problems("main.tr"), [(6, 2, "the variable 'unused' is never used")])
-    client.change("main.tr", MAIN)
-    equal(client.wait_for_problems("main.tr"), [])
+    client.change("main.mero", MAIN + "const unused = 1;\n")
+    equal(client.wait_for_problems("main.mero"), [(6, 2, "the variable 'unused' is never used")])
+    client.change("main.mero", MAIN)
+    equal(client.wait_for_problems("main.mero"), [])
 
-    hover = client.ask("textDocument/hover", client.at("main.tr", MAIN, "area(shape)", 2))
+    hover = client.ask("textDocument/hover", client.at("main.mero", MAIN, "area(shape)", 2))
     equal("area" in hover["result"]["contents"]["value"] and "number" in hover["result"]["contents"]["value"], True)
-    hover = client.ask("textDocument/hover", client.at("main.tr", MAIN, "width);"))
+    hover = client.ask("textDocument/hover", client.at("main.mero", MAIN, "width);"))
     equal(hover["result"]["range"]["start"]["character"], 32)
 
-    places = client.ask("textDocument/definition", client.at("main.tr", MAIN, "area(shape)"))["result"]
-    equal([(place["uri"], place["range"]["start"]["line"]) for place in places], [(client.uri("shapes.tr"), 5)])
+    places = client.ask("textDocument/definition", client.at("main.mero", MAIN, "area(shape)"))["result"]
+    equal([(place["uri"], place["range"]["start"]["line"]) for place in places], [(client.uri("shapes.mero"), 5)])
 
     places = client.ask(
-        "textDocument/references", client.at("main.tr", MAIN, "area(shape)", context={"includeDeclaration": True})
+        "textDocument/references", client.at("main.mero", MAIN, "area(shape)", context={"includeDeclaration": True})
     )["result"]
-    equal(sorted((place["uri"][-7:], place["range"]["start"]["line"]) for place in places), [("apes.tr", 5), ("main.tr", 0), ("main.tr", 5)])
+    equal(sorted((place["uri"][-9:], place["range"]["start"]["line"]) for place in places), [("apes.mero", 5), ("main.mero", 0), ("main.mero", 5)])
 
     def rename(name, text, needle, wanted, shift=0):
         answer = client.ask("textDocument/rename", client.at(name, text, needle, shift, newName=wanted))
         if "error" in answer:
             return answer["error"]["message"]
         changes = answer["result"]["changes"]
-        return [apply(text, changes.get(client.uri(name), [])) for name, text in (("main.tr", MAIN), ("shapes.tr", SHAPES))]
+        return [apply(text, changes.get(client.uri(name), [])) for name, text in (("main.mero", MAIN), ("shapes.mero", SHAPES))]
 
     equal(
-        rename("main.tr", MAIN, "width = 3", "size"),
+        rename("main.mero", MAIN, "width = 3", "size"),
         [MAIN.replace("width = 3", "size = 3").replace("{ width,", "{ width: size,").replace("width);", "size);"), SHAPES],
     )
-    client.open("shapes.tr", SHAPES)
-    client.wait_for_problems("shapes.tr")
+    client.open("shapes.mero", SHAPES)
+    client.wait_for_problems("shapes.mero")
     equal(
-        rename("shapes.tr", SHAPES, "width: number", "across"),
+        rename("shapes.mero", SHAPES, "width: number", "across"),
         [MAIN.replace("{ width,", "{ across: width,"), SHAPES.replace("width", "across")],
     )
-    equal(rename("main.tr", MAIN, "area(shape)", "surface"), [MAIN.replace("area", "surface"), SHAPES.replace("area", "surface")])
-    equal(rename("main.tr", MAIN, "width = 3", "shape"), "'shape' would break the program, the name may be taken")
-    equal(rename("main.tr", MAIN, "width = 3", "if"), "'if' cannot be used as a name")
-    equal(rename("main.tr", MAIN, "log(", "print"), "there is no name to change here")
+    equal(rename("main.mero", MAIN, "area(shape)", "surface"), [MAIN.replace("area", "surface"), SHAPES.replace("area", "surface")])
+    equal(rename("main.mero", MAIN, "width = 3", "shape"), "'shape' would break the program, the name may be taken")
+    equal(rename("main.mero", MAIN, "width = 3", "if"), "'if' cannot be used as a name")
+    equal(rename("main.mero", MAIN, "log(", "print"), "there is no name to change here")
 
     for added in ("shape.", "shape.wi", "console.log(shape.", "if (shape.", "const taken = shape."):
         text = MAIN + added
-        client.change("main.tr", text)
-        found = names(client.ask("textDocument/completion", client.at("main.tr", text, MAIN, len(text))))
+        client.change("main.mero", text)
+        found = names(client.ask("textDocument/completion", client.at("main.mero", text, MAIN, len(text))))
         equal(found, {"width", "height"})
     text = MAIN + "ar"
-    client.change("main.tr", text)
-    found = names(client.ask("textDocument/completion", client.at("main.tr", text, MAIN, len(text))))
+    client.change("main.mero", text)
+    found = names(client.ask("textDocument/completion", client.at("main.mero", text, MAIN, len(text))))
     equal({"area", "shape", "console", "const"} - found, set())
 
-    client.change("main.tr", "const  a=1\nconsole.log( a )\n")
-    edits = client.ask("textDocument/formatting", {"textDocument": {"uri": client.uri("main.tr")}})["result"]
+    client.change("main.mero", "const  a=1\nconsole.log( a )\n")
+    edits = client.ask("textDocument/formatting", {"textDocument": {"uri": client.uri("main.mero")}})["result"]
     equal(edits[0]["newText"], "const a = 1\nconsole.log(a)\n")
-    client.change("main.tr", "const = 1\n")
-    equal("error" in client.ask("textDocument/formatting", {"textDocument": {"uri": client.uri("main.tr")}}), True)
+    client.change("main.mero", "const = 1\n")
+    equal("error" in client.ask("textDocument/formatting", {"textDocument": {"uri": client.uri("main.mero")}}), True)
 
     equal(client.ask("shutdown", None)["result"], None)
     client.send({"method": "exit"})
@@ -192,7 +192,7 @@ def run(compiler, folder):
 
 
 def main():
-    compiler = ROOT / "build/trust"
+    compiler = ROOT / "build/mero"
     if len(sys.argv) > 1:
         compiler = pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as folder:

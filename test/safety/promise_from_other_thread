@@ -1,6 +1,6 @@
 #write test.ts {
-import { spawn } from "trust:thread";
-import { delay } from "trust:time";
+import { spawn } from "mero:thread";
+import { delay } from "mero:time";
 const waiting = delay(20);
 const thread = spawn(async () => {
   await waiting;

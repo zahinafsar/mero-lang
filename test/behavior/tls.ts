@@ -1,8 +1,8 @@
-import { makeTemporaryDirectory, removeAll } from "trust:fs";
-import { join } from "trust:path";
-import { run } from "trust:process";
-import { Socket } from "trust:net";
-import { connectSecure, listenSecure } from "trust:tls";
+import { makeTemporaryDirectory, removeAll } from "mero:fs";
+import { join } from "mero:path";
+import { run } from "mero:process";
+import { Socket } from "mero:net";
+import { connectSecure, listenSecure } from "mero:tls";
 
 const folder = makeTemporaryDirectory("tls-");
 const certificate = join(folder, "cert.pem");

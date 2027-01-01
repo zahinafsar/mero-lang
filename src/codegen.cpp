@@ -37,12 +37,12 @@
 #include <llvm/TargetParser/Triple.h>
 #endif
 
-namespace trust {
+namespace mero {
 
 namespace {
 
 #ifdef __EMSCRIPTEN__
-const char *entryName = "trust_main";
+const char *entryName = "mero_main";
 #else
 const char *entryName = "main";
 #endif
@@ -145,7 +145,7 @@ enum ArrayField : unsigned {
 class Generator {
 public:
   Generator(const Program &program, const CodegenOptions &options)
-      : program(program), options(options), module("trust", context), builder(context) {
+      : program(program), options(options), module("mero", context), builder(context) {
     stringType = llvm::StructType::get(context, {builder.getPtrTy(), builder.getInt64Ty()});
     arrayType = llvm::StructType::get(
         context, {builder.getPtrTy(), builder.getInt64Ty(), builder.getInt64Ty(), builder.getPtrTy()});
@@ -153,7 +153,7 @@ public:
     unionType = llvm::StructType::get(context, {builder.getInt64Ty(), builder.getInt64Ty(), builder.getInt64Ty()});
     partType = llvm::StructType::get(context, {builder.getInt64Ty(), builder.getInt64Ty(), builder.getInt64Ty()});
     llvm::MDBuilder metadata(context);
-    llvm::MDNode *root = metadata.createTBAARoot("trust");
+    llvm::MDNode *root = metadata.createTBAARoot("mero");
     llvm::MDNode *headerNode = metadata.createTBAAScalarTypeNode("array header", root);
     llvm::MDNode *elementNode = metadata.createTBAAScalarTypeNode("array element", root);
     llvm::MDNode *fieldNode = metadata.createTBAAScalarTypeNode("object field", root);
@@ -181,7 +181,7 @@ public:
         llvm::Type *type = lowerType(variable->type);
         globals[variable.get()] =
             new llvm::GlobalVariable(module, type, false, llvm::GlobalValue::InternalLinkage,
-                                     llvm::Constant::getNullValue(type), "trust.global." + variable->name);
+                                     llvm::Constant::getNullValue(type), "mero.global." + variable->name);
         describeGlobal(*variable);
       }
     }
@@ -197,7 +197,7 @@ public:
     closeDebugInfo();
 
 #ifdef __EMSCRIPTEN__
-    std::ifstream input("/lib/trust/runtime.wasm", std::ios::binary);
+    std::ifstream input("/lib/mero/runtime.wasm", std::ios::binary);
     std::vector<uint8_t> runtime((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     std::vector<uint8_t> bytes = llvm::writeProgram(module, runtime);
     std::ofstream output(options.objectPath, std::ios::binary);
@@ -392,7 +392,7 @@ private:
 
   void enterFrame() {
     if (currentFrame != nullptr) {
-      callRuntime("trust_enter_function", builder.getVoidTy(), {currentFrame});
+      callRuntime("mero_enter_function", builder.getVoidTy(), {currentFrame});
     }
   }
 
@@ -409,7 +409,7 @@ private:
       return call.getIntrinsicID() == llvm::Intrinsic::coro_resume;
     }
     const llvm::Function *callee = call.getCalledFunction();
-    return callee == nullptr || !callee->getName().starts_with("trust_") || callee->getName() == "trust_run_task";
+    return callee == nullptr || !callee->getName().starts_with("mero_") || callee->getName() == "mero_run_task";
   }
 
   void closeFunction() {
@@ -1154,7 +1154,7 @@ private:
   }
 
   void checkRace(llvm::Value *address, bool isWrite) {
-    callRuntimeAt("trust_check_race", builder.getVoidTy(), {address, builder.getInt32(isWrite)}, accessSpan);
+    callRuntimeAt("mero_check_race", builder.getVoidTy(), {address, builder.getInt32(isWrite)}, accessSpan);
   }
 
   bool isShared(const llvm::Value *address, const llvm::MDNode *tag) const {
@@ -1166,7 +1166,7 @@ private:
   }
 
   bool isThreadLibrary(size_t file) const {
-    return options.sources[file].path == "<trust:thread>" || options.sources[file].path == "<trust:promise>";
+    return options.sources[file].path == "<mero:thread>" || options.sources[file].path == "<mero:promise>";
   }
 
   llvm::Value *emitLoad(llvm::Value *address, Type type, llvm::MDNode *tag = nullptr) {
@@ -1328,11 +1328,11 @@ private:
     llvm::Value *identity = builder.CreateIntrinsic(llvm::Intrinsic::coro_id, {},
                                                     {builder.getInt32(16), nothing, nothing, nothing});
     llvm::Value *size = builder.CreateIntrinsic(llvm::Intrinsic::coro_size, {builder.getInt64Ty()}, {});
-    llvm::Value *memory = callRuntimeAt("trust_create_generator", builder.getPtrTy(), {size}, function.span);
+    llvm::Value *memory = callRuntimeAt("mero_create_generator", builder.getPtrTy(), {size}, function.span);
     llvm::Value *frame = builder.CreateIntrinsic(llvm::Intrinsic::coro_begin, {}, {identity, memory});
 
     Type type = function.generatorType;
-    llvm::Value *object = callRuntimeAt("trust_create_generator", builder.getPtrTy(),
+    llvm::Value *object = callRuntimeAt("mero_create_generator", builder.getPtrTy(),
                                         {builder.getInt64(objectSize(type))}, function.span);
     builder.CreateMemSet(object, builder.getInt8(0), objectSize(type), llvm::Align(8));
     emitConstruct(*type.shape->declaration, object, {}, 0);
@@ -1353,7 +1353,7 @@ private:
 
     builder.SetInsertPoint(generator->cleanupBlock);
     llvm::Value *released = builder.CreateIntrinsic(llvm::Intrinsic::coro_free, {}, {identity, frame});
-    callRuntimeAt("trust_free_object", builder.getVoidTy(), {released}, function.span);
+    callRuntimeAt("mero_free_object", builder.getVoidTy(), {released}, function.span);
     builder.CreateBr(generator->suspendBlock);
 
     builder.SetInsertPoint(generator->suspendBlock);
@@ -1380,7 +1380,7 @@ private:
 
   llvm::Value *allocatePromise(Type type, Span span) {
     llvm::Value *object =
-        callRuntimeAt("trust_create_promise", builder.getPtrTy(), {builder.getInt64(objectSize(type))}, span);
+        callRuntimeAt("mero_create_promise", builder.getPtrTy(), {builder.getInt64(objectSize(type))}, span);
     builder.CreateMemSet(object, builder.getInt8(0), objectSize(type), llvm::Align(8));
     return object;
   }
@@ -1392,7 +1392,7 @@ private:
         llvm::Value *box = builder.CreateLoad(builder.getPtrTy(), slot.address);
         llvm::Value *kept = createTemporary(builder.getPtrTy(), "kept");
         builder.CreateStore(box, kept);
-        callRuntime("trust_retain_box", builder.getVoidTy(), {box});
+        callRuntime("mero_retain_box", builder.getVoidTy(), {box});
         slot.address = kept;
         Cleanup cleanup;
         cleanup.span = function.span;
@@ -1412,13 +1412,13 @@ private:
     llvm::Value *identity = builder.CreateIntrinsic(llvm::Intrinsic::coro_id, {},
                                                     {builder.getInt32(16), nothing, nothing, nothing});
     llvm::Value *size = builder.CreateIntrinsic(llvm::Intrinsic::coro_size, {builder.getInt64Ty()}, {});
-    llvm::Value *memory = callRuntimeAt("trust_create_frame", builder.getPtrTy(), {size}, function.span);
+    llvm::Value *memory = callRuntimeAt("mero_create_frame", builder.getPtrTy(), {size}, function.span);
     llvm::Value *frame = builder.CreateIntrinsic(llvm::Intrinsic::coro_begin, {}, {identity, memory});
 
     Type type = function.generatorType;
     llvm::Value *object = allocatePromise(type, function.span);
     generator = GeneratorState{object, type, createBlock("final"), createBlock("cleanup"), createBlock("suspend"), true};
-    callRuntime("trust_begin_task", builder.getVoidTy(), {taskOf(object, type), frame});
+    callRuntime("mero_begin_task", builder.getVoidTy(), {taskOf(object, type), frame});
     enterFrame();
     keepCaptures(function);
     emitParameters(function, lowered);
@@ -1430,16 +1430,16 @@ private:
     builder.SetInsertPoint(generator->finalBlock);
     llvm::Value *failure = builder.CreateLoad(builder.getPtrTy(), generatorField("failure"));
     llvm::Value *isForgotten =
-        callRuntime("trust_finish_task", builder.getInt32Ty(), {taskOf(object, type), failure});
+        callRuntime("mero_finish_task", builder.getInt32Ty(), {taskOf(object, type), failure});
     llvm::BasicBlock *forgetBlock = createBlock("forget");
     builder.CreateCondBr(builder.CreateICmpNE(isForgotten, builder.getInt32(0)), forgetBlock, generator->cleanupBlock);
     builder.SetInsertPoint(forgetBlock);
-    callRuntimeAt("trust_free_promise", builder.getVoidTy(), {object}, function.span);
+    callRuntimeAt("mero_free_promise", builder.getVoidTy(), {object}, function.span);
     builder.CreateBr(generator->cleanupBlock);
 
     builder.SetInsertPoint(generator->cleanupBlock);
     llvm::Value *released = builder.CreateIntrinsic(llvm::Intrinsic::coro_free, {}, {identity, frame});
-    callRuntime("trust_free_frame", builder.getVoidTy(), {released});
+    callRuntime("mero_free_frame", builder.getVoidTy(), {released});
     builder.CreateBr(generator->suspendBlock);
 
     builder.SetInsertPoint(generator->suspendBlock);
@@ -1450,7 +1450,7 @@ private:
 
   llvm::Value *placePromise(llvm::Value *promise, const Expression &call) {
     if (isDebug() && promise != nullptr && isPromise(call.type)) {
-      callRuntimeAt("trust_place_promise", builder.getVoidTy(), {promise}, call.span);
+      callRuntimeAt("mero_place_promise", builder.getVoidTy(), {promise}, call.span);
     }
     return promise;
   }
@@ -1465,12 +1465,12 @@ private:
     delayedCall = outerDelay;
     Finishers finishers = std::exchange(delayedFinishers, std::move(outerFinishers));
     if (isDebug()) {
-      callRuntimeAt("trust_check_promise", builder.getVoidTy(), {promise}, span);
+      callRuntimeAt("mero_check_promise", builder.getVoidTy(), {promise}, span);
     }
     llvm::Value *task = taskOf(promise, type);
     if (generator) {
       llvm::Value *isLibrary = builder.getInt32(program.isLibrary(span.file));
-      llvm::Value *isReady = callRuntimeAt("trust_await_task", builder.getInt32Ty(), {task, isLibrary}, span);
+      llvm::Value *isReady = callRuntimeAt("mero_await_task", builder.getInt32Ty(), {task, isLibrary}, span);
       llvm::BasicBlock *waitBlock = createBlock("wait");
       llvm::BasicBlock *readyBlock = createBlock("ready");
       builder.CreateCondBr(builder.CreateICmpNE(isReady, builder.getInt32(0)), readyBlock, waitBlock);
@@ -1479,7 +1479,7 @@ private:
       builder.CreateBr(readyBlock);
       builder.SetInsertPoint(readyBlock);
     } else {
-      callRuntimeAt("trust_run_task", builder.getVoidTy(), {task}, span);
+      callRuntimeAt("mero_run_task", builder.getVoidTy(), {task}, span);
     }
     Type result = type.shape->arguments[0];
     Type stored = unionOf({result, Type::Undefined});
@@ -1561,7 +1561,7 @@ private:
     for (const char *name : {"%line", "%column"}) {
       arguments.push_back(emitLoad(fieldAddress(error, type, name), Type::Number32, fieldTag));
     }
-    callRuntime("trust_uncaught", builder.getVoidTy(), arguments);
+    callRuntime("mero_uncaught", builder.getVoidTy(), arguments);
     builder.CreateUnreachable();
   }
 
@@ -1689,7 +1689,7 @@ private:
   }
 
   static std::string symbolName(const FunctionStatement &function) {
-    std::string name = "trust.";
+    std::string name = "mero.";
     if (function.owner != nullptr) {
       name += function.owner->name + ".";
     }
@@ -1750,7 +1750,7 @@ private:
 
   llvm::Value *createBox(Type type, Span span) {
     uint64_t size = module.getDataLayout().getTypeAllocSize(boxType(type)).getFixedValue();
-    return callRuntimeAt("trust_create_box", builder.getPtrTy(), {builder.getInt64(size)}, span);
+    return callRuntimeAt("mero_create_box", builder.getPtrTy(), {builder.getInt64(size)}, span);
   }
 
   llvm::Value *boxValue(llvm::Value *box, Type type) {
@@ -1819,7 +1819,7 @@ private:
   }
 
   static std::string nativeName(const std::string &name) {
-    std::string result = "trust_";
+    std::string result = "mero_";
     for (char character : name) {
       if (std::isupper(static_cast<unsigned char>(character))) {
         result += '_';
@@ -1932,12 +1932,12 @@ private:
     if (!isEntry) {
       return nullptr;
     }
-    return callRuntimeAt("trust_enter_library", builder.getInt64Ty(), {}, span);
+    return callRuntimeAt("mero_enter_library", builder.getInt64Ty(), {}, span);
   }
 
   void leaveLibrary(llvm::Value *previous) {
     if (previous != nullptr) {
-      callRuntime("trust_leave_library", builder.getVoidTy(), {previous});
+      callRuntime("mero_leave_library", builder.getVoidTy(), {previous});
     }
   }
 
@@ -2190,7 +2190,7 @@ private:
     uint32_t startFlags = isDebug();
     if (program.isLibraryBuild) {
       linkage = llvm::GlobalValue::InternalLinkage;
-      name = "trust.initialize";
+      name = "mero.initialize";
       startFlags |= 2;
     }
 #ifndef __EMSCRIPTEN__
@@ -2209,7 +2209,7 @@ private:
       openFrame("");
     }
     if (!parameters.empty()) {
-      callRuntime("trust_keep_arguments", builder.getVoidTy(), {main->getArg(0), main->getArg(1)});
+      callRuntime("mero_keep_arguments", builder.getVoidTy(), {main->getArg(0), main->getArg(1)});
     }
     std::vector<llvm::Constant *> paths;
     std::vector<llvm::Constant *> lines;
@@ -2217,12 +2217,12 @@ private:
       paths.push_back(builder.CreateGlobalString(options.sources[index].path, "source"));
       lines.push_back(builder.getInt32(static_cast<uint32_t>(firstLines[index])));
     }
-    callRuntime("trust_start", builder.getVoidTy(),
-                {builder.getInt32(startFlags), createTable(paths, builder.getPtrTy(), "trust.paths"),
-                 createTable(lines, builder.getInt32Ty(), "trust.lines"),
+    callRuntime("mero_start", builder.getVoidTy(),
+                {builder.getInt32(startFlags), createTable(paths, builder.getPtrTy(), "mero.paths"),
+                 createTable(lines, builder.getInt32Ty(), "mero.lines"),
                  builder.getInt32(static_cast<uint32_t>(paths.size()))});
     if (program.promise != nullptr) {
-      callRuntime("trust_start_tasks", builder.getVoidTy(), {createResumer(), createReporter()});
+      callRuntime("mero_start_tasks", builder.getVoidTy(), {createResumer(), createReporter()});
     }
     enterFrame();
     scopes.emplace_back();
@@ -2237,7 +2237,7 @@ private:
       }
     }
     if (program.promise != nullptr) {
-      callRuntime("trust_finish_loop", builder.getInt32Ty(), {});
+      callRuntime("mero_finish_loop", builder.getInt32Ty(), {});
     }
     if (program.isLibraryBuild) {
       scopes.pop_back();
@@ -2249,7 +2249,7 @@ private:
     }
     emitCleanups(0);
     scopes.pop_back();
-    callRuntime("trust_finish", builder.getVoidTy(), {});
+    callRuntime("mero_finish", builder.getVoidTy(), {});
     builder.CreateRet(builder.getInt32(0));
     closeFunction();
   }
@@ -2429,7 +2429,7 @@ private:
           emitFree(emitLoad(cleanup.address, cleanup.type), cleanup.type, cleanup.span);
         } else {
           llvm::Value *box = builder.CreateLoad(builder.getPtrTy(), cleanup.address);
-          callRuntimeAt("trust_release_box", builder.getVoidTy(), {box}, cleanup.span);
+          callRuntimeAt("mero_release_box", builder.getVoidTy(), {box}, cleanup.span);
         }
       }
     }
@@ -2529,7 +2529,7 @@ private:
       return builder.CreateLoad(builder.getInt64Ty(), storage);
     }
     if (type == Type::String) {
-      return callRuntime("trust_hash_text", builder.getInt64Ty(),
+      return callRuntime("mero_hash_text", builder.getInt64Ty(),
                          {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)});
     }
     if (type == Type::Number || type == Type::Float32) {
@@ -2613,7 +2613,7 @@ private:
     llvm::Value *local = declareLocal(*statement.variable, statement.nameSpan);
     if (isText) {
       llvm::Value *start = builder.CreateInBoundsGEP(builder.getInt8Ty(), elements.data, index);
-      llvm::Value *width = callRuntime("trust_character_length", builder.getInt64Ty(),
+      llvm::Value *width = callRuntime("mero_character_length", builder.getInt64Ty(),
                                        {start, builder.CreateSub(elements.length, index)});
       builder.CreateStore(width, step);
       builder.CreateStore(createPair(start, width), local);
@@ -2679,7 +2679,7 @@ private:
 
   void emitLiveCheck(llvm::Value *memory, Span span) {
     if (isDebug() && !llvm::isa<llvm::Constant>(memory)) {
-      callRuntimeAt("trust_check_memory", builder.getVoidTy(), {memory}, span);
+      callRuntimeAt("mero_check_memory", builder.getVoidTy(), {memory}, span);
     }
   }
 
@@ -2719,7 +2719,7 @@ private:
       return;
     }
     emitGuard(builder.CreateICmpULT(index, length),
-              [&]() { callRuntimeAt("trust_panic_bounds", builder.getVoidTy(), {index, length}, span); });
+              [&]() { callRuntimeAt("mero_panic_bounds", builder.getVoidTy(), {index, length}, span); });
   }
 
   Place emitPlace(const Expression &target) {
@@ -2859,7 +2859,7 @@ private:
       result = createTemporary(lowerType(array.type), "literal");
       data = result;
     } else {
-      result = callArrayRuntime("trust_create_array",
+      result = callArrayRuntime("mero_create_array",
                                 {builder.getInt64(values.size()), builder.getInt64(sizeOf(element))}, array.span);
       if (values.empty()) {
         return result;
@@ -2884,9 +2884,9 @@ private:
     llvm::BasicBlock *readyBlock = createBlock("patternready");
     builder.CreateCondBr(builder.CreateIsNull(known), createBlockStart, readyBlock);
     builder.SetInsertPoint(createBlockStart);
-    llvm::Value *previous = callRuntime("trust_enter_permanent", builder.getPtrTy(), {});
+    llvm::Value *previous = callRuntime("mero_enter_permanent", builder.getPtrTy(), {});
     builder.CreateStore(emitNewObject(expression), slot);
-    callRuntime("trust_leave_permanent", builder.getVoidTy(), {previous});
+    callRuntime("mero_leave_permanent", builder.getVoidTy(), {previous});
     builder.CreateBr(readyBlock);
     builder.SetInsertPoint(readyBlock);
     llvm::Value *object = builder.CreateLoad(builder.getPtrTy(), slot);
@@ -2907,7 +2907,7 @@ private:
       if (!expression.arguments.empty()) {
         count = emitPosition(*expression.arguments[0], "a count");
       }
-      return callRuntimeAt("trust_create_pointer", builder.getPtrTy(),
+      return callRuntimeAt("mero_create_pointer", builder.getPtrTy(),
                            {count, builder.getInt64(sizeOf(*expression.type.element))}, expression.span);
     }
     if (expression.type.kind == TypeKind::FixedArray) {
@@ -2917,7 +2917,7 @@ private:
       return result;
     }
     llvm::Value *length = emitPosition(*expression.arguments[0], "a length");
-    return callArrayRuntime("trust_new_array", {length, builder.getInt64(sizeOf(*expression.type.element))},
+    return callArrayRuntime("mero_new_array", {length, builder.getInt64(sizeOf(*expression.type.element))},
                             expression.span);
   }
 
@@ -3054,7 +3054,7 @@ private:
       storePart(parts[index], builder.CreateConstInBoundsGEP1_64(partType, storageAddress, index));
     }
     llvm::Value *result =
-        callRuntimeAt("trust_join", stringType, {storageAddress, builder.getInt64(parts.size())}, span);
+        callRuntimeAt("mero_join", stringType, {storageAddress, builder.getInt64(parts.size())}, span);
     releaseTemporaries(parts);
     return result;
   }
@@ -3077,18 +3077,18 @@ private:
       return;
     }
     if (type == Type::String) {
-      callRuntimeAt("trust_free_string", builder.getVoidTy(),
+      callRuntimeAt("mero_free_string", builder.getVoidTy(),
                     {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)}, span);
     } else if (type == Type::Allocator) {
-      callRuntimeAt("trust_free_arena", builder.getVoidTy(), {value}, span);
+      callRuntimeAt("mero_free_arena", builder.getVoidTy(), {value}, span);
     } else if (type.kind == TypeKind::Function) {
-      callRuntimeAt("trust_free_closure", builder.getVoidTy(), {builder.CreateExtractValue(value, 1)}, span);
+      callRuntimeAt("mero_free_closure", builder.getVoidTy(), {builder.CreateExtractValue(value, 1)}, span);
     } else if (type.kind == TypeKind::Pointer) {
-      callRuntimeAt("trust_free_object", builder.getVoidTy(), {value}, span);
+      callRuntimeAt("mero_free_object", builder.getVoidTy(), {value}, span);
     } else if (type.kind == TypeKind::Object) {
       emitFreeObject(value, type, span);
     } else {
-      callRuntimeAt("trust_free_array", builder.getVoidTy(), {value}, span);
+      callRuntimeAt("mero_free_array", builder.getVoidTy(), {value}, span);
     }
   }
 
@@ -3116,7 +3116,7 @@ private:
       llvm::Value *isFull = builder.CreateICmpEQ(length, loadHeader(array, CapacityField));
       builder.CreateCondBr(isFull, growBlock, readyBlock, llvm::MDBuilder(context).createUnlikelyBranchWeights());
       builder.SetInsertPoint(growBlock);
-      callRuntimeAt("trust_grow_array", builder.getVoidTy(), {array, builder.getInt64(sizeOf(element))}, call.span);
+      callRuntimeAt("mero_grow_array", builder.getVoidTy(), {array, builder.getInt64(sizeOf(element))}, call.span);
       jumpTo(readyBlock);
       llvm::Value *address = builder.CreateInBoundsGEP(lowerType(element), loadHeader(array, DataField), length);
       emitStore(value, address, element, elementTag);
@@ -3168,7 +3168,7 @@ private:
       return emitPop(call);
     }
     if (call.builtin == Builtin::ParkTask) {
-      callRuntime("trust_park_task", builder.getVoidTy(), {});
+      callRuntime("mero_park_task", builder.getVoidTy(), {});
       emitSuspend(false);
       return nullptr;
     }
@@ -3177,10 +3177,10 @@ private:
     llvm::Type *pointer = builder.getPtrTy();
     llvm::Type *wide = builder.getInt64Ty();
     if (call.builtin == Builtin::CreateArena) {
-      return callRuntimeAt("trust_create_arena", pointer, {}, call.span);
+      return callRuntimeAt("mero_create_arena", pointer, {}, call.span);
     }
     if (call.builtin == Builtin::GetAllocator) {
-      return callRuntime("trust_get_allocator", pointer, {});
+      return callRuntime("mero_get_allocator", pointer, {});
     }
     llvm::Value *first = emitExpression(*arguments[0]);
     Type type = arguments[0]->type;
@@ -3194,12 +3194,12 @@ private:
     if (call.builtin == Builtin::ErrorPlace) {
       llvm::Value *error = emitExpression(*call.arguments[0]);
       Type type = objectOf(program.errorClass->shape);
-      return callRuntime("trust_error_place", stringType,
+      return callRuntime("mero_error_place", stringType,
                          {emitLoad(fieldAddress(error, type, "%line"), Type::Number32, fieldTag),
                           emitLoad(fieldAddress(error, type, "%column"), Type::Number32, fieldTag)});
     }
     if (call.builtin == Builtin::CopyErrorText) {
-      return callRuntimeAt("trust_copy_error_text", stringType,
+      return callRuntimeAt("mero_copy_error_text", stringType,
                            {builder.CreateExtractValue(first, 0), builder.CreateExtractValue(first, 1)}, call.span);
     }
     if (call.builtin == Builtin::HashValue) {
@@ -3222,10 +3222,10 @@ private:
       return emitSame(first, emitExpression(*arguments[1]), type, call.span);
     }
     if (call.builtin == Builtin::ResetArena) {
-      return callRuntimeAt("trust_reset_arena", nothing, {first}, call.span);
+      return callRuntimeAt("mero_reset_arena", nothing, {first}, call.span);
     }
     if (call.builtin == Builtin::SetAllocator) {
-      return callRuntimeAt("trust_set_allocator", pointer, {first}, call.span);
+      return callRuntimeAt("mero_set_allocator", pointer, {first}, call.span);
     }
 
     std::vector<llvm::Value *> values;
@@ -3267,25 +3267,25 @@ private:
         values.push_back(builder.getInt64(static_cast<uint64_t>(std::numeric_limits<int64_t>::max())));
       }
       operands.insert(operands.end(), values.begin(), values.end());
-      return callRuntime("trust_view", stringType, operands);
+      return callRuntime("mero_view", stringType, operands);
     }
     case Builtin::Trim:
-      return callRuntime("trust_trim", stringType, operands);
+      return callRuntime("mero_trim", stringType, operands);
     case Builtin::ToNumber:
-      return callRuntime("trust_parse_number", builder.getDoubleTy(), operands);
+      return callRuntime("mero_parse_number", builder.getDoubleTy(), operands);
     case Builtin::Split:
       operands.insert(operands.end(), values.begin(), values.end());
-      return callArrayRuntime("trust_split", operands, call.span);
+      return callArrayRuntime("mero_split", operands, call.span);
     case Builtin::Replace:
       operands.insert(operands.end(), values.begin(), values.end());
-      return callRuntimeAt("trust_replace", stringType, operands, call.span);
+      return callRuntimeAt("mero_replace", stringType, operands, call.span);
     case Builtin::IndexOf:
     case Builtin::Includes: {
       if (values.size() == 2) {
         values.push_back(builder.getInt64(0));
       }
       operands.insert(operands.end(), values.begin(), values.end());
-      llvm::Value *position = callRuntime("trust_index_of", wide, operands);
+      llvm::Value *position = callRuntime("mero_index_of", wide, operands);
       if (call.builtin == Builtin::Includes) {
         return builder.CreateICmpSGE(position, builder.getInt64(0));
       }
@@ -3293,9 +3293,9 @@ private:
     }
     case Builtin::StartsWith:
     case Builtin::EndsWith: {
-      std::string name = "trust_starts_with";
+      std::string name = "mero_starts_with";
       if (call.builtin == Builtin::EndsWith) {
-        name = "trust_ends_with";
+        name = "mero_ends_with";
       }
       operands.insert(operands.end(), values.begin(), values.end());
       return builder.CreateICmpNE(callRuntime(name, builder.getInt32Ty(), operands), builder.getInt32(0));
@@ -3308,7 +3308,7 @@ private:
       operands.push_back(builder.getInt32(static_cast<uint32_t>(partKind(*type.element))));
       operands.push_back(builder.getInt32(static_cast<uint32_t>(sizeOf(*type.element))));
       operands.insert(operands.end(), values.begin(), values.end());
-      return callRuntimeAt("trust_join_array", stringType, operands, call.span);
+      return callRuntimeAt("mero_join_array", stringType, operands, call.span);
     }
     default:
       throw std::runtime_error("internal compiler error: unexpected built-in function");
@@ -3436,7 +3436,7 @@ private:
       emitStore(emitLoad(boxValue(previous, variable->type), variable->type), boxValue(next, variable->type),
                 variable->type);
       builder.CreateStore(next, address);
-      callRuntimeAt("trust_release_box", builder.getVoidTy(), {previous}, declarator.span);
+      callRuntimeAt("mero_release_box", builder.getVoidTy(), {previous}, declarator.span);
     }
   }
 
@@ -3478,7 +3478,7 @@ private:
 
   void emitCheck(llvm::Value *isValid, const std::string &message, Span span) {
     emitGuard(isValid, [&]() {
-      callRuntimeAt("trust_panic", builder.getVoidTy(), {builder.CreateGlobalString(message)}, span);
+      callRuntimeAt("mero_panic", builder.getVoidTy(), {builder.CreateGlobalString(message)}, span);
     });
   }
 
@@ -3700,7 +3700,7 @@ private:
     llvm::Value *small = builder.CreateTrunc(builder.CreateFPToSI(value, builder.getInt64Ty()), builder.getInt32Ty());
     builder.CreateBr(doneBlock);
     builder.SetInsertPoint(largeBlock);
-    llvm::Value *large = callRuntime("trust_to_int32", builder.getInt32Ty(), {value});
+    llvm::Value *large = callRuntime("mero_to_int32", builder.getInt32Ty(), {value});
     builder.CreateBr(doneBlock);
     builder.SetInsertPoint(doneBlock);
     llvm::PHINode *result = builder.CreatePHI(builder.getInt32Ty(), 2);
@@ -3752,7 +3752,7 @@ private:
     if (operation == BinaryOperator::NotEqual) {
       return builder.CreateNot(emitTextEqual(left, right));
     }
-    llvm::Value *order = callRuntime("trust_string_compare", builder.getInt32Ty(),
+    llvm::Value *order = callRuntime("mero_string_compare", builder.getInt32Ty(),
                                      {builder.CreateExtractValue(left, 0), builder.CreateExtractValue(left, 1),
                                       builder.CreateExtractValue(right, 0), builder.CreateExtractValue(right, 1)});
     return emitComparison(operation, Type::Number32, order, builder.getInt32(0), span);
@@ -3903,7 +3903,7 @@ private:
     case BinaryOperator::Power: {
       llvm::Type *original = left->getType();
       llvm::Type *wide = builder.getDoubleTy();
-      llvm::FunctionCallee power = runtimeFunction("trust_power", wide, {wide, wide});
+      llvm::FunctionCallee power = runtimeFunction("mero_power", wide, {wide, wide});
       llvm::Value *result =
           builder.CreateCall(power, {builder.CreateFPCast(left, wide), builder.CreateFPCast(right, wide)});
       return builder.CreateFPCast(result, original);
@@ -4141,16 +4141,16 @@ private:
 
   llvm::Value *allocateObject(Type type, Span span) {
     if (isGeneral(type)) {
-      return callRuntimeAt("trust_create_promise", builder.getPtrTy(), {builder.getInt64(objectSize(type))}, span);
+      return callRuntimeAt("mero_create_promise", builder.getPtrTy(), {builder.getInt64(objectSize(type))}, span);
     }
     if (isError(type)) {
-      return callRuntimeAt("trust_create_error", builder.getPtrTy(), {builder.getInt64(objectSize(type))}, span);
+      return callRuntimeAt("mero_create_error", builder.getPtrTy(), {builder.getInt64(objectSize(type))}, span);
     }
     std::vector<llvm::Type *> types = {builder.getInt64Ty(), builder.getInt32Ty(), builder.getInt32Ty()};
-    llvm::FunctionCallee callee = runtimeFunction("trust_create_object", builder.getPtrTy(), types);
+    llvm::FunctionCallee callee = runtimeFunction("mero_create_object", builder.getPtrTy(), types);
     auto *function = llvm::cast<llvm::Function>(callee.getCallee());
     if (!function->hasFnAttribute("alloc-family")) {
-      function->addFnAttr("alloc-family", "trust");
+      function->addFnAttr("alloc-family", "mero");
       function->addFnAttr(llvm::Attribute::getWithAllocKind(context, llvm::AllocFnKind::Alloc |
                                                                          llvm::AllocFnKind::Uninitialized));
       function->addFnAttr(llvm::Attribute::getWithAllocSizeArgs(context, 0, std::nullopt));
@@ -4165,18 +4165,18 @@ private:
 
   void releaseObject(llvm::Value *object, Type type, Span span) {
     if (isGeneral(type)) {
-      callRuntimeAt("trust_free_promise", builder.getVoidTy(), {object}, span);
+      callRuntimeAt("mero_free_promise", builder.getVoidTy(), {object}, span);
       return;
     }
     if (isError(type)) {
-      callRuntimeAt("trust_free_error", builder.getVoidTy(), {object}, span);
+      callRuntimeAt("mero_free_error", builder.getVoidTy(), {object}, span);
       return;
     }
     std::vector<llvm::Type *> types = {builder.getPtrTy(), builder.getInt32Ty(), builder.getInt32Ty()};
-    llvm::FunctionCallee callee = runtimeFunction("trust_free_object", builder.getVoidTy(), types);
+    llvm::FunctionCallee callee = runtimeFunction("mero_free_object", builder.getVoidTy(), types);
     auto *function = llvm::cast<llvm::Function>(callee.getCallee());
     if (!function->hasFnAttribute("alloc-family")) {
-      function->addFnAttr("alloc-family", "trust");
+      function->addFnAttr("alloc-family", "mero");
       function->addFnAttr(llvm::Attribute::get(context, llvm::Attribute::AllocKind,
                                                static_cast<uint64_t>(llvm::AllocFnKind::Free)));
       function->addParamAttr(0, llvm::Attribute::AllocatedPointer);
@@ -4201,7 +4201,7 @@ private:
       object = builder.CreateExtractValue(value, 0);
     }
     if (isDebug()) {
-      callRuntimeAt("trust_check_owned", builder.getVoidTy(), {object}, span);
+      callRuntimeAt("mero_check_owned", builder.getVoidTy(), {object}, span);
     }
     if (isDynamic(type)) {
       emitDisposeSlot(object, builder.CreateExtractValue(value, 1));
@@ -4216,7 +4216,7 @@ private:
     }
     if (isError(type)) {
       llvm::Value *message = emitLoad(fieldAddress(object, type, "message"), Type::String, fieldTag);
-      callRuntimeAt("trust_free_error_text", builder.getVoidTy(),
+      callRuntimeAt("mero_free_error_text", builder.getVoidTy(),
                     {builder.CreateExtractValue(message, 0), builder.CreateExtractValue(message, 1)}, span);
     }
     releaseObject(object, type, span);
@@ -4283,7 +4283,7 @@ private:
         slots.push_back(functions.at(method));
       }
     }
-    return classTables[&declaration] = createTable(slots, "trust.table." + declaration.name);
+    return classTables[&declaration] = createTable(slots, "mero.table." + declaration.name);
   }
 
   template <typename Emit>
@@ -4314,7 +4314,7 @@ private:
 
   llvm::Function *createResumer() {
     llvm::FunctionType *type = llvm::FunctionType::get(builder.getVoidTy(), {builder.getPtrTy()}, false);
-    return createThunk(type, "trust.resume", [&](std::vector<llvm::Value *> arguments) -> llvm::Value * {
+    return createThunk(type, "mero.resume", [&](std::vector<llvm::Value *> arguments) -> llvm::Value * {
       builder.CreateIntrinsic(llvm::Intrinsic::coro_resume, {}, {arguments[0]});
       return nullptr;
     });
@@ -4322,7 +4322,7 @@ private:
 
   llvm::Function *createReporter() {
     llvm::FunctionType *type = llvm::FunctionType::get(builder.getVoidTy(), {builder.getPtrTy()}, false);
-    return createThunk(type, "trust.report", [&](std::vector<llvm::Value *> arguments) -> llvm::Value * {
+    return createThunk(type, "mero.report", [&](std::vector<llvm::Value *> arguments) -> llvm::Value * {
       emitUncaught(arguments[0]);
       startUnreachableBlock();
       return nullptr;
@@ -4373,7 +4373,7 @@ private:
     if (known != memberThunks.end()) {
       return known->second;
     }
-    std::string name = "trust.thunk." + member.name;
+    std::string name = "mero.thunk." + member.name;
     llvm::Function *thunk = nullptr;
     if (member.method != nullptr) {
       const FunctionStatement &method = *member.method;
@@ -4434,7 +4434,7 @@ private:
     types.insert(types.end(), target->upcasts.size(), builder.getPtrTy());
     llvm::StructType *type = tableType(types);
     auto *table = new llvm::GlobalVariable(module, type, true, llvm::GlobalValue::InternalLinkage, nullptr,
-                                           "trust.interface");
+                                           "mero.interface");
     table->setAlignment(llvm::Align(8));
     interfaceTables[{target, source}] = table;
 
@@ -4463,11 +4463,11 @@ private:
   }
 
   llvm::Function *familyDisposer() {
-    if (llvm::Function *known = module.getFunction("trust.dispose")) {
+    if (llvm::Function *known = module.getFunction("mero.dispose")) {
       return known;
     }
     auto *type = llvm::FunctionType::get(builder.getVoidTy(), {builder.getPtrTy()}, false);
-    return createThunk(type, "trust.dispose", [&](std::vector<llvm::Value *> arguments) -> llvm::Value * {
+    return createThunk(type, "mero.dispose", [&](std::vector<llvm::Value *> arguments) -> llvm::Value * {
       emitDisposeSlot(arguments[0], loadClassTable(arguments[0]));
       return nullptr;
     });
@@ -4608,8 +4608,8 @@ private:
       llvm::Value *line = lineOf(expression.span);
       llvm::Value *column = builder.getInt32(static_cast<uint32_t>(expression.span.column));
       if (program.isLibrary(expression.span.file)) {
-        line = callRuntime("trust_error_line", builder.getInt32Ty(), {line});
-        column = callRuntime("trust_error_column", builder.getInt32Ty(), {column});
+        line = callRuntime("mero_error_line", builder.getInt32Ty(), {line});
+        column = callRuntime("mero_error_column", builder.getInt32Ty(), {column});
       }
       emitStore(line, fieldAddress(object, expression.type, "%line"), Type::Number32, fieldTag);
       emitStore(column, fieldAddress(object, expression.type, "%column"), Type::Number32, fieldTag);
@@ -4661,10 +4661,10 @@ private:
     }
     llvm::Value *environment = nullptr;
     if (!isCallback) {
-      environment = callRuntimeAt("trust_create_closure", builder.getPtrTy(),
+      environment = callRuntimeAt("mero_create_closure", builder.getPtrTy(),
                                   {builder.getInt64(size), builder.getInt64(boxes)}, span);
     } else if (isDebug()) {
-      environment = callRuntimeAt("trust_create_callback", builder.getPtrTy(), {builder.getInt64(size)}, span);
+      environment = callRuntimeAt("mero_create_callback", builder.getPtrTy(), {builder.getInt64(size)}, span);
     } else {
       environment = createTemporary(type, "environment");
     }
@@ -4676,7 +4676,7 @@ private:
         llvm::Value *box = builder.CreateLoad(builder.getPtrTy(), slots.at(variable).address);
         if (!isCallback) {
           if (program.usesThreads) {
-            callRuntime("trust_retain_box", builder.getVoidTy(), {box});
+            callRuntime("mero_retain_box", builder.getVoidTy(), {box});
           } else {
             llvm::Value *count = builder.CreateLoad(builder.getInt64Ty(), box);
             builder.CreateStore(builder.CreateAdd(count, builder.getInt64(1)), box);
@@ -4694,13 +4694,13 @@ private:
 
   void endCallback(const FunctionStatement &function, llvm::Value *environment, Span span) {
     if (isDebug() && !function.captures.empty() && environment != currentEnvironment) {
-      callRuntimeAt("trust_end_callback", builder.getVoidTy(), {environment}, span);
+      callRuntimeAt("mero_end_callback", builder.getVoidTy(), {environment}, span);
     }
   }
 
   void checkClosure(llvm::Value *environment, Span span) {
     if (isDebug() && !llvm::isa<llvm::Constant>(environment)) {
-      callRuntimeAt("trust_check_closure", builder.getVoidTy(), {environment}, span);
+      callRuntimeAt("mero_check_closure", builder.getVoidTy(), {environment}, span);
     }
   }
 
@@ -4894,7 +4894,7 @@ private:
     llvm::Value *pointer = emitExpression(*call.arguments[0]);
     if (call.builtin == Builtin::PointerCopy) {
       llvm::Value *copy = callRuntimeAt(
-          "trust_create_text", builder.getPtrTy(),
+          "mero_create_text", builder.getPtrTy(),
           {builder.CreateExtractValue(pointer, 0), builder.CreateExtractValue(pointer, 1)}, call.span);
       if (ownsTemporary(*call.arguments[0])) {
         emitFree(pointer, Type::String, call.span);
@@ -4914,7 +4914,7 @@ private:
     if (call.builtin == Builtin::PointerView) {
       return createPair(pointer, count);
     }
-    return callRuntimeAt("trust_text_at", stringType, {pointer, count}, call.span);
+    return callRuntimeAt("mero_text_at", stringType, {pointer, count}, call.span);
   }
 
 #ifndef __EMSCRIPTEN__
@@ -4980,7 +4980,7 @@ private:
       types.push_back(lowerType(parameter));
     }
     auto *thunk = llvm::Function::Create(llvm::FunctionType::get(lowerType(signature.result), types, false),
-                                         llvm::GlobalValue::InternalLinkage, "trust.callback." + function.name, module);
+                                         llvm::GlobalValue::InternalLinkage, "mero.callback." + function.name, module);
     addExtensions(thunk, signature.parameters, signature.result);
     emitThunk(thunk, function, nullptr);
     return thunk;
@@ -5008,7 +5008,7 @@ private:
     llvm::IRBuilder<>::InsertPoint outerPoint = builder.saveIP();
     builder.SetInsertPoint(llvm::BasicBlock::Create(context, "entry", thunk));
     if (initializer != nullptr) {
-      callRuntime("trust_open_library", builder.getVoidTy(), {initializer});
+      callRuntime("mero_open_library", builder.getVoidTy(), {initializer});
     }
     std::vector<llvm::Value *> arguments;
     if (takesReceiver(function)) {
@@ -5064,9 +5064,9 @@ private:
     }
     if (argument.type == Type::String) {
       llvm::Value *text = callRuntimeAt(
-          "trust_open_text", builder.getPtrTy(),
+          "mero_open_text", builder.getPtrTy(),
           {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)}, argument.span);
-      addFinisher(finishers, [this, text]() { callRuntime("trust_close_text", builder.getVoidTy(), {text}); });
+      addFinisher(finishers, [this, text]() { callRuntime("mero_close_text", builder.getVoidTy(), {text}); });
       return text;
     }
     if (isSequence(argument.type)) {
@@ -5285,7 +5285,7 @@ private:
     emitCheck(builder.CreateICmpULE(total, builder.getInt64(static_cast<uint64_t>(maximumLength))),
               "this array is too long", array.span);
     llvm::Value *result =
-        callArrayRuntime("trust_create_array", {total, builder.getInt64(sizeOf(element))}, array.span);
+        callArrayRuntime("mero_create_array", {total, builder.getInt64(sizeOf(element))}, array.span);
     llvm::Value *data = loadHeader(result, DataField);
     llvm::Value *position = builder.getInt64(0);
     for (size_t index = 0; index < parts.size(); index++) {
@@ -5313,7 +5313,7 @@ private:
     llvm::Value *isFull = builder.CreateICmpEQ(length, loadHeader(array, CapacityField));
     builder.CreateCondBr(isFull, growBlock, readyBlock, llvm::MDBuilder(context).createUnlikelyBranchWeights());
     builder.SetInsertPoint(growBlock);
-    callRuntimeAt("trust_grow_array", builder.getVoidTy(), {array, builder.getInt64(sizeOf(element))}, span);
+    callRuntimeAt("mero_grow_array", builder.getVoidTy(), {array, builder.getInt64(sizeOf(element))}, span);
     jumpTo(readyBlock);
     llvm::Value *address = builder.CreateInBoundsGEP(lowerType(element), loadHeader(array, DataField), length);
     emitStore(value, address, element, elementTag);
@@ -5356,7 +5356,7 @@ private:
       if (call.builtin == Builtin::Map) {
         capacity = limit;
       }
-      created = callArrayRuntime("trust_create_array", {capacity, builder.getInt64(sizeOf(result))}, call.span);
+      created = callArrayRuntime("mero_create_array", {capacity, builder.getInt64(sizeOf(result))}, call.span);
       storeHeader(builder.getInt64(0), created, LengthField);
       holdValue(created, call.type, call.span);
     }
@@ -5471,7 +5471,7 @@ private:
     llvm::Type *wide = builder.getInt64Ty();
     llvm::Value *size = builder.getInt64(sizeOf(element));
     llvm::Value *bytes = builder.CreateMul(elements.length, size);
-    llvm::Value *buffer = callRuntimeAt("trust_create_buffer", pointer,
+    llvm::Value *buffer = callRuntimeAt("mero_create_buffer", pointer,
                                         {builder.CreateAdd(builder.CreateMul(bytes, builder.getInt64(2)),
                                                            builder.getInt64(1))},
                                         call.span);
@@ -5497,7 +5497,7 @@ private:
     }
     auto *sorterType = llvm::FunctionType::get(sorterResult, {pointer, wide, pointer, pointer, pointer}, false);
     llvm::Function *sorter =
-        createThunk(sorterType, "trust.sort", [&](const std::vector<llvm::Value *> &arguments) {
+        createThunk(sorterType, "mero.sort", [&](const std::vector<llvm::Value *> &arguments) {
           Callable inner = comparison;
           inner.code = nullptr;
           if (comparison.code != nullptr) {
@@ -5507,7 +5507,7 @@ private:
           return emitSorter(arguments[0], arguments[1], arguments[2], element, inner, call.arguments.size() > 1);
         }, throws);
     size_t mark = hold([this, &call, buffer, comparison]() {
-      callRuntime("trust_free_buffer", builder.getVoidTy(), {buffer});
+      callRuntime("mero_free_buffer", builder.getVoidTy(), {buffer});
       if (call.arguments.size() > 1) {
         endCallable(*call.arguments[1], comparison);
       }
@@ -5518,7 +5518,7 @@ private:
     Elements latest = emitElements(object, type, call.span);
     llvm::Value *count = builder.CreateBinaryIntrinsic(llvm::Intrinsic::umin, elements.length, latest.length);
     builder.CreateMemCpy(latest.data, alignment, sorted, alignment, builder.CreateMul(count, size));
-    callRuntime("trust_free_buffer", builder.getVoidTy(), {buffer});
+    callRuntime("mero_free_buffer", builder.getVoidTy(), {buffer});
     if (call.arguments.size() > 1) {
       endCallable(*call.arguments[1], comparison);
     }
@@ -5807,30 +5807,30 @@ private:
     }
     dropHolds(mark);
     if (program.usesThreads) {
-      callRuntime("trust_lock_output", builder.getVoidTy(), {});
+      callRuntime("mero_lock_output", builder.getVoidTy(), {});
     }
     if (call.isError) {
-      callRuntime("trust_print_error", builder.getVoidTy(), {});
+      callRuntime("mero_print_error", builder.getVoidTy(), {});
     }
     for (size_t index = 0; index < arguments.size(); index++) {
       if (index > 0) {
-        callRuntime("trust_print_space", builder.getVoidTy(), {});
+        callRuntime("mero_print_space", builder.getVoidTy(), {});
       }
       bool joined = isJoined(*call.arguments[index]);
       for (const Part &part : arguments[index]) {
         if (joined && (part.type == Type::Number || part.type == Type::Float32)) {
           llvm::Value *address = createTemporary(partType, "part");
           storePart(part, address);
-          callRuntime("trust_print_part", builder.getVoidTy(), {address});
+          callRuntime("mero_print_part", builder.getVoidTy(), {address});
         } else {
           emitPrint(part.value, part.type);
         }
       }
       releaseTemporaries(arguments[index]);
     }
-    llvm::Value *result = callRuntime("trust_print_newline", builder.getVoidTy(), {});
+    llvm::Value *result = callRuntime("mero_print_newline", builder.getVoidTy(), {});
     if (program.usesThreads) {
-      callRuntime("trust_unlock_output", builder.getVoidTy(), {});
+      callRuntime("mero_unlock_output", builder.getVoidTy(), {});
     }
     return result;
   }
@@ -5847,21 +5847,21 @@ private:
     llvm::Type *result = builder.getVoidTy();
     if (type == Type::String) {
       builder.CreateCall(
-          runtimeFunction("trust_print_string", result, {builder.getPtrTy(), builder.getInt64Ty()}),
+          runtimeFunction("mero_print_string", result, {builder.getPtrTy(), builder.getInt64Ty()}),
           {builder.CreateExtractValue(value, 0), builder.CreateExtractValue(value, 1)});
       return;
     }
-    std::string name = "trust_print_unsigned";
+    std::string name = "mero_print_unsigned";
     if (type == Type::Number) {
-      name = "trust_print_number";
+      name = "mero_print_number";
     } else if (type == Type::Float32) {
-      name = "trust_print_float32";
+      name = "mero_print_float32";
     } else if (type == Type::Boolean) {
-      name = "trust_print_boolean";
+      name = "mero_print_boolean";
       value = builder.CreateZExt(value, builder.getInt32Ty());
     } else {
       if (isSigned(type)) {
-        name = "trust_print_signed";
+        name = "mero_print_signed";
       }
       value = builder.CreateIntCast(value, builder.getInt64Ty(), isSigned(type));
     }

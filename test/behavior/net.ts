@@ -1,4 +1,4 @@
-import { Socket, connect, listen, lookup, openUdp } from "trust:net";
+import { Socket, connect, listen, lookup, openUdp } from "mero:net";
 
 async function echo(socket: Socket): Promise<void> {
   using connection = socket;

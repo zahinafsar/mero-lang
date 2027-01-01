@@ -1,5 +1,5 @@
 #write test.ts {
-import { Response, serve } from "trust:http";
+import { Response, serve } from "mero:http";
 const server = serve({ port: 0 }, async (request) => new Response("ok"));
 free(server);
 #}

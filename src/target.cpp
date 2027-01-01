@@ -3,7 +3,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 namespace {
 

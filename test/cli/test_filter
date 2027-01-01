@@ -1,5 +1,5 @@
-#write a.test.tr {
-import { expect, test } from "trust:test";
+#write a.test.mero {
+import { expect, test } from "mero:test";
 test("one", () => {
   expect(1).toBe(1);
 });
@@ -7,10 +7,10 @@ test("two", () => {
   expect(1).toBe(2);
 });
 #}
-#trust test --filter one
+#mero test --filter one
 #check exit 0
 #check stdout {
-a.test.tr
+a.test.mero
   ok    one
   1 passed, 0 failed
 

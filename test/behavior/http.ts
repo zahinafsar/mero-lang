@@ -1,6 +1,6 @@
-import { Request, Response, fetch, html, json, serve } from "trust:http";
-import { connect } from "trust:net";
-import { Mutex } from "trust:thread";
+import { Request, Response, fetch, html, json, serve } from "mero:http";
+import { connect } from "mero:net";
+import { Mutex } from "mero:thread";
 
 interface User {
   name: string;

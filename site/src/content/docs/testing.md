@@ -1,12 +1,12 @@
 ---
 title: Testing
-description: Write tests with trust:test and run them with trust test.
+description: Write tests with mero:test and run them with mero test.
 ---
 
-Tests sit in files that end in `.test.tr`. Import `test` and `expect` from `trust:test`:
+Tests sit in files that end in `.test.mero`. Import `test` and `expect` from `mero:test`:
 
 ```ts
-import { expect, test } from "trust:test";
+import { expect, test } from "mero:test";
 import { add, divide } from "./math";
 
 test("adds", () => {
@@ -22,15 +22,15 @@ test("divides", () => {
 Run every test below the current folder:
 
 ```sh
-trust test
+mero test
 ```
 
 ```text
-math.test.tr
+math.test.mero
   ok    adds
   FAIL  divides
         expected 3 but got 2
-        at math.test.tr:9:24
+        at math.test.mero:9:24
   1 passed, 1 failed
 
 0 of 1 test files passed
@@ -39,7 +39,7 @@ math.test.tr
 The command exits with 1 if anything fails. You can name files or folders, and run only the tests whose name contains a text:
 
 ```sh
-trust test src/math.test.tr --filter divides
+mero test src/math.test.mero --filter divides
 ```
 
 ## Checks

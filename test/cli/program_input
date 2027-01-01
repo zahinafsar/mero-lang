@@ -1,6 +1,6 @@
 #write main.ts {
-import { stdin, stdout } from "trust:io";
-import { args, exit, getEnv } from "trust:process";
+import { stdin, stdout } from "mero:io";
+import { args, exit, getEnv } from "mero:process";
 
 console.log(args.length, args.join("|"));
 let count = 0;
@@ -9,14 +9,14 @@ for (const line of stdin.lines()) {
   stdout.writeLine(`${count}: ${line}`);
 }
 console.error("problem", count);
-console.warn(getEnv("TRUST_SURELY_MISSING"));
+console.warn(getEnv("MERO_SURELY_MISSING"));
 exit(3);
 #}
 #stdin {
 first
 second
 #}
-#trust run main.ts -- a "b c" --release -o
+#mero run main.ts -- a "b c" --release -o
 #check exit 3
 #check stdout {
 4 a|b c|--release|-o
@@ -27,7 +27,7 @@ second
 problem 2
 undefined
 #}
-#trust build main.ts -o main
+#mero build main.ts -o main
 #run main -- x
 #check exit 3
 #check stdout {

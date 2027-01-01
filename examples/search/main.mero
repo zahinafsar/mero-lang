@@ -1,0 +1,112 @@
+import { isDirectory, openRead, readDirectory } from "mero:fs";
+import { stderr, stdout } from "mero:io";
+import { join } from "mero:path";
+import { args, exit } from "mero:process";
+import { Options, parseOptions, usage } from "./options";
+
+const red = "\x1b[31m";
+const purple = "\x1b[35m";
+const plain = "\x1b[0m";
+
+class Search {
+  matches: number32 = 0;
+  failures: number32 = 0;
+  private pattern: RegExp;
+  private onlyLists: boolean;
+  private hasColors: boolean;
+
+  constructor(options: Options) {
+    this.pattern = new RegExp(options.pattern, options.ignoresCase ? "gi" : "g");
+    this.onlyLists = options.onlyLists;
+    this.hasColors = stdout.isTerminal;
+  }
+
+  dispose(): void {
+    free(this.pattern);
+  }
+
+  visit(path: string): void {
+    try {
+      if (isDirectory(path)) {
+        this.visitFolder(path);
+      } else {
+        this.visitFile(path);
+      }
+    } catch (error) {
+      this.failures++;
+      stderr.writeLine(`search: ${error.message}`);
+    }
+  }
+
+  private visitFolder(path: string): void {
+    using listing = readDirectory(path);
+    for (const entry of listing.entries) {
+      if (entry.name.startsWith(".") || entry.isLink) {
+        continue;
+      }
+      using inner = join(path, entry.name);
+      this.visit(inner);
+    }
+  }
+
+  private visitFile(path: string): void {
+    using reader = openRead(path);
+    using lines = reader.lines();
+    let number: number32 = 0;
+    for (const line of lines) {
+      number++;
+      if (line.includes("\0")) {
+        return;
+      }
+      if (line.search(this.pattern) < 0) {
+        continue;
+      }
+      this.matches++;
+      if (this.onlyLists) {
+        stdout.writeLine(path);
+        return;
+      }
+      this.print(path, number, line);
+    }
+  }
+
+  private print(path: string, number: number32, line: string): void {
+    if (!this.hasColors) {
+      stdout.writeLine(`${path}:${number}: ${line}`);
+      return;
+    }
+    using shown = line.replace(this.pattern, (match) => `${red}${match}${plain}`);
+    stdout.writeLine(`${purple}${path}:${number}${plain}: ${shown}`);
+  }
+}
+
+function run(options: Options): number32 {
+  using search = new Search(options);
+  for (const path of options.paths) {
+    search.visit(path);
+  }
+  if (options.paths.length === 0) {
+    search.visit(".");
+  }
+  if (search.failures > 0) {
+    return 2;
+  }
+  if (search.matches === 0) {
+    return 1;
+  }
+  return 0;
+}
+
+let code: number32 = 2;
+try {
+  using options = parseOptions(args);
+  if (options.showsHelp) {
+    stdout.write(usage);
+    code = 0;
+  } else {
+    code = run(options);
+  }
+} catch (error) {
+  stderr.writeLine(`search: ${error.message}`);
+}
+exit(code);

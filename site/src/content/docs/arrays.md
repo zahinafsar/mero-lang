@@ -36,7 +36,7 @@ Reading or changing a position outside the array stops the program:
 
 ```text
 panic: index 3 is out of bounds for length 3
-  at main.tr:2:19
+  at main.mero:2:19
 ```
 
 Only `--release-fast` skips this check.

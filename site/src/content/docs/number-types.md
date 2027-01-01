@@ -31,7 +31,7 @@ let broken: number8 = 300;
 ```
 
 ```text
-main.tr:3:23: error: this value does not fit in number8
+main.mero:3:23: error: this value does not fit in number8
   let broken: number8 = 300;
                         ^
 ```

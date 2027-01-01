@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace trust {
+namespace mero {
 
 std::string formatError(const SourceFile &source, const CompileError &error) {
   size_t offset = std::min(error.span.offset, source.text.size());

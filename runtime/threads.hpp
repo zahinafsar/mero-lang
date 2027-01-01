@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace trust {
+namespace mero {
 
 using Clock = std::vector<uint32_t>;
 

@@ -1,5 +1,5 @@
-#write main.tr {
-import { delay } from "trust:time";
+#write main.mero {
+import { delay } from "mero:time";
 
 async function second(list: number[]): Promise<number> {
   await delay(1);
@@ -13,11 +13,11 @@ async function first(): Promise<number> {
 
 console.log(await first());
 #}
-#trust run main.tr
+#mero run main.mero
 #check exit 1
 #check stdout {
 #}
 #check stderr {
 panic: index 7 is out of bounds for length 1
-  at main.tr:5:14 in second
+  at main.mero:5:14 in second
 #}

@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <unordered_set>
 
-namespace trust {
+namespace mero {
 
 namespace {
 

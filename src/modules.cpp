@@ -13,7 +13,7 @@
 #include <set>
 #include <utility>
 
-namespace trust {
+namespace mero {
 
 namespace {
 
@@ -94,7 +94,7 @@ private:
   std::map<fs::path, ForeignSource> foreignSources;
 
   static bool isLibrary(const fs::path &path) {
-    return path.generic_string().starts_with("<trust:");
+    return path.generic_string().starts_with("<mero:");
   }
 
   static bool isForeign(const fs::path &path) {
@@ -113,7 +113,7 @@ private:
       const Module &module = *program.modules[file];
       bool needsPattern = (module.hasPattern || mentions(sources[file].text, "replaceAll")) &&
                           std::string(global.file) == "regexp";
-      bool isChecked = !module.isLibrary || sources[file].path == "<trust:test>";
+      bool isChecked = !module.isLibrary || sources[file].path == "<mero:test>";
       if (isChecked && (needsPattern || mentions(sources[file].text, global.name))) {
         return true;
       }
@@ -144,7 +144,7 @@ private:
   SourceFile read(const fs::path &path) {
     if (isLibrary(path)) {
       std::string name = path.generic_string();
-      return {name, findLibrary(name.substr(7, name.size() - 8))->text};
+      return {name, findLibrary(name.substr(6, name.size() - 7))->text};
     }
     if (!overlay.empty()) {
       std::error_code ignored;
@@ -184,8 +184,8 @@ private:
       program.errors.push_back(error);
       program.modules[file] = std::make_unique<Module>();
     }
-    program.usesThreads = program.usesThreads || path == "<trust:thread>";
-    program.usesSecurity = program.usesSecurity || path == "<trust:tls>" || path == "<trust:crypto>";
+    program.usesThreads = program.usesThreads || path == "<mero:thread>";
+    program.usesSecurity = program.usesSecurity || path == "<mero:tls>" || path == "<mero:crypto>";
     Module &module = *program.modules[file];
     module.isEvaluated = isEvaluated || isLibrary(path);
     module.isLibrary = isLibrary(path);
@@ -251,7 +251,7 @@ private:
   fs::path resolveLibrary(const std::string &name, Span span) const {
     std::optional<LibraryFile> found = findLibrary(name);
     if (isWeb && (name == "net" || name == "tls" || name == "http" || name == "crypto")) {
-      throw CompileError(span, "'trust:" + name + "' does not work in WebAssembly");
+      throw CompileError(span, "'mero:" + name + "' does not work in WebAssembly");
     }
     if (found && (!hiddenLibraries.contains(name) || isLibrary(sources[span.file].path))) {
       return found->path;
@@ -259,16 +259,16 @@ private:
     std::string shown;
     for (const std::string &known : libraryNames()) {
       if (!hiddenLibraries.contains(known)) {
-        shown += ", trust:" + known;
+        shown += ", mero:" + known;
       }
     }
-    throw CompileError(span, "there is no library 'trust:" + name + "', use one of" + shown.substr(1));
+    throw CompileError(span, "there is no library 'mero:" + name + "', use one of" + shown.substr(1));
   }
 
   fs::path resolve(const fs::path &importer, const ModuleRequest &request) const {
     const std::string &name = request.specifier;
-    if (name.starts_with("trust:")) {
-      return resolveLibrary(name.substr(6), request.span);
+    if (name.starts_with("mero:")) {
+      return resolveLibrary(name.substr(5), request.span);
     }
     if (!name.starts_with("./") && !name.starts_with("../")) {
       throw CompileError(request.span, "packages are not supported yet, import a file such as './" + name + "'");
@@ -276,7 +276,7 @@ private:
     fs::path base = (importer.parent_path() / name).lexically_normal();
     std::vector<fs::path> candidates = {base};
     if (!isSourceFile(base)) {
-      candidates = {base.string() + ".tr", base.string() + ".ts", base / "index.tr", base / "index.ts"};
+      candidates = {base.string() + ".mero", base.string() + ".ts", base / "index.mero", base / "index.ts"};
     }
     for (const fs::path &candidate : candidates) {
       std::error_code ignored;
@@ -291,7 +291,7 @@ private:
 }
 
 bool isSourceFile(const fs::path &path) {
-  return path.extension() == ".tr" || path.extension() == ".ts";
+  return path.extension() == ".mero" || path.extension() == ".ts";
 }
 
 static void addSources(const fs::path &folder, std::set<fs::path> &found) {
@@ -319,7 +319,7 @@ std::vector<fs::path> findSources(const std::vector<std::string> &paths) {
     } else if (!fs::exists(path)) {
       throw std::runtime_error("cannot find " + path);
     } else if (!isSourceFile(path)) {
-      throw std::runtime_error(path + " is not a .tr file");
+      throw std::runtime_error(path + " is not a .mero file");
     } else {
       found.insert(path);
     }

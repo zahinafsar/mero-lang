@@ -36,16 +36,16 @@ A case with other output on Windows has a second file, such as `paths.windows.ou
 
 GitHub runs the suite on macOS, Linux and Windows for every pull request and every push to `main`.
 
-The language server and the trust tests have their own commands. `make test` runs them too:
+The language server and the Mero tests have their own commands. `make test` runs them too:
 
 ```sh
 python3 test/server.py
-./build/trust test examples
+./build/mero test examples
 ```
 
 ## Work on the editor extension
 
-The VS Code extension is in the `editor` folder and needs Node 24. It only starts `trust lsp`; the language server itself is `src/server.cpp`.
+The VS Code extension is in the `editor` folder and needs Node 24. It only starts `mero lsp`; the language server itself is `src/server.cpp`.
 
 ```sh
 cd editor
@@ -53,17 +53,17 @@ npm install
 npm run package
 ```
 
-This writes `trust-lang.vsix`. `editor/test/index.js` tests it inside VS Code, started with `--extensionDevelopmentPath` and `--extensionTestsPath`.
+This writes `mero-lang.vsix`. `editor/test/index.js` tests it inside VS Code, started with `--extensionDevelopmentPath` and `--extensionTestsPath`.
 
 ## Change the library
 
-The library is written in trust and sits in `library`. Its system calls are in `runtime`. A function declared there with `declare function readText(...)` calls `trust_read_text` in C++.
+The library is written in Mero and sits in `library`. Its system calls are in `runtime`. A function declared there with `declare function readText(...)` calls `mero_read_text` in C++.
 
-When you add or change a function, update `lib/trust.d.ts` as well, so editors know it.
+When you add or change a function, update `lib/mero.d.ts` as well, so editors know it.
 
 ## Build the platform files
 
-A program for another platform needs the trust runtime, OpenSSL and the C library of that platform. They sit in `build/platforms`. `platforms/build.py` builds them on a Mac with [Zig](https://ziglang.org/download/) 0.17.1, which brings the headers and C libraries of all platforms:
+A program for another platform needs the Mero runtime, OpenSSL and the C library of that platform. They sit in `build/platforms`. `platforms/build.py` builds them on a Mac with [Zig](https://ziglang.org/download/) 0.17.1, which brings the headers and C libraries of all platforms:
 
 ```sh
 python3 platforms/build.py --zig zig --strip /opt/homebrew/opt/llvm@22/bin/llvm-strip \
@@ -86,12 +86,12 @@ The [playground](../../playground/) runs the compiler in the browser. `wasm/buil
 ./wasm/build.sh
 ```
 
-LLVM is too large to download with a web page, so this version does not contain it. `src/codegen.cpp` is the same, but it is compiled against `wasm/backend.hpp`, which offers the part of the LLVM interface that trust uses and writes WebAssembly directly. If you use a new LLVM function in `src/codegen.cpp`, add it there too. All checks work in the playground, but programs are not optimized, so measure speed with the normal compiler.
+LLVM is too large to download with a web page, so this version does not contain it. `src/codegen.cpp` is the same, but it is compiled against `wasm/backend.hpp`, which offers the part of the LLVM interface that Mero uses and writes WebAssembly directly. If you use a new LLVM function in `src/codegen.cpp`, add it there too. All checks work in the playground, but programs are not optimized, so measure speed with the normal compiler.
 
 The same tests run against this version of the compiler:
 
 ```sh
-python3 test/run.py --compiler wasm/trust.mjs behavior errors safety
+python3 test/run.py --compiler wasm/mero.mjs behavior errors safety
 ```
 
 Cases that need files, processes, signals, threads, servers, cryptography or C libraries fail there, because a browser does not have them.

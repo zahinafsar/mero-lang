@@ -17,7 +17,7 @@ LLD_HAS_DRIVER(macho)
 LLD_HAS_DRIVER(mingw)
 LLD_HAS_DRIVER(wasm)
 
-namespace trust {
+namespace mero {
 
 namespace fs = std::filesystem;
 
@@ -26,7 +26,7 @@ namespace {
 fs::path platformFile(const Target &target, const std::string &name) {
   fs::path folder = executablePath().parent_path() / "platforms" / target.name;
   if (!fs::exists(folder)) {
-    throw std::runtime_error("this copy of trust has no files for " + target.name + ", expected them at " +
+    throw std::runtime_error("this copy of Mero has no files for " + target.name + ", expected them at " +
                              folder.string());
   }
   return folder / name;
@@ -35,7 +35,7 @@ fs::path platformFile(const Target &target, const std::string &name) {
 fs::path runtimeFile(const std::string &name) {
   fs::path path = executablePath().parent_path() / name;
   if (!fs::exists(path)) {
-    throw std::runtime_error("cannot find the trust runtime at " + path.string());
+    throw std::runtime_error("cannot find the Mero runtime at " + path.string());
   }
   return path;
 }
@@ -59,7 +59,7 @@ bool isStartFile(const std::string &path) {
 }
 
 std::vector<std::string> runtimeArchives(const Target &target, const Program &program) {
-  std::vector<std::string> result = {platformFile(target, "libtrust.a").string()};
+  std::vector<std::string> result = {platformFile(target, "libmero.a").string()};
   if (program.usesSecurity) {
     for (const char *name : {"libsecure.a", "libssl.a", "libcrypto.a"}) {
       result.push_back(platformFile(target, name).string());
@@ -186,7 +186,7 @@ void linkForWindows(const std::string &object, const LinkOptions &options, const
 void linkForWeb(const std::string &object, const LinkOptions &options, const Program &program) {
   const Target &target = options.target;
   if (program.usesSecurity) {
-    throw std::runtime_error("trust:crypto and secure connections do not work in WebAssembly");
+    throw std::runtime_error("mero:crypto and secure connections do not work in WebAssembly");
   }
   std::vector<std::string> command = {"wasm-ld", "-o", fs::absolute(options.output).string(), "--gc-sections",
                                       "--stack-first", "--fatal-warnings", "-z", "stack-size=8388608", "-s"};

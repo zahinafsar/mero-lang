@@ -1,2 +1,2 @@
-#!/usr/bin/env trust
+#!/usr/bin/env mero
 console.log(1);

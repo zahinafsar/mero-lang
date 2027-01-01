@@ -33,7 +33,7 @@ int main(void) {
   return 0;
 }
 #}
-#trust build shapes.ts --library shared --release
+#mero build shapes.ts --library shared --release
 #check exit 0
 #cc main.c -L. -lshapes -Wl,-rpath,. -o program
 #run program

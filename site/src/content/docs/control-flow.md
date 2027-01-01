@@ -20,7 +20,7 @@ A condition can be a boolean, a number, a string, an array or an object. `0`, `N
 
 ## Loops
 
-trust has `for`, `while` and `do` loops. `break` leaves a loop and `continue` skips to the next round:
+Mero has `for`, `while` and `do` loops. `break` leaves a loop and `continue` skips to the next round:
 
 ```ts
 let total: number64 = 0;

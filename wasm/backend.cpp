@@ -1496,9 +1496,9 @@ private:
       push(left);
       push(right);
       if (isSigned) {
-        callRuntime("trust_multiply_overflows");
+        callRuntime("mero_multiply_overflows");
       } else {
-        callRuntime("trust_multiply_overflows_unsigned");
+        callRuntime("mero_multiply_overflows_unsigned");
       }
       op(0x0B);
       return;
@@ -2134,9 +2134,9 @@ std::vector<uint8_t> Program::write() {
   start.byte(0x41);
   start.signedNumber(static_cast<int32_t>(end - runtime.heapBase()));
   start.byte(0x41);
-  start.signedNumber(static_cast<int32_t>(tableIndexOf(module.getFunction("trust_main")->index)));
+  start.signedNumber(static_cast<int32_t>(tableIndexOf(module.getFunction("mero_main")->index)));
   start.byte(0x10);
-  start.number(runtime.functionNamed("trust_run"));
+  start.number(runtime.functionNamed("mero_run"));
   start.byte(0x0B);
   uint32_t startIndex = next;
   functionTypes.push_back(typeOf({}, {}));
@@ -2199,9 +2199,9 @@ std::vector<uint8_t> Program::write() {
   added.text("_start");
   added.byte(0);
   added.number(startIndex);
-  added.text("trust_flush");
+  added.text("mero_flush");
   added.byte(0);
-  added.number(runtime.functionNamed("trust_flush"));
+  added.number(runtime.functionNamed("mero_flush"));
   added.text("__stack_pointer");
   added.byte(3);
   added.number(runtime.globalNamed("__stack_pointer"));

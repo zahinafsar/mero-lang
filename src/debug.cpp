@@ -4,7 +4,7 @@
 
 #include <llvm/BinaryFormat/Dwarf.h>
 
-namespace trust {
+namespace mero {
 
 namespace dwarf = llvm::dwarf;
 
@@ -21,7 +21,7 @@ DebugInfo::DebugInfo(llvm::Module &module, const std::vector<SourceFile> &source
     }
     files.push_back(builder.createFile(path.filename().string(), path.parent_path().string()));
   }
-  unit = builder.createCompileUnit(llvm::DISourceLanguageName(dwarf::DW_LANG_C_plus_plus), files[0], "trust", false,
+  unit = builder.createCompileUnit(llvm::DISourceLanguageName(dwarf::DW_LANG_C_plus_plus), files[0], "mero", false,
                                    "", 0);
 }
 

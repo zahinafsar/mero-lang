@@ -76,7 +76,7 @@ const compile = ({ FS, ccall }: Compiler, files: Record<string, string>, input: 
     FS.writeFile(`${folder}/${name}`, content);
   }
   const start = performance.now();
-  if (ccall("trust_compile", "number", ["string", "number"], [input, mode]) !== 1) {
+  if (ccall("mero_compile", "number", ["string", "number"], [input, mode]) !== 1) {
     send({ kind: "failed", message: messages.join("\n") });
     return;
   }

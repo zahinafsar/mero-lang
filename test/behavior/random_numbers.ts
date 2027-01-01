@@ -1,4 +1,4 @@
-import { random, randomBytes, randomInteger, Random } from "trust:random";
+import { random, randomBytes, randomInteger, Random } from "mero:random";
 
 let isInside = true;
 for (let index = 0; index < 1000; index++) {

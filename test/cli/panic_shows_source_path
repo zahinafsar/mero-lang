@@ -2,7 +2,7 @@
 let a: number32 = 0;
 console.log(1 / a);
 #}
-#trust build source/main.ts --release
+#mero build source/main.ts --release
 #check exit 0
 #check stdout {
 #}

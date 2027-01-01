@@ -1,6 +1,6 @@
 #write test.ts {
-import { floor } from "trust:math";
+import { floor } from "mero:math";
 #}
 #check errors {
-test.ts:1:23: error: there is no library 'trust:math', use one of trust:crypto, trust:fs, trust:http, trust:io, trust:net, trust:path, trust:process, trust:random, trust:test, trust:thread, trust:time, trust:tls
+test.ts:1:23: error: there is no library 'mero:math', use one of mero:crypto, mero:fs, mero:http, mero:io, mero:net, mero:path, mero:process, mero:random, mero:test, mero:thread, mero:time, mero:tls
 #}

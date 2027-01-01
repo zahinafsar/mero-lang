@@ -1,6 +1,6 @@
 #modes debug release
 #write test.ts {
-import { Atomic, Channel, Mutex, spawn } from "trust:thread";
+import { Atomic, Channel, Mutex, spawn } from "mero:thread";
 const list = [1];
 const thread = spawn(() => list[4]);
 console.log(thread.join());

@@ -2,7 +2,7 @@
 let a = 1;
 let b = missing + a;
 #}
-#trust build main.ts
+#mero build main.ts
 #check exit 1
 #check stdout {
 #}

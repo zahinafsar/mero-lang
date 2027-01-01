@@ -1,5 +1,5 @@
-import { kill, processId, receivedSignal, resetSignal, waitForSignal, watchSignal } from "trust:process";
-import { now, sleep } from "trust:time";
+import { kill, processId, receivedSignal, resetSignal, waitForSignal, watchSignal } from "mero:process";
+import { now, sleep } from "mero:time";
 
 watchSignal("SIGUSR1");
 console.log(receivedSignal());

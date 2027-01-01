@@ -1,9 +1,9 @@
 ---
 title: Status and roadmap
-description: What works in trust today, what does not, and the order it will be built in.
+description: What works in Mero today, what does not, and the order it will be built in.
 ---
 
-trust has finished 7 of 10 milestones: all up to the eighth, except that the macOS download of the fifth is not signed yet. It is ready to try, but not to build real software with.
+Mero has finished 7 of 10 milestones: all up to the eighth, except that the macOS download of the fifth is not signed yet. It is ready to try, but not to build real software with.
 
 ## Works today
 
@@ -36,7 +36,7 @@ trust has finished 7 of 10 milestones: all up to the eighth, except that the mac
 - `async`, `await`, promises and timers
 - Threads, locks, atomics and channels, with data race detection in debug builds
 - TCP, UDP, TLS, HTTP servers and requests, and cryptography
-- C libraries: calling them, and building static and shared libraries from trust
+- C libraries: calling them, and building static and shared libraries from Mero
 - Debug and release builds for macOS, Linux and Windows, from any of them to any other
 - WebAssembly for hosts with WASI
 - Every compile error at once, and warnings for unused names, dead code and missing frees
@@ -69,4 +69,4 @@ trust has finished 7 of 10 milestones: all up to the eighth, except that the mac
 
 [Memory](../memory/) is managed by hand, following Zig. There is no garbage collector.
 
-The [roadmap](https://github.com/zahinafsar/trust-lang/blob/main/ROADMAP.md) has the full task list.
+The [roadmap](https://github.com/zahinafsar/mero-lang/blob/main/ROADMAP.md) has the full task list.
