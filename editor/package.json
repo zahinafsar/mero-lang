@@ -2,7 +2,7 @@
   "name": "mero-lang",
   "displayName": "Mero Language",
   "description": "Highlighting, errors, completion, renaming, formatting and debugging for Mero files.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "mero-lang",
   "private": true,
   "icon": "icon.png",
