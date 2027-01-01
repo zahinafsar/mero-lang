@@ -682,6 +682,7 @@ void trust_begin_task(Task *task, void *frame) {
   task->frame = frame;
   task->loop = &loop;
   task->saved = currentContext();
+  currentContext().frames = nullptr;
   task->resumer = std::exchange(loop.current, task);
 }
 

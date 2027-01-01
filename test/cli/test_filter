@@ -1,0 +1,20 @@
+#write a.test.tr {
+import { expect, test } from "trust:test";
+test("one", () => {
+  expect(1).toBe(1);
+});
+test("two", () => {
+  expect(1).toBe(2);
+});
+#}
+#trust test --filter one
+#check exit 0
+#check stdout {
+a.test.tr
+  ok    one
+  1 passed, 0 failed
+
+1 of 1 test files passed
+#}
+#check stderr {
+#}

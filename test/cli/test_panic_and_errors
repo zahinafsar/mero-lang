@@ -1,0 +1,26 @@
+#write a.test.tr {
+import { expect, test } from "trust:test";
+test("panics", () => {
+  using list = [1];
+  expect(list[3]).toBe(1);
+});
+#}
+#write b.test.tr {
+missing();
+#}
+#trust test
+#check exit 1
+#check stdout {
+a.test.tr
+b.test.tr
+
+0 of 2 test files passed
+#}
+#check stderr {
+panic: index 3 is out of bounds for length 1
+  at a.test.tr:4:14 in an unnamed function
+  at a.test.tr:2:1
+b.test.tr:1:1: error: cannot find function 'missing'
+  missing();
+  ^
+#}

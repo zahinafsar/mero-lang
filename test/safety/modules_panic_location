@@ -27,7 +27,8 @@ a!
 #}
 #check debug panic {
 panic: index 2 is out of bounds for length 2
-  at lib/list.ts:2:14
+  at lib/list.ts:2:14 in pick
+  at test.ts:8:13
 #}
 #check release stdout {
 a!

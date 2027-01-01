@@ -6,7 +6,7 @@ description: Building programs for macOS, Linux, Windows and WebAssembly from an
 `--target` builds for another platform. Nothing else has to be installed:
 
 ```sh
-trust build main.ts --target linux-x64
+trust build main.tr --target linux-x64
 ```
 
 | Target | Runs on |
@@ -42,7 +42,7 @@ TLS uses the certificates of the system. In an empty container there are none, s
 `--target wasm` writes a `.wasm` file for hosts such as Node, Deno or Wasmtime:
 
 ```sh
-trust build main.ts --target wasm
+trust build main.tr --target wasm
 wasmtime main.wasm
 ```
 

@@ -570,3 +570,23 @@ declare module "trust:crypto" {
   export function toText(bytes: Bytes): string;
   export function randomUuid(): string;
 }
+
+declare module "trust:test" {
+  export class Expectation<T> {
+    private constructor();
+    readonly not: Expectation<T>;
+    toBe(expected: T): void;
+    toEqual(expected: T): void;
+  }
+
+  export class CallExpectation {
+    private constructor();
+    readonly not: CallExpectation;
+    toThrow(text?: string): void;
+  }
+
+  export function test(name: string, body: () => Promise<void>): Promise<void>;
+  export function test(name: string, body: () => void): void;
+  export function expect(body: () => void): CallExpectation;
+  export function expect<T>(value: T): Expectation<T>;
+}

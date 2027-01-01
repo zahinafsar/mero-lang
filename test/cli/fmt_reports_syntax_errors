@@ -1,0 +1,22 @@
+#write bad.tr {
+const = 1;
+#}
+#write main.tr {
+const  a=1;
+#}
+#trust fmt
+#check exit 1
+#check stdout {
+main.tr
+#}
+#check stderr {
+bad.tr:1:7: error: expected a variable name but found '='
+  const = 1;
+        ^
+#}
+#check file bad.tr {
+const = 1;
+#}
+#check file main.tr {
+const a = 1;
+#}

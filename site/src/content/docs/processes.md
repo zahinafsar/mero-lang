@@ -18,7 +18,7 @@ console.log("hello", args[0]);
 `args` holds only the arguments, not the program name. With `trust run`, write them after `--`:
 
 ```sh
-trust run greet.ts -- Ann
+trust run greet.tr -- Ann
 ```
 
 `exit` stops the program at once. `defer`, `using` and `finally` do not run.

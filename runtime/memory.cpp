@@ -57,7 +57,7 @@ Allocator general;
 
 }
 
-Context mainContext = {&general, {}, 0};
+Context mainContext = {&general, {}, 0, nullptr};
 bool isThreaded = false;
 
 #ifdef _WIN32
@@ -77,7 +77,7 @@ bool isMainThread() {
 }
 
 Context &threadContext() {
-  thread_local Context context = {&general, {}, 0};
+  thread_local Context context = {&general, {}, 0, nullptr};
   thread_local Context *current = nullptr;
   if (current == nullptr) {
     current = &context;
@@ -146,7 +146,14 @@ bool isLibraryStart(Site site) {
   return currentContext().caller.line == 0 && (site.line == 0 || std::strncmp(sourcePaths[fileOf(site.line)], "<trust:", 7) == 0);
 }
 
-void printSite(const char *detail, Site site) {
+void printFunction(const Frame *frame) {
+  if (frame != nullptr && frame->name[0] != '\0') {
+    std::fprintf(stderr, " in %s", frame->name);
+  }
+  std::fputc('\n', stderr);
+}
+
+void printSite(const char *detail, Site site, const Frame *frame = nullptr) {
   if (site.line == 0) {
     return;
   }
@@ -156,8 +163,43 @@ void printSite(const char *detail, Site site) {
   } else {
     std::fprintf(stderr, "  at ");
   }
-  std::fprintf(stderr, "%s:%d:%d\n", sourcePaths[file], site.line - sourceLines[file] + 1, site.column);
+  std::fprintf(stderr, "%s:%d:%d", sourcePaths[file], site.line - sourceLines[file] + 1, site.column);
+  printFunction(frame);
 }
+
+Site placeOf(const Frame &frame) {
+  return {static_cast<int32_t>(frame.place >> 32), static_cast<int32_t>(frame.place)};
+}
+
+void printFrames(const Frame *frame) {
+  constexpr size_t shownFirst = 8;
+  constexpr size_t shownLast = 3;
+  size_t count = 0;
+  for (const Frame *entry = frame; entry != nullptr; entry = entry->parent) {
+    count++;
+  }
+  size_t index = 0;
+  for (const Frame *entry = frame; entry != nullptr; entry = entry->parent) {
+    if (count > shownFirst + shownLast + 1 && index == shownFirst) {
+      std::fprintf(stderr, "  ... %zu more calls\n", count - shownFirst - shownLast);
+    }
+    Site site = placeOf(*entry);
+    bool isShown = index < shownFirst || index >= count - shownLast || count <= shownFirst + shownLast + 1;
+    if (isShown && site.line != 0 && !isBuiltIn(site.line)) {
+      printSite(nullptr, site, entry);
+    }
+    index++;
+  }
+}
+
+void printFailure(Site site) {
+  const Frame *frame = currentContext().frames;
+  printSite(nullptr, settle(site), frame);
+  if (frame != nullptr) {
+    printFrames(frame->parent);
+  }
+}
+
 Tracker *tracker = nullptr;
 RecursiveLock trackerGuard;
 uint64_t blockIds = 0;
@@ -444,12 +486,14 @@ void watchFaults() {}
 
 HANDLE faultEvent = nullptr;
 const char *volatile faultMessage = nullptr;
+const Frame *volatile faultFrame = nullptr;
 
 LONG CALLBACK onFault(EXCEPTION_POINTERS *information) {
   DWORD code = information->ExceptionRecord->ExceptionCode;
   const char *message = nullptr;
   if (code == EXCEPTION_STACK_OVERFLOW) {
     message = "panic: stack overflow\n";
+    faultFrame = currentContext().frames;
   } else if (code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR) {
     message = "panic: invalid memory access\n";
   }
@@ -468,6 +512,7 @@ DWORD WINAPI reportFault(void *) {
   DWORD written = 0;
   WriteFile(GetStdHandle(STD_ERROR_HANDLE), faultMessage, static_cast<DWORD>(std::strlen(faultMessage)), &written,
             nullptr);
+  printFrames(faultFrame);
   TerminateProcess(GetCurrentProcess(), 1);
   return 0;
 }
@@ -490,6 +535,7 @@ void onFault(int, siginfo_t *information, void *) {
   if (address >= stackLow && address < stackHigh) {
     static const char message[] = "panic: stack overflow\n";
     write(STDERR_FILENO, message, sizeof(message) - 1);
+    printFrames(currentContext().frames);
   } else {
     static const char message[] = "panic: invalid memory access\n";
     write(STDERR_FILENO, message, sizeof(message) - 1);
@@ -605,14 +651,14 @@ Site settleSite(Site site) {
 void fail(const char *message, Site site) {
   std::fflush(stdout);
   std::fprintf(stderr, "panic: %s\n", message);
-  printSite(nullptr, settle(site));
+  printFailure(site);
   endProcess(1);
 }
 
 void fail(const char *message, Site site, const char *detail, Site origin) {
   std::fflush(stdout);
   std::fprintf(stderr, "panic: %s\n", message);
-  printSite(nullptr, settle(site));
+  printFailure(site);
   printSite(detail, origin);
   endProcess(1);
 }
@@ -726,6 +772,11 @@ void trust_finish() {
   }
 }
 
+void trust_enter_function(Frame *frame) {
+  frame->newest = &currentContext().frames;
+  frame->parent = std::exchange(*frame->newest, frame);
+}
+
 uint64_t trust_enter_library(int32_t line, int32_t column) {
   uint64_t previous = (static_cast<uint64_t>(static_cast<uint32_t>(currentContext().caller.line)) << 32) |
                       static_cast<uint32_t>(currentContext().caller.column);
@@ -749,6 +800,32 @@ int32_t trust_error_column(int32_t column) {
     return currentContext().caller.column;
   }
   return column;
+}
+
+Text trust_error_place(int32_t line, int32_t column) {
+  if (line == 0 || isBuiltIn(line)) {
+    return {nullptr, 0};
+  }
+  int32_t file = fileOf(line);
+  std::string shown = std::string(sourcePaths[file]) + ":" + std::to_string(line - sourceLines[file] + 1) +
+                      ":" + std::to_string(column);
+  char *text = allocateText(static_cast<int64_t>(shown.size()), {});
+  std::memcpy(text, shown.data(), shown.size());
+  return {text, static_cast<int64_t>(shown.size())};
+}
+
+void trust_record_test(bool passed) {
+  static size_t counts[2] = {};
+  if (counts[0] + counts[1] == 0) {
+    std::atexit([]() {
+      std::printf("  %zu passed, %zu failed\n", counts[1], counts[0]);
+      std::fflush(stdout);
+      if (counts[0] > 0) {
+        std::_Exit(1);
+      }
+    });
+  }
+  counts[passed]++;
 }
 
 void trust_check_memory(const void *memory, int32_t line, int32_t column) {

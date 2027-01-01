@@ -1,0 +1,49 @@
+#write main.tr {
+function name(value:number):string{
+switch(value){
+case 1:
+return "one"
+// two
+case 2:{
+return "two"
+}
+default:
+return "many"
+}
+}
+const total=[1,2]
+.map((value)=>value+1)
+.filter((value)=>{
+return value>1
+})
+const sum=1+
+2
+#}
+#trust fmt
+#check exit 0
+#check stdout {
+main.tr
+#}
+#check stderr {
+#}
+#check file main.tr {
+function name(value: number): string {
+  switch (value) {
+    case 1:
+      return "one"
+    // two
+    case 2: {
+      return "two"
+    }
+    default:
+      return "many"
+  }
+}
+const total = [1, 2]
+  .map((value) => value + 1)
+  .filter((value) => {
+    return value > 1
+  })
+const sum = 1 +
+  2
+#}

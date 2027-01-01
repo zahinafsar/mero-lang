@@ -34,6 +34,12 @@ struct Variable {
   bool isBoxed = false;
   bool isHoisted = false;
   bool lacksInitializer = false;
+  Span span;
+  bool isDeclared = false;
+  bool isLocal = false;
+  bool isOwner = false;
+  int readUses = 0;
+  std::vector<FunctionStatement *> receivers;
 };
 
 enum class TypeNodeKind {
@@ -394,6 +400,7 @@ enum class Builtin {
   View,
   Join,
   CopyErrorText,
+  ErrorPlace,
   HashValue,
   SameValue,
   PlainKey,
@@ -600,9 +607,10 @@ enum class FunctionKind {
 };
 
 struct FunctionStatement : Statement {
-  explicit FunctionStatement(Span span) : Statement(StatementKind::Function, span) {}
+  explicit FunctionStatement(Span span) : Statement(StatementKind::Function, span), nameSpan(span) {}
 
   std::string name;
+  Span nameSpan;
   std::shared_ptr<Blueprint> generic;
   Bindings bindings;
   std::vector<Parameter> parameters;
@@ -646,6 +654,7 @@ struct FunctionStatement : Statement {
   bool isValue = false;
   bool throws = false;
   bool callsValues = false;
+  bool isBroken = false;
 
   bool isInstance() const {
     return kind == FunctionKind::Method || kind == FunctionKind::Constructor || kind == FunctionKind::Initializer;
@@ -688,6 +697,7 @@ struct ClassStatement : Statement {
   std::vector<FunctionStatement *> virtuals;
   Shape *shape = nullptr;
   CheckState state = CheckState::Pending;
+  bool isBroken = false;
 
   bool isPolymorphic() const {
     return base != nullptr || !derived.empty();
@@ -715,6 +725,7 @@ struct TypeStatement : Statement {
   Shape *shape = nullptr;
   std::optional<Type> resolved;
   bool isForeign = false;
+  bool isBroken = false;
   CheckState state = CheckState::Pending;
 };
 
@@ -871,9 +882,34 @@ struct Module {
   std::vector<Export> exports;
   bool isEvaluated = true;
   bool isLibrary = false;
+  bool isForeign = false;
   bool hasPattern = false;
   std::set<std::string> foreignModules;
 };
+
+struct Reference {
+  Span span;
+  Span target;
+  std::string name;
+  std::string detail;
+};
+
+enum class CompletionKind {
+  Variable,
+  Function,
+  Field,
+  Method,
+  Type,
+  Module,
+};
+
+struct Completion {
+  std::string name;
+  std::string detail;
+  CompletionKind kind = CompletionKind::Variable;
+};
+
+inline const std::string completionName = "trust$complete";
 
 struct Program {
   std::vector<std::unique_ptr<Module>> modules;
@@ -896,6 +932,12 @@ struct Program {
   Type sizeType = Type::Unumber64;
   std::map<std::string, size_t> globals;
   std::string jsonSchema;
+  std::vector<CompileError> errors;
+  std::vector<CompileError> warnings;
+  bool findsWarnings = false;
+  bool findsReferences = false;
+  std::vector<Reference> references;
+  std::vector<Completion> completions;
 
   bool isLibrary(size_t file) const {
     return modules[file]->isLibrary;

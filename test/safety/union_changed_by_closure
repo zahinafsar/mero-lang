@@ -18,7 +18,8 @@ before
 #}
 #check debug panic {
 panic: this value changed after it was checked
-  at test.ts:10:17
+  at test.ts:10:17 in run
+  at test.ts:13:1
 #}
 #check release stdout {
 before

@@ -12,6 +12,7 @@ description: What debug, release and release-fast builds check, and how they dif
 | Index out of bounds | Panic | Panic | Not checked |
 | Double free, use after free | Panic | Not checked | Not checked |
 | Leaks | Reported on exit | Not checked | Not checked |
+| Calls in a panic trace | Shown | Not shown | Not shown |
 
 Debug is the default. `--release-fast` only differs from `--release` in dropping bounds checks. Without them, a wrong index reads or changes unrelated memory, so use it only where you have measured a difference.
 
@@ -27,7 +28,7 @@ A debug build stops at the overflow:
 
 ```text
 panic: integer overflow
-  at main.ts:2:7
+  at main.tr:2:7
 ```
 
 A release build wraps around:

@@ -1,0 +1,23 @@
+#write main.tr {
+import { delay } from "trust:time";
+
+async function second(list: number[]): Promise<number> {
+  await delay(1);
+  return list[7];
+}
+
+async function first(): Promise<number> {
+  using list = [1];
+  return await second(list);
+}
+
+console.log(await first());
+#}
+#trust run main.tr
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+panic: index 7 is out of bounds for length 1
+  at main.tr:5:14 in second
+#}

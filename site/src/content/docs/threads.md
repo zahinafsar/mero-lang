@@ -64,8 +64,8 @@ Debug builds watch every shared value. Without the lock, the program above stops
 
 ```text
 panic: data race: two threads use this value at the same time without a lock
-  at main.ts:8:10
-  changed by another thread at main.ts:8:10
+  at main.tr:8:10 in work
+  changed by another thread at main.tr:8:10
 ```
 
 The check does not need the two accesses to collide. It reports any two that nothing puts in order. It only sees code that ran, so test with realistic input. Release builds do not check.

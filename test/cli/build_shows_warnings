@@ -1,0 +1,12 @@
+#write main.tr {
+const unused = 1;
+#}
+#trust build main.tr
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+main.tr:1:7: warning: the variable 'unused' is never used
+  const unused = 1;
+        ^
+#}

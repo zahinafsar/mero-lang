@@ -1,0 +1,26 @@
+#write bad.tr {
+const  a=1;
+#}
+#write good.tr {
+const a = 1;
+#}
+#trust fmt --check
+#check exit 1
+#check stdout {
+bad.tr
+#}
+#check stderr {
+#}
+#trust fmt
+#check exit 0
+#check stdout {
+bad.tr
+#}
+#check stderr {
+#}
+#trust fmt --check
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}

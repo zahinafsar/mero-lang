@@ -6,18 +6,25 @@ console.log("hello");
 #check stdout {
 #}
 #check stderr {
-Usage: trust run <file.ts> [options] [-- <program arguments>]
-       trust build <file.ts> [options]
+Usage: trust run <file.tr> [options] [-- <program arguments>]
+       trust build <file.tr> [options]
+       trust check [files or folders]
+       trust test [files or folders] [--filter <text>]
+       trust fmt [files or folders] [--check]
+       trust lsp
        trust --version
 
-Options:
+Options for run and build:
   -o <path>        where to write the program, only for build
   --release        optimize for speed
   --release-fast   optimize for speed and drop array bounds checks
+  --profile        optimize for speed and keep line numbers for a profiler
   --native         tune for this exact CPU
   --target <name>  build for another platform
   --library <kind> build a C library, static or shared, with a header file
   --library-path <folder>  also look for C libraries here
   --link <file>    add a C object file or library
+
+check, test and fmt use the current folder when no file is given.
 
 #}

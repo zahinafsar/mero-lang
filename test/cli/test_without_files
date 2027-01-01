@@ -1,0 +1,10 @@
+#write main.tr {
+console.log(1);
+#}
+#trust test
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+there are no test files, their names end in .test.tr
+#}

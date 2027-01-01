@@ -1,0 +1,19 @@
+{
+  "name": "trust",
+  "scopeName": "source.trust",
+  "patterns": [{ "include": "source.ts" }],
+  "injections": {
+    "L:source.trust - comment - string - meta.object-literal.key": {
+      "patterns": [
+        {
+          "name": "keyword.control.trust",
+          "match": "(?<![\\w$.])(defer|using)(?=\\s+[\\w${(\\[])(?!\\s+(?:in|of|as)\\b)"
+        },
+        {
+          "name": "support.type.primitive.ts",
+          "match": "(?<![\\w$.])(?:u?number(?:8|16|32|64)|float32)(?![\\w$])"
+        }
+      ]
+    }
+  }
+}

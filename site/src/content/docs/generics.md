@@ -100,7 +100,7 @@ The compiler makes a separate copy of the code for each set of types you use. Ge
 It also checks each copy on its own, so a mistake can show up only for some types. The message names the copy:
 
 ```text
-main.ts:2:16: error: 'number' has no properties (in size<number>)
+main.tr:2:16: error: 'number' has no properties (in size<number>)
 ```
 
 A generic function that is never called is not checked.

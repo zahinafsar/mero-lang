@@ -8,6 +8,18 @@ console.log(thread.join());
 #}
 #check debug panic {
 panic: stack overflow
+  at test.ts:3:10 in deep
+  at test.ts:3:10 in deep
+  at test.ts:3:10 in deep
+  at test.ts:3:10 in deep
+  at test.ts:3:10 in deep
+  at test.ts:3:10 in deep
+  at test.ts:3:10 in deep
+  at test.ts:3:10 in deep
+  ... N more calls
+  at test.ts:3:10 in deep
+  at test.ts:3:10 in deep
+  at test.ts:5:28 in an unnamed function
 #}
 #check release panic {
 panic: stack overflow

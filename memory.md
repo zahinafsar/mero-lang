@@ -6,7 +6,7 @@ Last updated: 2026-12-31
 
 ## Goal
 
-A compiled language that looks like TypeScript. `trust build main.ts` produces a native binary. Fastest possible output is the priority. It should eventually suit CLI tools, servers and systems code. CLI tools come first.
+A compiled language that looks like TypeScript. `trust build main.tr` produces a native binary. Fastest possible output is the priority. It should eventually suit CLI tools, servers and systems code. CLI tools come first.
 
 ## Decisions made by the user
 
@@ -48,7 +48,7 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 
 ## Proposed, not explicitly confirmed by the user
 
-1. Files stay `.ts` for now. A custom extension comes with an editor plugin.
+1. Files end in `.tr` (chosen 2027-01-01). `.ts` files keep working, in `trust run` and in imports.
 2. Generics make one compiled copy per set of type arguments (built this way on 2026-12-28).
 3. `Math`, `JSON`, `Date` and `RegExp` are globals as in TypeScript, everything else is imported (built this way on 2026-12-31).
 4. Signals are polled, and a line from `lines()` is a view that is valid until the next one (2026-12-31).
@@ -59,8 +59,8 @@ An older "strict TypeScript subset only" rule was dropped on 2026-12-17. Do not 
 - [x] **Milestone 2, memory:** allocators, `defer`, `using`, strings, arrays, reports for leaks, double frees and use-after-free. Left over: allocators written in trust
 - [x] **Milestone 3, types:** objects, interfaces, enums, classes, closures, destructuring, `switch`
 - [x] **Milestone 4, full typing:** unions, narrowing, generics, modules, errors, tuples, casts, type operators, overloads, iterators, generators, `Map` and `Set`
-- [ ] **Milestone 5, CLI library:** the library is done (2026-12-31). The release list is not: `trust check`, signing, Homebrew, a real tool written in trust
-- [ ] **Milestone 6, developer tools:** debug info, language server, formatter, test runner
+- [x] **Milestone 5, CLI library:** finished 2027-01-01, except for a signed macOS download, which needs a paid Apple account
+- [x] **Milestone 6, developer tools:** finished 2027-01-01, see below
 - [x] **Milestone 7, platforms:** C interop, Linux, Intel Mac, Windows, cross-compilation, WebAssembly (built 2026-12-31)
 - [x] **Milestone 8, servers:** threads, async, networking, TLS, HTTP (built 2026-12-31, before milestones 6 and 7)
 - [ ] **Milestone 9, ecosystem:** packages, remaining TypeScript, dynamic features
@@ -78,17 +78,19 @@ On 2026-12-31, after the library of milestone 5, all 902 cases passed. With a sa
 
 Later on 2026-12-31, after milestone 8, all 951 cases passed. With a sanitized runtime, the behavior and safety cases were clean apart from `safety/out_of_memory`. The async, thread and network cases were also clean under the thread sanitizer, and so was the benchmark server with 4 threads under load. 10,000 malformed or split requests against a sanitized server gave no report and no hang. `async_order` and `async_errors` print the same as Node. Real bugs found this way and fixed: a panic ended the process through `exit` while other threads still used global locks, and library task functions took 32-bit pointers in the browser. The older benchmarks stayed within about 5 percent of the previous commit, after the first version had made allocation 6 to 14 percent slower through `thread_local`.
 
+On 2027-01-01, after milestone 6, all 1014 cases passed on macOS, and the behavior and safety cases on Linux and WebAssembly. The safety cases also passed on Windows under Wine. The behavior programs were clean under address and undefined behavior sanitizers. The formatter changed no meaning in any source or test case and gives the same text when run twice. The extension was tested inside VS Code, with a breakpoint in CodeLLDB.
+
 ## Build and use
 
 ```
 make
-./build/trust run examples/hello.ts
-./build/trust build examples/hello.ts -o hello --release
+./build/trust run examples/hello.tr
+./build/trust build examples/hello.tr -o hello --release
 ```
 
-`trust run main.ts` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `trust main.ts` form (user's choice). `trust run main.ts -- a b` passes arguments on.
+`trust run main.tr` builds into a temporary folder, runs the program, passes its exit code on (128 plus the signal number if a signal stopped it) and deletes the folder. There is no short `trust main.tr` form (user's choice). `trust run main.tr -- a b` passes arguments on.
 
-Options: `-o <path>`, `--release`, `--release-fast`, `--native`, `--target`, `--library static|shared`, `--library-path`, `--link`. Debug is the default.
+Commands: `run`, `build`, `check`, `test`, `fmt`, `lsp`. Options: `-o <path>`, `--release`, `--release-fast`, `--profile`, `--native`, `--target`, `--library static|shared`, `--library-path`, `--link`. Debug is the default.
 
 Needs Homebrew `llvm@22`, `lld@22` and `openssl@3`, and Apple clang. On Linux it needs LLVM 22 from apt.llvm.org, on Windows MSYS2 CLANG64 with `llvm22` and `lld22`. Programs for other platforms need `build/platforms`, made by `platforms/build.py` on a Mac with Zig 0.17.1. CMake is not used. Compiled programs target macOS 13.3 and the M1 unless `--native` is passed.
 
@@ -105,6 +107,11 @@ Needs Homebrew `llvm@22`, `lld@22` and `openssl@3`, and Apple clang. On Linux it
 | `src/types.cpp` | Type names, widths, widening rules |
 | `src/codegen.cpp` | Syntax tree to LLVM IR, optimization, object file |
 | `src/main.cpp` | Command line |
+| `src/debug.cpp` | DWARF: functions, lines, variables and types for debug builds and `--profile`. Not in the playground |
+| `src/format.cpp` | `trust fmt`. Works on tokens, keeps line breaks, and refuses to write if the tokens changed |
+| `src/server.cpp` | `trust lsp`. Runs the normal compiler stages on unsaved text for each request, after `resetTypes()` |
+| `editor/` | The VS Code extension: grammar, language client, run and debug buttons |
+| `lib/trust_lldb.py` | Shows strings, arrays and unions in `lldb`. The extension packs a copy |
 | `src/target.cpp`, `src/linker.cpp`, `src/process.cpp` | The list of targets, linking with LLD or Apple's linker, starting programs |
 | `src/header.cpp` | Writes the C header of a trust library |
 | `platforms/` | `build.py` makes the files each target links, `lld.sh` builds static LLD for Mac releases, `package.sh` makes the downloads, `xml.c` replaces libxml2, which LLD never calls here |
@@ -117,8 +124,8 @@ Needs Homebrew `llvm@22`, `lld@22` and `openssl@3`, and Apple clang. On Linux it
 | `runtime/threads.cpp` | Threads, locks, atomics and the data race detector |
 | `runtime/net.cpp`, `runtime/http.cpp`, `runtime/encoding.cpp` | Sockets and host names, the HTTP parser and server workers, hex and base64. Empty in the browser |
 | `runtime/secure/` | TLS and cryptography on OpenSSL. Built as `build/secure.o` and linked, with `libssl.a` and `libcrypto.a`, only if a program loads `trust:tls` or `trust:crypto` (`Program::usesSecurity`). `trust:http` loads `trust:tls`, and the linker drops OpenSSL again if nothing uses it |
-| `lib/trust.d.ts`, `tsconfig.json` | Editor support for the number types and the library. Written by hand: update it with `library/` |
-| `test/` | Test cases and `run.py`, the runner behind `make test` |
+| `lib/trust.d.ts`, `tsconfig.json` | Types of the library for people who keep `.ts` files. Written by hand: update it with `library/` |
+| `test/` | Test cases and `run.py`, the runner behind `make test`. `server.py` tests the language server |
 | `.github/workflows/` | `ci.yml` tests, `release.yml` publishes when `VERSION` on `main` has no tag yet, `site.yml` deploys the website |
 | `wasm/` | The playground compiler: `build.sh`, its entry point, the backend that replaces LLVM, the extra runtime parts for wasm, and Node wrappers used by the tests |
 | `site/src/playground/` | The playground page: editor, workers and example programs |
@@ -200,7 +207,7 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - An imported name is a `Symbol` with an `alias`. `ns.name` turns into an identifier called `ns.name`.
 - Files run in JavaScript order. Files reached only through `import type` are checked but never run.
 - For panics, all files share one line numbering, and `printSite` in the runtime turns it back into a file and line.
-- `import` finds `./x.ts`, then `./x/index.ts`.
+- `import` finds `./x.tr`, `./x.ts`, `./x/index.tr`, then `./x/index.ts`.
 
 ## Error, tuple, iterator and generator design
 
@@ -221,13 +228,13 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 - A library call from user code records its position (`trust_enter_library`), so leaks, panics and uncaught errors point at the user's line. What a library file creates at its top level is permanent and never reported.
 - Library functions borrow every argument. Temporaries, including object literals, are freed after the call (`freeBorrowedArguments`). Results are new memory, except for the names in `isLibraryView`. A library function must therefore never return a literal or a stored object as a new string: use `String("...")`.
 - A failed system call stores its code, and `checkFailure` throws the `SystemError`.
-- A pattern literal is one static object per place in the code, made on first use. `match[1]` turns into `groupAt(1)`. String methods with a pattern turn into functions of `library/regexp.ts`. The engine backtracks and works on code points.
+- A pattern literal is one static object per place in the code, made on first use. `match[1]` turns into `groupAt(1)`. String methods with a pattern turn into functions of `library/regexp.tr`. The engine backtracks and works on code points.
 - `JSON.parse<T>` and `JSON.stringify` generate trust source for each type in the checker (`resolveJson`). Parsing builds a document in C++, checks it against one schema for the whole program (`Program::jsonSchema`), and only then creates values, so a failure leaks nothing.
 - File writers have their own 64 KB buffer and are flushed at exit. `stdout` goes through stdio, so it keeps its order with `console.log`.
 
 ## Async, thread and server design
 
-- An `async` function is an LLVM coroutine that starts at once. `Promise` is a class in `library/promise.ts` whose first field holds the C++ `Task`. The resume order matches JavaScript.
+- An `async` function is an LLVM coroutine that starts at once. `Promise` is a class in `library/promise.tr` whose first field holds the C++ `Task`. The resume order matches JavaScript.
 - Each task has its own `Context` (current allocator, caller position), swapped when it pauses and resumes. Before the first `spawn` the context is a plain global (`mainContext`), because `thread_local` costs a call on macOS. Keep it that way.
 - Coroutine promises are zero-filled and never run the constructor, so their optional fields use `undefined`, not `null`.
 - Library natives that wait: register `currentTask()`, then `parkTask()`, then read `taskSignal()` (0 ready, 1 timeout, 2 closed, 3 cancelled). A library `async` function must copy borrowed text before it first pauses, unless its only callers await it directly.
@@ -293,11 +300,20 @@ There is no separate typed IR yet: codegen works directly from the checked synta
 
 - Release builds detect neither use after free, double free nor leaks.
 - A view of a local `FixedArray` that escapes in any way other than a direct `return` is not caught.
-- A stack overflow panic has no source position.
 - Printing arrays, `array.slice`, `parseInt`, `parseFloat` and `toFixed` are not supported yet.
-- Editors report errors on `defer`.
 - No dedicated pass turns plain `number` counters into integers. Use `number32` in hot loops.
-- Editors treat every sized type as `number`, so only the compiler reports missing conversions.
+
+## Developer tools (milestone 6, 2027-01-01)
+
+- The checker reports every error: it works in stages (names, types, bodies) and recovers per statement. A broken declaration is flagged `isBroken`, and uses of it fail silently. Recovery is off for library files and generic instances.
+- Warnings only run when there are no errors. `trust check` and `trust build` show them, `trust run` does not. A missing free is only reported if the value never leaves the function, and never when arenas or `trust:http` are used. The behavior suite fails on any false one.
+- Debug builds keep a linked list of call frames (`Frame` in `runtime/memory.hpp`) for panic traces. It costs up to 1.7 times on code that is nothing but calls (`fib`), and under 5% elsewhere.
+- On macOS DWARF stays in the object file, so the linker step runs `dsymutil` before the object is deleted. `trust run` skips it.
+- `trust:test` has `test` and `expect`. The checker picks `testAsync` and `expectCall` for async bodies and functions (`testSibling`). `trust test` builds and runs each `.test.tr` file as its own program.
+- Completion inserts the name `trust$complete` at the cursor and collects what the checker knows there.
+- Rename checks the changed program again and refuses if it has more errors, or if the name also appears in code nobody checked.
+- The VS Code Marketplace publisher `trust-lang` ("Trust Language") exists since 2027-01-01. The extension is not uploaded yet: the user wants that after the next trust release, because older ones have no `trust lsp`. Marketplace versions must be plain `0.1.0`, without `-alpha`. The release workflow attaches `trust-lang.vsix`.
+- Homebrew and paid signing were left out (2027-01-01): the install script already brings everything.
 
 ## Benchmarks (2026-12-31, M3 Pro)
 

@@ -26,7 +26,11 @@ std::string formatError(const SourceFile &source, const CompileError &error) {
 
   std::string location =
       source.path + ":" + std::to_string(error.span.line) + ":" + std::to_string(error.span.column);
-  return location + ": error: " + error.what() + "\n  " + source.text.substr(start, end - start) + "\n  " +
+  std::string kind = "error";
+  if (error.isWarning) {
+    kind = "warning";
+  }
+  return location + ": " + kind + ": " + error.what() + "\n  " + source.text.substr(start, end - start) + "\n  " +
          marker + "^\n";
 }
 

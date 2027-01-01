@@ -36,6 +36,7 @@ greet("world");
 - **Every platform.** Builds for macOS, Linux, Windows and WebAssembly from any of them.
 - **C libraries.** Call them directly, or build one from trust.
 - **Checked.** Debug builds catch integer overflow, use after free, double frees and leaks.
+- **Tools included.** Formatter, test runner, language server and a VS Code extension.
 
 > [!WARNING]
 > trust is in early development and not ready for production.
@@ -71,13 +72,13 @@ make
 Run a program:
 
 ```sh
-./build/trust run examples/hello.ts
+./build/trust run examples/hello.tr
 ```
 
 Or build an optimized binary:
 
 ```sh
-./build/trust build examples/hello.ts -o hello --release
+./build/trust build examples/hello.tr -o hello --release
 ./hello
 ```
 

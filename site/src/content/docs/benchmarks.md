@@ -180,7 +180,7 @@ It also runs on Windows, with `llvm-strip` for `--strip`. Add names such as `fib
 The web servers are in `benchmarks/server`. Each takes a port and a number of threads. Start one of them:
 
 ```sh
-trust build benchmarks/server/server.ts -o server-trust --release
+trust build benchmarks/server/server.tr -o server-trust --release
 ./server-trust 8080 1
 
 cargo run --release --manifest-path benchmarks/server/rust/Cargo.toml -- 8080 1

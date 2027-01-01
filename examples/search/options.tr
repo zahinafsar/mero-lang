@@ -1,0 +1,46 @@
+export const usage = `Usage: search <pattern> [files or folders] [options]
+
+  -i, --ignore-case  match capital and small letters alike
+  -l, --list         print only the names of matching files
+  -h, --help         show this text
+`;
+
+export class UsageError extends Error {}
+
+export class Options {
+  pattern: string = "";
+  paths: string[] = [];
+  ignoresCase: boolean = false;
+  onlyLists: boolean = false;
+  showsHelp: boolean = false;
+
+  dispose(): void {
+    free(this.paths);
+  }
+}
+
+export function parseOptions(values: readonly string[]): Options {
+  const options = new Options();
+  errdefer free(options);
+  let hasPattern = false;
+  for (const value of values) {
+    if (value === "-i" || value === "--ignore-case") {
+      options.ignoresCase = true;
+    } else if (value === "-l" || value === "--list") {
+      options.onlyLists = true;
+    } else if (value === "-h" || value === "--help") {
+      options.showsHelp = true;
+    } else if (value.startsWith("-") && value.length > 1) {
+      throw new UsageError(`unknown option ${value}`);
+    } else if (hasPattern) {
+      options.paths.push(value);
+    } else {
+      options.pattern = value;
+      hasPattern = true;
+    }
+  }
+  if (!hasPattern && !options.showsHelp) {
+    throw new UsageError("a pattern is missing");
+  }
+  return options;
+}

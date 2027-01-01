@@ -8,7 +8,7 @@ export interface Shared {
 
 const importsOf = (name: string, files: Files) => {
   const folder = name.split("/").slice(0, -1);
-  return Array.from(files[name].matchAll(/["'](\.{1,2}\/[^"'\n]+)["']/g), ([, path]) => {
+  return Array.from(files[name].matchAll(/["'](\.{1,2}\/[^"'\n]+)["']/g)).flatMap(([, path]) => {
     const parts = [...folder];
     for (const part of path.split("/")) {
       if (part === "..") {
@@ -17,7 +17,8 @@ const importsOf = (name: string, files: Files) => {
         parts.push(part);
       }
     }
-    return `${parts.join("/").replace(/\.ts$/, "")}.ts`;
+    const base = parts.join("/").replace(/\.(tr|ts)$/, "");
+    return [`${base}.tr`, `${base}.ts`];
   });
 };
 
@@ -47,7 +48,7 @@ export const encode = async (shared: Shared) => {
 };
 
 export const isFileName = (name: unknown): name is string => {
-  return typeof name === "string" && /^([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.ts$/.test(name);
+  return typeof name === "string" && /^([A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(tr|ts)$/.test(name);
 };
 
 export const decode = async (code: string): Promise<Shared | undefined> => {

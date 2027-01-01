@@ -10,4 +10,7 @@ second;
 main.ts:1:1: error: cannot find 'first'
   first;
   ^
+main.ts:2:1: error: cannot find 'second'
+  second;
+  ^
 #}

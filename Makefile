@@ -73,15 +73,15 @@ endif
 $(PROGRAM): $(OBJECTS) build/pattern.o $(EXTRA_OBJECTS)
 	$(CXX) $^ $(LDFLAGS) -o $@
 
-build/library.inc: library/embed.sh $(wildcard library/*.ts) | build
+build/library.inc: library/embed.sh $(wildcard library/*.tr) | build
 	library/embed.sh > $@.tmp
 	mv $@.tmp $@
 
 build/library.o: build/library.inc
 build/library.o: CXXFLAGS += -Ibuild
 
-build/main.o: VERSION
-build/main.o: CXXFLAGS += -DTRUST_VERSION='"$(TRUST_VERSION)"'
+build/main.o build/server.o: VERSION
+build/main.o build/server.o: CXXFLAGS += -DTRUST_VERSION='"$(TRUST_VERSION)"'
 
 build/resource.o: platforms/trust.rc platforms/trust.manifest | build
 	windres platforms/trust.rc -o $@
@@ -118,5 +118,7 @@ clean:
 
 test: all
 	/usr/bin/python3 test/run.py $(FILTER)
+	/usr/bin/python3 test/server.py
+	$(PROGRAM) test examples
 
 -include $(OBJECTS:.o=.d) build/pattern.d $(RUNTIME_OBJECTS:.o=.d) $(SECURE_OBJECTS:.o=.d)

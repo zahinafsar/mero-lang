@@ -2,6 +2,7 @@ import argparse
 import concurrent.futures
 import difflib
 import pathlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -155,11 +156,25 @@ def write_file(directive, directory):
     target.write_bytes(directive.content.encode("utf-8"))
 
 
+def without_warnings(stderr):
+    lines = stderr.splitlines(keepends=True)
+    kept = []
+    index = 0
+    while index < len(lines):
+        if ": warning: " in lines[index]:
+            index += 3
+        else:
+            kept.append(lines[index])
+            index += 1
+    return "".join(kept)
+
+
 def build(source, mode, directory):
     code, stdout, stderr = execute([COMPILER, "build", source, "-o", PROGRAM, *MODES[mode], *TARGET], directory)
     expect_exit(f"{mode} build", 0, code, stderr)
     expect_text(f"{mode} build stdout", "", stdout)
-    expect_text(f"{mode} build stderr", "", stderr)
+    expect_text(f"{mode} build stderr", "", without_warnings(stderr))
+    return stderr
 
 
 def launch(directory):
@@ -183,7 +198,9 @@ def run_behavior(path, directory):
     if path.with_suffix("").is_dir():
         shutil.copytree(path.with_suffix(""), directory / path.stem)
     for mode in MODES:
-        build("test.ts", mode, directory)
+        warnings = build("test.ts", mode, directory)
+        if "is never freed" in warnings:
+            raise Failure(f"a wrong warning about memory\n{warnings}")
         code, stdout, stderr = launch(directory)
         expect_text(f"{mode} stdout", expected, stdout)
         expect_text(f"{mode} stderr", "", stderr)
@@ -230,12 +247,30 @@ def run_safety(path, directory):
     for mode, streams in expected.items():
         build("test.ts", mode, directory)
         code, stdout, stderr = launch(directory)
-        expect_text(f"{mode} stderr", streams["panic"] + streams["leak"], stderr)
+        stderr = re.sub(r"\.\.\. \d+ more calls", "... N more calls", stderr)
+        panic = streams["panic"]
+        if COMPILER.suffix == ".mjs":
+            panic = without_calls(panic)
+        expect_text(f"{mode} stderr", panic + streams["leak"], stderr)
         expect_text(f"{mode} stdout", streams["stdout"], stdout)
         expected_code = 0
         if streams["panic"]:
             expected_code = 1
         expect_exit(f"{mode} program", expected_code, code, stderr)
+
+
+def without_calls(panic):
+    if panic.startswith("panic: stack overflow\n"):
+        return "panic: stack overflow\n"
+    lines = []
+    for line in panic.splitlines(keepends=True):
+        is_call = line.startswith(("  at ", "  ... "))
+        if is_call and lines and lines[-1].startswith("  at "):
+            continue
+        if is_call:
+            line = re.sub(r" in .*", "", line)
+        lines.append(line)
+    return "".join(lines)
 
 
 def check_cli(directive, result, directory):
@@ -244,6 +279,9 @@ def check_cli(directive, result, directory):
         exists = (directory / words[1]).exists()
         if exists != (words[0] == "exists"):
             raise Failure(f"line {directive.line}: expected {words[1]} to be {words[0]}")
+        return
+    if len(words) == 2 and words[0] == "file" and directive.content is not None:
+        expect_text(f"{words[1]} (line {directive.line})", directive.content, (directory / words[1]).read_text())
         return
     if result is None:
         raise Failure(f"line {directive.line}: nothing has run yet")

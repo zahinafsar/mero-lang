@@ -4,6 +4,6 @@
 
 namespace trust {
 
-void check(Program &program);
+bool check(Program &program, const std::vector<SourceFile> &sources);
 
 }

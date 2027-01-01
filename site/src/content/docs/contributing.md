@@ -36,6 +36,25 @@ A case with other output on Windows has a second file, such as `paths.windows.ou
 
 GitHub runs the suite on macOS, Linux and Windows for every pull request and every push to `main`.
 
+The language server and the trust tests have their own commands. `make test` runs them too:
+
+```sh
+python3 test/server.py
+./build/trust test examples
+```
+
+## Work on the editor extension
+
+The VS Code extension is in the `editor` folder and needs Node 24. It only starts `trust lsp`; the language server itself is `src/server.cpp`.
+
+```sh
+cd editor
+npm install
+npm run package
+```
+
+This writes `trust-lang.vsix`. `editor/test/index.js` tests it inside VS Code, started with `--extensionDevelopmentPath` and `--extensionTestsPath`.
+
 ## Change the library
 
 The library is written in trust and sits in `library`. Its system calls are in `runtime`. A function declared there with `declare function readText(...)` calls `trust_read_text` in C++.

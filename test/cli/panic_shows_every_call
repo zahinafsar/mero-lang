@@ -1,0 +1,36 @@
+#write main.tr {
+class Shop {
+  prices: number[] = [1, 2];
+
+  price(index: number): number {
+    return this.prices[index];
+  }
+}
+
+function total(shop: Shop): number {
+  return shop.price(1) + shop.price(5);
+}
+
+const shop = new Shop();
+const sum = () => total(shop);
+console.log(sum());
+#}
+#trust run main.tr
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+panic: index 5 is out of bounds for length 2
+  at main.tr:5:23 in Shop.price
+  at main.tr:10:31 in total
+  at main.tr:14:19 in sum
+  at main.tr:15:13
+#}
+#trust run main.tr --release
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+panic: index 5 is out of bounds for length 2
+  at main.tr:5:23
+#}

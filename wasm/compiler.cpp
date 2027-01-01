@@ -12,7 +12,13 @@ bool compile(const char *input, trust::BuildMode mode) {
   std::vector<trust::SourceFile> sources;
   try {
     trust::Program program = trust::load(input, sources, true);
-    trust::check(program);
+    if (!program.errors.empty() || !trust::check(program, sources)) {
+      for (const trust::CompileError &error : program.errors) {
+        std::cerr << trust::formatError(sources[error.span.file], error);
+      }
+      std::cerr << std::flush;
+      return false;
+    }
     trust::CodegenOptions options;
     options.mode = mode;
     options.sources = sources;

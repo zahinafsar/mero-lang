@@ -1,0 +1,66 @@
+#write math.tr {
+export function divide(a: number, b: number): number {
+  if (b === 0) {
+    throw new Error("cannot divide by zero");
+  }
+  return a / b;
+}
+#}
+#write a.test.tr {
+import { expect, test } from "trust:test";
+import { divide } from "./math";
+
+test("is wrong", () => {
+  expect(divide(6, 2)).toBe(4);
+});
+
+test("throws", () => {
+  divide(1, 0);
+});
+
+test("still runs", () => {
+  expect(() => { divide(1, 0); }).toThrow("zero");
+  expect(() => { divide(1, 1); }).not.toThrow();
+});
+
+test("should have thrown", () => {
+  expect(() => { divide(1, 1); }).toThrow();
+});
+
+test("has other content", () => {
+  using list = [1, 2];
+  expect(list).toEqual([1]);
+});
+#}
+#write b.test.tr {
+import { expect, test } from "trust:test";
+test("good", () => {
+  expect(true).toBe(true);
+});
+#}
+#trust test
+#check exit 1
+#check stdout {
+a.test.tr
+  FAIL  is wrong
+        expected 4 but got 3
+        at a.test.tr:5:24
+  FAIL  throws
+        Error: cannot divide by zero
+        at math.tr:3:11
+  ok    still runs
+  FAIL  should have thrown
+        expected an error but nothing was thrown
+        at a.test.tr:18:35
+  FAIL  has other content
+        expected [1] but got [1,2]
+        at a.test.tr:23:16
+  1 passed, 4 failed
+b.test.tr
+  ok    good
+  1 passed, 0 failed
+
+1 of 2 test files passed
+#}
+#check stderr {
+#}

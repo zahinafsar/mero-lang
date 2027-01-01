@@ -10,7 +10,8 @@ fine
 #}
 #check debug panic {
 panic: this value is not a 'string'
-  at test.ts:2:16
+  at test.ts:2:16 in text
+  at test.ts:5:13
 #}
 #check release stdout {
 fine

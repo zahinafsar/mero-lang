@@ -11,6 +11,6 @@ await task;
 #}
 #check debug panic {
 panic: use after free
-  at test.ts:4:19
+  at test.ts:4:19 in load
   freed at test.ts:7:1
 #}

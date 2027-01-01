@@ -7,6 +7,18 @@ console.log(f(1));
 #}
 #check debug panic {
 panic: stack overflow
+  at test.ts:2:10 in f
+  at test.ts:2:10 in f
+  at test.ts:2:10 in f
+  at test.ts:2:10 in f
+  at test.ts:2:10 in f
+  at test.ts:2:10 in f
+  at test.ts:2:10 in f
+  at test.ts:2:10 in f
+  ... N more calls
+  at test.ts:2:10 in f
+  at test.ts:2:10 in f
+  at test.ts:5:13
 #}
 #check debug stdout {
 start

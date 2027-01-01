@@ -11,7 +11,8 @@ red
 #}
 #check debug panic {
 panic: this value is not a '"red" | "green"'
-  at test.ts:3:16
+  at test.ts:3:16 in color
+  at test.ts:6:13
 #}
 #check release stdout {
 red

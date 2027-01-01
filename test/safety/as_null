@@ -6,7 +6,8 @@ console.log(first(null));
 #}
 #check debug panic {
 panic: this value is not a 'number[]'
-  at test.ts:2:17
+  at test.ts:2:17 in first
+  at test.ts:4:13
 #}
 #check release panic {
 panic: this value is not a 'number[]'

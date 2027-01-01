@@ -1,0 +1,7 @@
+#trust check nothing.tr
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+cannot find nothing.tr
+#}

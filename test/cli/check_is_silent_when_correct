@@ -1,0 +1,9 @@
+#write main.tr {
+console.log(1);
+#}
+#trust check main.tr
+#check exit 0
+#check stdout {
+#}
+#check stderr {
+#}

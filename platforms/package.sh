@@ -30,7 +30,7 @@ fi
 for target in macos-arm64 macos-x64 linux-x64 linux-arm64 linux-x64-gnu linux-arm64-gnu windows-x64 wasm; do
   cp -R "build/platforms/$target" package/trust/bin/platforms/
 done
-cp lib/trust.d.ts package/trust/lib/
+cp lib/trust.d.ts lib/trust_lldb.py package/trust/lib/
 cp build/platforms/licenses/*.txt package/trust/licenses/
 for license in "$@"; do
   cp "${license#*=}" "package/trust/licenses/${license%%=*}.txt"

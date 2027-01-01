@@ -7,7 +7,7 @@ console.log(thread.join());
 #}
 #check debug panic {
 panic: index 4 is out of bounds for length 1
-  at test.ts:3:32
+  at test.ts:3:32 in an unnamed function
 #}
 #check release panic {
 panic: index 4 is out of bounds for length 1

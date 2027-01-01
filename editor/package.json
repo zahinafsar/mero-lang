@@ -1,0 +1,122 @@
+{
+  "name": "trust-lang",
+  "displayName": "Trust Language",
+  "description": "Highlighting, errors, completion, renaming, formatting and debugging for trust files.",
+  "version": "0.1.0",
+  "publisher": "trust-lang",
+  "private": true,
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zahinafsar/trust-lang",
+    "directory": "editor"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Debuggers",
+    "Formatters"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "trust",
+        "aliases": [
+          "trust"
+        ],
+        "extensions": [
+          ".tr"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icon.png",
+          "dark": "./icon.png"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "trust",
+        "scopeName": "source.trust",
+        "path": "./syntaxes/trust.tmLanguage.json"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "trust"
+      }
+    ],
+    "configuration": {
+      "title": "trust",
+      "properties": {
+        "trust.path": {
+          "type": "string",
+          "default": "trust",
+          "scope": "machine-overridable",
+          "description": "The trust program to use."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "trust.run",
+        "title": "Run This File",
+        "category": "trust",
+        "icon": "$(play)"
+      },
+      {
+        "command": "trust.debug",
+        "title": "Debug This File",
+        "category": "trust",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "trust.restart",
+        "title": "Restart Language Server",
+        "category": "trust"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "trust.run",
+          "when": "resourceLangId == trust",
+          "group": "navigation@1"
+        },
+        {
+          "command": "trust.debug",
+          "when": "resourceLangId == trust",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "trust.run",
+          "when": "editorLangId == trust"
+        },
+        {
+          "command": "trust.debug",
+          "when": "editorLangId == trust"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "[trust]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      }
+    }
+  },
+  "scripts": {
+    "build": "cp ../lib/trust_lldb.py trust_lldb.py && esbuild source/extension.js --bundle --platform=node --external:vscode --minify --outfile=dist/extension.js",
+    "package": "npm run build && vsce package --no-dependencies --skip-license --out trust-lang.vsix"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "vscode-languageclient": "^9.0.1"
+  }
+}

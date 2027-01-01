@@ -24,10 +24,18 @@ struct Array {
   Allocator *allocator;
 };
 
+struct Frame {
+  Frame *parent;
+  const char *name;
+  uint64_t place;
+  Frame **newest;
+};
+
 struct Context {
   Allocator *allocator;
   Site caller;
   int32_t permanentDepth;
+  Frame *frames;
 };
 
 extern Context mainContext;

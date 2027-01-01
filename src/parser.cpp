@@ -1900,7 +1900,9 @@ private:
       auto function = std::make_unique<FunctionStatement>(take().span);
       function->isAsync = isAsync;
       function->isGenerator = acceptPunctuator("*");
-      function->name = expectIdentifier("a function name").text;
+      Token name = expectIdentifier("a function name");
+      function->name = name.text;
+      function->nameSpan = name.span;
       function->generic = parseTypeParameters();
       parseFunctionRest(*function);
       if (!overloads.empty() && overloads[0]->name != function->name) {
@@ -1912,12 +1914,11 @@ private:
         return function;
       }
       Span span = function->span;
-      std::string name = function->name;
       overloads.push_back(std::move(function));
       acceptKeyword("export");
       acceptKeyword("default");
       if (!isKeyword("function") && !startsAsyncFunction()) {
-        throw CompileError(span, "'" + name + "' has no body");
+        throw CompileError(span, "'" + name.text + "' has no body");
       }
     }
   }
@@ -2660,6 +2661,10 @@ private:
   }
 
   ExpressionPointer parseTemplate() {
+    if (current().endsTemplate) {
+      Token text = take();
+      return std::make_unique<StringExpression>(text.span, text.text);
+    }
     auto expression = std::make_unique<TemplateExpression>(current().span);
     while (true) {
       Token chunk = take();

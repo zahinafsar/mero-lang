@@ -2,6 +2,7 @@
 
 #include "../runtime/pattern.hpp"
 
+#include "lexer.hpp"
 #include "parser.hpp"
 
 #include <algorithm>
@@ -24,6 +25,7 @@ struct Symbol {
   const Symbol *alias = nullptr;
   const struct Unit *space = nullptr;
   bool isTypeOnly = false;
+  bool isBroken = false;
 };
 
 struct Scope {
@@ -377,9 +379,25 @@ bool isAlwaysTrue(const Expression &condition) {
 
 class Checker {
 public:
-  explicit Checker(Program &program) : program(program) {}
+  Checker(Program &program, const std::vector<SourceFile> &sources) : program(program), sources(sources) {}
 
   void run() {
+    checkProgram();
+    std::stable_sort(program.errors.begin(), program.errors.end(), isEarlier);
+    std::stable_sort(program.warnings.begin(), program.warnings.end(), isEarlier);
+  }
+
+private:
+  Program &program;
+  const std::vector<SourceFile> &sources;
+  size_t failures = 0;
+  bool usesAllocator = false;
+
+  static bool isEarlier(const CompileError &left, const CompileError &right) {
+    return std::pair(left.span.file, left.span.offset) < std::pair(right.span.file, right.span.offset);
+  }
+
+  void checkProgram() {
     for (const std::unique_ptr<Module> &module : program.modules) {
       units.push_back(std::make_unique<Unit>());
       units.back()->module = module.get();
@@ -391,35 +409,67 @@ public:
     for (size_t file : program.order) {
       bindImports(*units[file]);
     }
+    if (failures > 0) {
+      return;
+    }
     for (size_t file : program.order) {
       checkExports(*units[file]);
+    }
+    if (failures > 0) {
+      return;
     }
     if (program.globals.contains("Promise")) {
       program.promise = units[program.globals.at("Promise")]->classes.at("Promise")->generic.get();
     }
     prepareErrors();
     completeTypes();
+    if (failures > 0) {
+      return;
+    }
+    noteDeclarations();
     for (size_t file : program.order) {
       scope = &units[file]->root;
       flow.narrowed.clear();
       for (const StatementPointer &statement : units[file]->module->statements) {
-        if (statement->kind == StatementKind::Function || finishEarly(*statement)) {
+        if (statement->kind == StatementKind::Function) {
           continue;
         }
-        checkStatement(*statement);
+        bool isDone = attempt([&]() {
+          if (!finishEarly(*statement)) {
+            checkStatement(*statement);
+          }
+        });
+        if (!isDone && statement->kind == StatementKind::Variable) {
+          for (const Declarator &declarator : static_cast<const VariableStatement &>(*statement).declarators) {
+            scope->symbols.at(declarator.name).isBroken = true;
+          }
+        }
       }
     }
     size_t checkedFunctions = 0;
     size_t checkedClasses = 0;
     while (checkedFunctions < program.functions.size() || checkedClasses < program.classes.size()) {
       if (checkedFunctions < program.functions.size()) {
-        checkFunction(*program.functions[checkedFunctions]);
+        FunctionStatement &function = *program.functions[checkedFunctions];
+        attempt([&]() { checkFunction(function); });
         checkedFunctions++;
       } else {
-        verifyClass(*program.classes[checkedClasses]);
+        ClassStatement &declaration = *program.classes[checkedClasses];
+        attempt([&]() { verifyClass(declaration); });
         checkedClasses++;
       }
     }
+    if (failures > 0) {
+      return;
+    }
+    attempt([&]() { finishProgram(); });
+    if (failures == 0 && program.findsWarnings) {
+      findUnused();
+      findMissingFrees();
+    }
+  }
+
+  void finishProgram() {
     finishClosures();
     finishThrows();
     finishBorrows();
@@ -430,8 +480,560 @@ public:
     }
   }
 
-private:
-  Program &program;
+  template <typename Action> bool attempt(Action action) {
+    Scope *outerScope = scope;
+    size_t outerFrames = frames.size();
+    size_t outerJumps = jumps.size();
+    size_t outerFunctions = program.functions.size();
+    std::vector<std::string> outerLabels = pendingLabels;
+    bool wasInsideDefer = insideDefer;
+    bool wasProtected = isProtected;
+    bool wasConstant = isConstant;
+    bool wasEarly = isEarly;
+    EarlyStatement *outerEarly = currentEarly;
+    const ClassStatement *outerStatic = staticClass;
+    int outerDepth = instanceDepth;
+    try {
+      action();
+      return true;
+    } catch (const CompileError &error) {
+      while (frames.size() > outerFrames) {
+        leaveFunction();
+      }
+      scope = outerScope;
+      if (jumps.size() > outerJumps) {
+        jumps.resize(outerJumps);
+      }
+      auto added = program.functions.begin() + static_cast<std::ptrdiff_t>(outerFunctions);
+      program.functions.erase(std::remove_if(added, program.functions.end(),
+                                             [](const FunctionStatement *function) {
+                                               return function->kind == FunctionKind::Closure;
+                                             }),
+                              program.functions.end());
+      pendingLabels = std::move(outerLabels);
+      insideDefer = wasInsideDefer;
+      isProtected = wasProtected;
+      isConstant = wasConstant;
+      isEarly = wasEarly;
+      currentEarly = outerEarly;
+      staticClass = outerStatic;
+      instanceDepth = outerDepth;
+      allowsPartialThis = false;
+      allowsStruct = false;
+      allowsStructValue = false;
+      superCall = nullptr;
+      comparing.clear();
+      checkedArguments.clear();
+      failures++;
+      if (!error.isSilent) {
+        addProblem(program.errors, error);
+      }
+      return false;
+    }
+  }
+
+  static void addProblem(std::vector<CompileError> &problems, const CompileError &problem) {
+    for (const CompileError &known : problems) {
+      if (known.span.file == problem.span.file && known.span.offset == problem.span.offset) {
+        return;
+      }
+    }
+    problems.push_back(problem);
+  }
+
+  [[noreturn]] static void failSilently(Span span) {
+    CompileError error(span, "this depends on something that is wrong");
+    error.isSilent = true;
+    throw error;
+  }
+
+  bool isOwnFile(size_t file) const {
+    return !program.isLibrary(file) && !program.modules[file]->isForeign;
+  }
+
+  bool recovers(Span span) const {
+    return isOwnFile(span.file) && (!bindings || bindings->empty());
+  }
+
+  void warn(Span span, const std::string &message) {
+    if (!program.findsWarnings || !isOwnFile(span.file)) {
+      return;
+    }
+    CompileError warning(span, message);
+    warning.isWarning = true;
+    addProblem(program.warnings, warning);
+  }
+
+  static bool isQuiet(const std::string &name) {
+    return name[0] == '_' || name[0] == '%' || name == "default";
+  }
+
+  std::map<std::string, size_t> countNames(size_t file) const {
+    std::map<std::string, size_t> counts;
+    for (const Token &token : tokenize(sources[file].text, file)) {
+      if (token.kind == TokenKind::Identifier) {
+        counts[token.text]++;
+      }
+    }
+    return counts;
+  }
+
+  void findUnused() {
+    for (size_t file = 0; file < program.modules.size(); file++) {
+      if (!isOwnFile(file)) {
+        continue;
+      }
+      const Module &module = *program.modules[file];
+      std::map<std::string, size_t> counts = countNames(file);
+      std::set<std::string> exported;
+      for (const Export &entry : module.exports) {
+        if (!entry.request) {
+          exported.insert(entry.local);
+        }
+      }
+      auto check = [&](const std::string &name, Span span, const std::string &purpose) {
+        if (!isQuiet(name) && !exported.contains(name) && counts[name] <= 1) {
+          warn(span, purpose + " '" + name + "' is never used");
+        }
+      };
+      for (const Import &entry : module.imports) {
+        check(entry.local, entry.span, "the import");
+      }
+      for (const StatementPointer &statement : module.statements) {
+        if (statement->kind == StatementKind::Function) {
+          const auto &function = static_cast<const FunctionStatement &>(*statement);
+          check(function.name, function.nameSpan, "the function");
+        } else if (statement->kind == StatementKind::Class) {
+          check(static_cast<const ClassStatement &>(*statement).name, statement->span, "the class");
+        } else if (statement->kind == StatementKind::TypeDeclaration) {
+          check(static_cast<const TypeStatement &>(*statement).name, statement->span, "the type");
+        } else if (statement->kind == StatementKind::Enum) {
+          check(static_cast<const EnumStatement &>(*statement).name, statement->span, "the enum");
+        } else if (statement->kind == StatementKind::Variable) {
+          const auto &variables = static_cast<const VariableStatement &>(*statement);
+          for (const Declarator &declarator : variables.declarators) {
+            if (!variables.isUsing) {
+              check(declarator.name, declarator.span, "the variable");
+            }
+          }
+        }
+      }
+    }
+    for (const std::unique_ptr<Variable> &variable : program.variables) {
+      if (variable->isLocal && !variable->isUsing && variable->uses == 0 &&
+          !isQuiet(variable->name)) {
+        warn(variable->span, "the variable '" + variable->name + "' is never used");
+      }
+    }
+  }
+
+  void noteRead(const Expression &expression) {
+    if (expression.kind != ExpressionKind::Identifier) {
+      return;
+    }
+    Variable *variable = static_cast<const IdentifierExpression &>(expression).variable;
+    if (variable != nullptr && variable->owner == currentFunction) {
+      variable->readUses++;
+    }
+  }
+
+  void noteReceiver(const Expression &expression, FunctionStatement &method) {
+    noteRead(expression);
+    if (expression.kind != ExpressionKind::Identifier) {
+      return;
+    }
+    Variable *variable = static_cast<const IdentifierExpression &>(expression).variable;
+    if (variable != nullptr) {
+      variable->receivers.push_back(&method);
+    }
+  }
+
+  static bool isOnlyRead(const Variable &variable, std::set<const Variable *> &visited) {
+    if (!visited.insert(&variable).second) {
+      return true;
+    }
+    if (variable.uses != variable.readUses) {
+      return false;
+    }
+    return std::all_of(variable.receivers.begin(), variable.receivers.end(), [&](const FunctionStatement *method) {
+      return !method->isGenerator && !method->isAsync && method->overriders.empty() &&
+             method->thisVariable != nullptr && isOnlyRead(*method->thisVariable, visited);
+    });
+  }
+
+  bool importsServer() const {
+    for (const std::unique_ptr<Module> &module : program.modules) {
+      for (const ModuleRequest &request : module->requests) {
+        if (!module->isLibrary && request.specifier == "trust:http") {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  void findMissingFrees() {
+    if (usesAllocator || importsServer()) {
+      return;
+    }
+    for (const std::unique_ptr<Variable> &variable : program.variables) {
+      std::set<const Variable *> visited;
+      if (variable->isOwner && !variable->isGlobal && !variable->isUsing && !variable->isMutated &&
+          isOnlyRead(*variable, visited)) {
+        warn(variable->span, "'" + variable->name + "' is never freed, declare it with 'using' or free it");
+      }
+    }
+  }
+
+  static bool ownsMemory(const Expression &expression) {
+    const Expression &value = withoutCasts(expression);
+    if (value.type.kind != TypeKind::Array && value.type.kind != TypeKind::Object) {
+      return false;
+    }
+    return value.kind == ExpressionKind::Array || value.kind == ExpressionKind::Object ||
+           value.kind == ExpressionKind::New || isFresh(value);
+  }
+
+  static std::string parametersOf(const FunctionStatement &function) {
+    std::string text = "(";
+    for (const Parameter &parameter : function.parameters) {
+      if (parameter.name[0] == '%' && parameter.name != "%") {
+        continue;
+      }
+      if (text.size() > 1) {
+        text += ", ";
+      }
+      if (parameter.isRest) {
+        text += "...";
+      }
+      text += parameter.name;
+      if (parameter.defaultValue) {
+        text += "?";
+      }
+      text += ": " + typeName(parameter.type);
+    }
+    return text + ")";
+  }
+
+  static std::string showFunction(const FunctionStatement &function) {
+    std::string text = function.name + parametersOf(function);
+    if (function.returnType) {
+      text += ": " + typeName(*function.returnType);
+    }
+    return text;
+  }
+
+  static std::string showVariable(const Variable &variable) {
+    std::string keyword = "let ";
+    if (variable.isConst) {
+      keyword = "const ";
+    }
+    return keyword + variable.name + ": " + typeName(variable.type);
+  }
+
+  void note(Span span, Span target, const std::string &name, const std::string &detail) const {
+    if (program.findsReferences && isOwnFile(span.file)) {
+      program.references.push_back({span, target, name, detail});
+    }
+  }
+
+  void noteVariable(Span span, const Variable &variable) const {
+    if (program.findsReferences && variable.isDeclared) {
+      note(span, variable.span, variable.name, showVariable(variable));
+    }
+  }
+
+  void noteFunction(Span span, const FunctionStatement &function) const {
+    if (program.findsReferences) {
+      std::string keyword = "function ";
+      if (function.owner != nullptr) {
+        keyword = function.owner->name + ".";
+      }
+      note(span, function.nameSpan, function.name, keyword + showFunction(function));
+    }
+  }
+
+  void noteMember(Span span, const Member &member) const {
+    if (!program.findsReferences) {
+      return;
+    }
+    if (member.method != nullptr) {
+      noteFunction(span, *member.method);
+      if (member.setter != nullptr) {
+        noteFunction(span, *member.setter);
+      }
+      return;
+    }
+    if (member.setter != nullptr) {
+      noteFunction(span, *member.setter);
+      return;
+    }
+    if (member.span.offset != 0) {
+      note(span, member.span, member.name, member.name + ": " + typeName(member.type));
+    }
+  }
+
+  void noteEntity(Span span, const Entity &entity) const {
+    if (!program.findsReferences) {
+      return;
+    }
+    if (entity.declaration != nullptr) {
+      note(span, entity.declaration->span, entity.declaration->name, "class " + entity.declaration->name);
+    } else if (entity.enumeration != nullptr) {
+      note(span, entity.enumeration->span, entity.enumeration->name, "enum " + entity.enumeration->name);
+    } else if (entity.type != nullptr) {
+      std::string detail = "type " + entity.type->name;
+      if (entity.type->resolved) {
+        detail += " = " + typeName(*entity.type->resolved);
+      }
+      note(span, entity.type->span, entity.type->name, detail);
+    } else if (entity.symbol != nullptr) {
+      noteSymbol(span, *entity.symbol);
+    }
+  }
+
+  void noteSymbol(Span span, const Symbol &symbol) const {
+    const Symbol *found = &symbol;
+    while (found->alias != nullptr) {
+      found = found->alias;
+    }
+    if (found->function != nullptr) {
+      noteFunction(span, *found->function);
+    } else if (found->variable != nullptr) {
+      noteVariable(span, *found->variable);
+    } else if (found->declaration != nullptr) {
+      note(span, found->declaration->span, found->declaration->name, "class " + found->declaration->name);
+    } else if (found->enumeration != nullptr) {
+      note(span, found->enumeration->span, found->enumeration->name, "enum " + found->enumeration->name);
+    }
+  }
+
+  void noteDeclarations() const {
+    if (!program.findsReferences) {
+      return;
+    }
+    for (size_t file = 0; file < program.modules.size(); file++) {
+      if (!isOwnFile(file)) {
+        continue;
+      }
+      for (const StatementPointer &statement : program.modules[file]->statements) {
+        Entity entity;
+        if (statement->kind == StatementKind::Class) {
+          entity.declaration = static_cast<ClassStatement *>(statement.get());
+          for (const ClassField &field : entity.declaration->fields) {
+            note(field.span, field.span, field.name, field.name + ": " + typeName(field.type));
+          }
+          for (const auto *methods : {&entity.declaration->methods, &entity.declaration->getters,
+                                      &entity.declaration->setters}) {
+            for (const std::unique_ptr<FunctionStatement> &method : *methods) {
+              noteFunction(method->nameSpan, *method);
+            }
+          }
+        } else if (statement->kind == StatementKind::Enum) {
+          entity.enumeration = static_cast<EnumStatement *>(statement.get());
+          for (const EnumMember &member : entity.enumeration->members) {
+            note(member.span, member.span, member.name, entity.enumeration->name + "." + member.name);
+          }
+        } else if (statement->kind == StatementKind::TypeDeclaration) {
+          entity.type = static_cast<TypeStatement *>(statement.get());
+          for (const TypeMember &member : entity.type->type.members) {
+            note(member.span, member.span, member.name, member.name);
+          }
+        } else if (statement->kind == StatementKind::Function) {
+          const auto &function = static_cast<const FunctionStatement &>(*statement);
+          noteFunction(function.nameSpan, function);
+        }
+        noteEntity(statement->span, entity);
+      }
+      noteModuleNames(*units[file]);
+    }
+  }
+
+  void noteModuleNames(const Unit &unit) const {
+    if (!program.findsReferences) {
+      return;
+    }
+    for (const Import &entry : unit.module->imports) {
+      Visits visits;
+      noteEntity(entry.span, findImport(unit, entry, visits));
+    }
+    for (const Export &entry : unit.module->exports) {
+      Visits visits;
+      bool isWritten = sources[entry.span.file].text.compare(entry.span.offset, entry.local.size(), entry.local) == 0;
+      if (entry.name != "*" && entry.local != "*" && isWritten) {
+        noteEntity(entry.span, findExport(unit, entry.name, visits));
+      }
+    }
+  }
+
+  void suggest(const std::string &name, const std::string &detail, CompletionKind kind) const {
+    if (name.empty() || name[0] == '%' || name[0] == '[' || name == completionName) {
+      return;
+    }
+    for (const Completion &known : program.completions) {
+      if (known.name == name) {
+        return;
+      }
+    }
+    program.completions.push_back({name, detail, kind});
+  }
+
+  void suggestSymbol(const std::string &name, const Symbol &symbol) const {
+    const Symbol *found = &symbol;
+    while (found->alias != nullptr) {
+      found = found->alias;
+    }
+    if (found->variable != nullptr) {
+      suggest(name, typeName(found->variable->type), CompletionKind::Variable);
+    } else if (found->function != nullptr) {
+      suggest(name, showFunction(*found->function), CompletionKind::Function);
+    } else if (found->declaration != nullptr || found->enumeration != nullptr) {
+      suggest(name, name, CompletionKind::Type);
+    } else if (found->space != nullptr) {
+      suggest(name, name, CompletionKind::Module);
+    }
+  }
+
+  void suggestNames() const {
+    for (const Scope *candidate = scope; candidate != nullptr; candidate = candidate->parent) {
+      for (const auto &[name, symbol] : candidate->symbols) {
+        suggestSymbol(name, symbol);
+      }
+    }
+    for (const auto &[name, symbol] : units[program.prelude]->root.symbols) {
+      suggestSymbol(name, symbol);
+    }
+    for (const char *name : {"console", "Math", "JSON", "Date", "Promise"}) {
+      suggest(name, name, CompletionKind::Module);
+    }
+    for (const char *name : {"free", "createArena", "setAllocator", "setTimeout", "setInterval", "clearTimeout",
+                             "clearInterval", "detach"}) {
+      suggest(name, std::string(name) + "()", CompletionKind::Function);
+    }
+  }
+
+  void suggestTypes(Span span) const {
+    const Unit &unit = *units[span.file];
+    for (const Unit *candidate : {&unit, static_cast<const Unit *>(units[program.prelude].get())}) {
+      for (const auto &[name, type] : candidate->types) {
+        suggest(name, name, CompletionKind::Type);
+      }
+      for (const auto &[name, type] : candidate->classes) {
+        suggest(name, name, CompletionKind::Type);
+      }
+      for (const auto &[name, type] : candidate->enums) {
+        suggest(name, name, CompletionKind::Type);
+      }
+    }
+    for (const char *name : {"number", "string", "boolean", "void", "null", "undefined", "never", "int8", "int16",
+                             "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float32", "Array", "Slice",
+                             "FixedArray", "Allocator", "Pointer"}) {
+      if (std::string(name) == "Pointer" || std::string(name) == "Array" || std::string(name) == "Slice" ||
+          std::string(name) == "FixedArray" || std::string(name) == "null" || std::string(name) == "undefined" ||
+          std::string(name) == "never" || typeFromName(name)) {
+        suggest(name, name, CompletionKind::Type);
+      }
+    }
+  }
+
+  void suggestMember(const Member &member) const {
+    if (member.access != Access::Public && (currentClass() == nullptr || !derivesFrom(currentClass(), member.owner))) {
+      return;
+    }
+    if (member.kind == MemberKind::Method && member.method != nullptr) {
+      suggest(member.name, showFunction(*member.method), CompletionKind::Method);
+    } else if (member.kind == MemberKind::Method) {
+      suggest(member.name, typeName(member.type), CompletionKind::Method);
+    } else if (member.method != nullptr && member.method->returnType) {
+      suggest(member.name, typeName(*member.method->returnType), CompletionKind::Field);
+    } else {
+      suggest(member.name, typeName(member.type), CompletionKind::Field);
+    }
+  }
+
+  void suggestMembers(Type type) const {
+    if (type.kind == TypeKind::Object) {
+      for (const Member &member : type.shape->members) {
+        suggestMember(member);
+      }
+      return;
+    }
+    if (type.kind == TypeKind::Union) {
+      for (Type member : alternativesOf(withoutNullish(type))) {
+        suggestMembers(widenLiteral(member));
+      }
+      return;
+    }
+    std::vector<std::string> names;
+    if (widenLiteral(type) == Type::String) {
+      suggest("length", "number", CompletionKind::Field);
+      names = {"slice",   "indexOf",    "includes", "startsWith", "endsWith", "trim",  "split",
+               "replace", "replaceAll", "match",    "matchAll",   "search",   "charCodeAt"};
+    } else if (isSequence(type) || type.kind == TypeKind::Tuple) {
+      suggest("length", "number", CompletionKind::Field);
+      names = {"view", "join", "map", "filter", "forEach", "reduce", "some", "every", "findIndex", "sort"};
+      if (type.kind == TypeKind::Array && !type.isReadonly) {
+        names.insert(names.end(), {"push", "pop"});
+      }
+    } else if (isNumeric(type) || type == Type::Boolean) {
+      names = {"toString"};
+    }
+    for (const std::string &name : names) {
+      suggest(name, name + "()", CompletionKind::Method);
+    }
+  }
+
+  void completeMember(const MemberExpression &member, Type type) const {
+    if (member.property == completionName) {
+      suggestMembers(type);
+      failSilently(member.span);
+    }
+  }
+
+  void completeStatic(const MemberExpression &member) const {
+    if (member.property != completionName) {
+      return;
+    }
+    const Symbol *symbol = symbolOf(*member.object);
+    if (symbol->enumeration != nullptr) {
+      for (const EnumMember &entry : symbol->enumeration->members) {
+        suggest(entry.name, symbol->enumeration->name + "." + entry.name, CompletionKind::Field);
+      }
+    }
+    for (const ClassStatement *owner = symbol->declaration; owner != nullptr; owner = owner->base) {
+      for (const ClassField &field : owner->fields) {
+        if (field.isStatic) {
+          suggest(field.name, typeName(field.type), CompletionKind::Field);
+        }
+      }
+      for (const std::unique_ptr<FunctionStatement> &method : owner->methods) {
+        if (method->isStatic) {
+          suggest(method->name, showFunction(*method), CompletionKind::Method);
+        }
+      }
+    }
+    failSilently(member.span);
+  }
+
+  void completeNamespace(const MemberExpression &member, const Unit &space) const {
+    if (member.property != completionName) {
+      return;
+    }
+    for (const Export &entry : space.module->exports) {
+      Visits visits;
+      Entity found = findExport(space, entry.name, visits);
+      if (entry.name == "*" || entry.name == "default") {
+        continue;
+      }
+      if (found.symbol != nullptr) {
+        suggestSymbol(entry.name, *found.symbol);
+      } else {
+        suggest(entry.name, entry.name, CompletionKind::Type);
+      }
+    }
+    failSilently(member.span);
+  }
+
   std::vector<std::unique_ptr<Unit>> units;
   std::unordered_map<const Enumeration *, const EnumStatement *> enumerations;
   Scope *scope = nullptr;
@@ -560,63 +1162,77 @@ private:
     scope = &unit.root;
     declareTypes(unit);
     for (const StatementPointer &statement : unit.module->statements) {
-      if (statement->kind == StatementKind::Function) {
-        auto *function = static_cast<FunctionStatement *>(statement.get());
-        declare(function->span, function->name).function = function;
-      }
+      attempt([&]() {
+        if (statement->kind == StatementKind::Function) {
+          auto *function = static_cast<FunctionStatement *>(statement.get());
+          declare(function->span, function->name).function = function;
+        }
+      });
     }
-    hoistVariables(unit.module->statements);
-    reserveVariables(unit.module->statements);
+    attempt([&]() { hoistVariables(unit.module->statements); });
+    attempt([&]() { reserveVariables(unit.module->statements); });
   }
 
   void bindImports(Unit &unit) {
     scope = &unit.root;
     for (const Import &entry : unit.module->imports) {
-      Visits visits;
-      Entity found = findImport(unit, entry, visits);
-      if (!found.exists()) {
-        throw CompileError(entry.span, "'" + unit.module->requests[entry.request].specifier + "' does not export '" +
-                                           entry.name + "'");
-      }
-      if (found.namesType()) {
-        declareTypeName(unit, entry.span, entry.local);
-      }
-      if (found.type != nullptr) {
-        unit.types[entry.local] = found.type;
-      }
-      if (found.declaration != nullptr) {
-        unit.classes[entry.local] = found.declaration;
-      }
-      if (found.enumeration != nullptr) {
-        unit.enums[entry.local] = found.enumeration;
-      }
-      if (found.symbol != nullptr) {
-        Symbol &symbol = declare(entry.span, entry.local);
-        symbol.alias = found.symbol;
-        symbol.isTypeOnly = found.isTypeOnly;
-      }
+      attempt([&]() { bindImport(unit, entry); });
     }
   }
 
-  void checkExports(const Unit &unit) const {
+  void bindImport(Unit &unit, const Import &entry) {
+    Visits visits;
+    Entity found = findImport(unit, entry, visits);
+    if (entry.name == completionName) {
+      MemberExpression member(entry.span, nullptr, completionName);
+      completeNamespace(member, targetOf(unit, entry.request));
+    }
+    if (!found.exists()) {
+      throw CompileError(entry.span, "'" + unit.module->requests[entry.request].specifier + "' does not export '" +
+                                         entry.name + "'");
+    }
+    if (found.namesType()) {
+      declareTypeName(unit, entry.span, entry.local);
+    }
+    if (found.type != nullptr) {
+      unit.types[entry.local] = found.type;
+    }
+    if (found.declaration != nullptr) {
+      unit.classes[entry.local] = found.declaration;
+    }
+    if (found.enumeration != nullptr) {
+      unit.enums[entry.local] = found.enumeration;
+    }
+    if (found.symbol != nullptr) {
+      Symbol &symbol = declare(entry.span, entry.local);
+      symbol.alias = found.symbol;
+      symbol.isTypeOnly = found.isTypeOnly;
+    }
+  }
+
+  void checkExports(const Unit &unit) {
     std::set<std::string> names;
     for (const Export &entry : unit.module->exports) {
-      if (entry.name == "*") {
-        continue;
-      }
-      if (!names.insert(entry.name).second) {
-        throw CompileError(entry.span, "'" + entry.name + "' is exported twice");
-      }
-      Visits visits;
-      if (findExport(unit, entry.name, visits).exists()) {
-        continue;
-      }
-      if (entry.request) {
-        throw CompileError(entry.span, "'" + unit.module->requests[*entry.request].specifier + "' does not export '" +
-                                           entry.local + "'");
-      }
-      throw CompileError(entry.span, "cannot find '" + entry.local + "'");
+      attempt([&]() { checkExport(unit, entry, names); });
     }
+  }
+
+  void checkExport(const Unit &unit, const Export &entry, std::set<std::string> &names) const {
+    if (entry.name == "*") {
+      return;
+    }
+    if (!names.insert(entry.name).second) {
+      throw CompileError(entry.span, "'" + entry.name + "' is exported twice");
+    }
+    Visits visits;
+    if (findExport(unit, entry.name, visits).exists()) {
+      return;
+    }
+    if (entry.request) {
+      throw CompileError(entry.span, "'" + unit.module->requests[*entry.request].specifier + "' does not export '" +
+                                         entry.local + "'");
+    }
+    throw CompileError(entry.span, "cannot find '" + entry.local + "'");
   }
 
   void collectForeignExports() {
@@ -681,6 +1297,18 @@ private:
   }
 
   Entity typeNamed(const std::string &name, Span span) const {
+    if (name == completionName) {
+      suggestTypes(span);
+      failSilently(span);
+    }
+    Entity found = findNamedType(name, span);
+    if (found.namesType() && name.find('.') == std::string::npos) {
+      noteEntity(span, found);
+    }
+    return found;
+  }
+
+  Entity findNamedType(const std::string &name, Span span) const {
     const Unit *unit = units[span.file].get();
     size_t start = 0;
     for (size_t dot = name.find('.'); dot != std::string::npos; dot = name.find('.', start)) {
@@ -746,6 +1374,7 @@ private:
       return;
     }
     requireValue(name, member.object->span);
+    completeNamespace(member, *symbol->space);
     Visits visits;
     Entity found = findExport(*symbol->space, member.property, visits);
     if (found.symbol == nullptr) {
@@ -767,33 +1396,37 @@ private:
 
   void declareTypes(Unit &unit) {
     for (const StatementPointer &statement : unit.module->statements) {
-      if (statement->kind == StatementKind::TypeDeclaration) {
-        auto &type = static_cast<TypeStatement &>(*statement);
-        declareTypeName(unit, type.span, type.name);
-        unit.types[type.name] = &type;
-        if (type.type.kind == TypeNodeKind::Object && !type.generic) {
-          type.shape = createShape(type.name);
-          type.shape->isForeign = type.isForeign;
-          shapeOwners[type.shape] = &type;
-        }
-      } else if (statement->kind == StatementKind::Class) {
-        auto &declaration = static_cast<ClassStatement &>(*statement);
-        declareTypeName(unit, declaration.span, declaration.name);
-        unit.classes[declaration.name] = &declaration;
-        declare(declaration.span, declaration.name).declaration = &declaration;
-        if (!declaration.generic) {
-          declaration.shape = createShape(declaration.name);
-          declaration.shape->declaration = &declaration;
-          program.classes.push_back(&declaration);
-        }
-      } else if (statement->kind == StatementKind::Enum) {
-        auto &enumeration = static_cast<EnumStatement &>(*statement);
-        declareTypeName(unit, enumeration.span, enumeration.name);
-        unit.enums[enumeration.name] = &enumeration;
-        enumerations[&enumeration.enumeration] = &enumeration;
-        declare(enumeration.span, enumeration.name).enumeration = &enumeration;
-        completeEnum(enumeration);
+      attempt([&]() { declareType(unit, statement); });
+    }
+  }
+
+  void declareType(Unit &unit, const StatementPointer &statement) {
+    if (statement->kind == StatementKind::TypeDeclaration) {
+      auto &type = static_cast<TypeStatement &>(*statement);
+      declareTypeName(unit, type.span, type.name);
+      unit.types[type.name] = &type;
+      if (type.type.kind == TypeNodeKind::Object && !type.generic) {
+        type.shape = createShape(type.name);
+        type.shape->isForeign = type.isForeign;
+        shapeOwners[type.shape] = &type;
       }
+    } else if (statement->kind == StatementKind::Class) {
+      auto &declaration = static_cast<ClassStatement &>(*statement);
+      declareTypeName(unit, declaration.span, declaration.name);
+      unit.classes[declaration.name] = &declaration;
+      declare(declaration.span, declaration.name).declaration = &declaration;
+      if (!declaration.generic) {
+        declaration.shape = createShape(declaration.name);
+        declaration.shape->declaration = &declaration;
+        program.classes.push_back(&declaration);
+      }
+    } else if (statement->kind == StatementKind::Enum) {
+      auto &enumeration = static_cast<EnumStatement &>(*statement);
+      declareTypeName(unit, enumeration.span, enumeration.name);
+      unit.enums[enumeration.name] = &enumeration;
+      enumerations[&enumeration.enumeration] = &enumeration;
+      declare(enumeration.span, enumeration.name).enumeration = &enumeration;
+      completeEnum(enumeration);
     }
   }
 
@@ -869,7 +1502,7 @@ private:
         }
         auto &type = static_cast<TypeStatement &>(*statement);
         if (!type.generic && mentionsValue(type.type) == withValues) {
-          completeType(type);
+          attempt([&]() { completeType(type); });
         }
       }
     }
@@ -877,8 +1510,15 @@ private:
 
   void completeTypes() {
     completeTypes(false);
+    if (failures > 0) {
+      return;
+    }
     for (size_t index = 0; index < program.classes.size(); index++) {
-      completeClass(*program.classes[index]);
+      ClassStatement &declaration = *program.classes[index];
+      attempt([&]() { completeClass(declaration); });
+    }
+    if (failures > 0) {
+      return;
     }
     for (size_t file : program.order) {
       for (const StatementPointer &statement : units[file]->module->statements) {
@@ -887,10 +1527,13 @@ private:
         }
         auto &function = static_cast<FunctionStatement &>(*statement);
         if (!function.generic) {
-          prepareFunction(function);
+          attempt([&]() { prepareFunction(function); });
           program.functions.push_back(&function);
         }
       }
+    }
+    if (failures > 0) {
+      return;
     }
     completeTypes(true);
     isEarly = false;
@@ -1024,6 +1667,7 @@ private:
       result.type = resolveType(member.type);
       result.isReadonly = member.isReadonly;
       result.isOptional = member.isOptional;
+      result.span = member.span;
       if (member.isMethod) {
         result.kind = MemberKind::Method;
       }
@@ -1039,6 +1683,15 @@ private:
     }
   }
 
+  template <typename Declaration> struct ActiveGuard {
+    explicit ActiveGuard(Declaration &declaration) : declaration(declaration) {}
+    ~ActiveGuard() {
+      declaration.isBroken = declaration.state == CheckState::Active;
+    }
+
+    Declaration &declaration;
+  };
+
   struct ScopeGuard {
     ScopeGuard(Checker &checker, Scope *scope) : checker(checker), outer(std::exchange(checker.scope, scope)) {}
     ~ScopeGuard() {
@@ -1053,10 +1706,14 @@ private:
     if (statement.state == CheckState::Done) {
       return;
     }
+    if (statement.isBroken) {
+      failSilently(statement.span);
+    }
     if (statement.state == CheckState::Active) {
       throw CompileError(statement.span, "'" + statement.name + "' refers to itself");
     }
     statement.state = CheckState::Active;
+    ActiveGuard<TypeStatement> active(statement);
     BindingScope environment(*this, statement.bindings);
     ScopeGuard home(*this, &units[statement.span.file]->root);
     if (statement.shape == nullptr) {
@@ -1108,6 +1765,7 @@ private:
 
   void addClassMember(ClassStatement &declaration, Member member, Span span) {
     member.owner = &declaration;
+    member.span = span;
     for (Member &existing : declaration.shape->members) {
       if (existing.name != member.name) {
         continue;
@@ -1171,10 +1829,14 @@ private:
     if (declaration.state == CheckState::Done) {
       return;
     }
+    if (declaration.isBroken) {
+      failSilently(declaration.span);
+    }
     if (declaration.state == CheckState::Active) {
       throw CompileError(declaration.span, "'" + declaration.name + "' cannot extend itself");
     }
     declaration.state = CheckState::Active;
+    ActiveGuard<ClassStatement> active(declaration);
     BindingScope environment(*this, declaration.bindings);
     if (!declaration.baseName.empty()) {
       Entity found = typeNamed(declaration.baseName, declaration.baseSpan);
@@ -1210,6 +1872,8 @@ private:
         }
         field.variable = createVariable(declaration.name + "." + field.name, field.type, field.isReadonly);
         field.variable->isGlobal = true;
+        field.variable->span = field.span;
+        field.variable->isDeclared = true;
         field.variable->globalIndex = std::numeric_limits<size_t>::max();
         continue;
       }
@@ -1326,6 +1990,9 @@ private:
       for (const FunctionStatement *method : {member.method, member.setter}) {
         if (method == nullptr || method->generic) {
           continue;
+        }
+        if (!method->returnType || (method->overridden != nullptr && !method->overridden->returnType)) {
+          failSilently(method->span);
         }
         if (method->overridden != nullptr && *method->overridden->returnType != *method->returnType) {
           throw CompileError(method->span, "'" + method->name + "' must return '" +
@@ -2143,15 +2810,22 @@ private:
   }
 
   Type resolveTypeOf(const TypeNode &node) {
+    if (node.name == completionName) {
+      suggestNames();
+      failSilently(node.span);
+    }
     const Symbol *symbol = lookup(node.name);
     if (symbol != nullptr && symbol->variable == nullptr && symbol->function == nullptr) {
       prepareGlobal(node.name, node.span.file);
       symbol = lookup(node.name);
     }
     if (symbol != nullptr && symbol->variable != nullptr && symbol->variable->type != Type::Void) {
+      symbol->variable->uses++;
+      noteVariable(node.span, *symbol->variable);
       return symbol->variable->type;
     }
     if (symbol != nullptr && symbol->function != nullptr && !symbol->function->generic) {
+      noteFunction(node.span, *symbol->function);
       return typeOfFunction(*symbol->function, node.span);
     }
     if (symbol == nullptr) {
@@ -3072,6 +3746,8 @@ private:
       currentFunction->hoisted.push_back(variable);
     }
     flow.unassigned.insert(variable);
+    variable->span = declarator.span;
+    variable->isDeclared = declarator.name[0] != '%';
     declare(declarator.span, declarator.name).variable = variable;
   }
 
@@ -3088,6 +3764,7 @@ private:
         declare(function.span, function.name).function = &function;
         homes[&function] = scope;
         program.functions.push_back(&function);
+        noteFunction(function.nameSpan, function);
       }
     }
   }
@@ -3095,7 +3772,14 @@ private:
   void checkStatements(std::vector<StatementPointer> &statements) {
     reserveFunctions(statements);
     reserveVariables(statements);
+    bool wasReachable = flow.isReachable;
     for (StatementPointer &statement : statements) {
+      bool isCode = statement->kind != StatementKind::Function && statement->kind != StatementKind::Empty &&
+                    statement->kind != StatementKind::Break;
+      if (wasReachable && !flow.isReachable && isCode) {
+        warn(statement->span, "this code can never run");
+        wasReachable = false;
+      }
       checkStatement(*statement);
     }
     for (StatementPointer &statement : statements) {
@@ -3117,6 +3801,9 @@ private:
   const Symbol *lookup(const std::string &name) const {
     const Symbol *symbol = lookupEntry(name);
     if (symbol != nullptr && symbol->alias != nullptr) {
+      if (symbol->alias->isBroken) {
+        failSilently({});
+      }
       return symbol->alias;
     }
     return symbol;
@@ -3134,6 +3821,9 @@ private:
     for (const Scope *candidate = scope; candidate != nullptr; candidate = candidate->parent) {
       auto entry = candidate->symbols.find(name);
       if (entry != candidate->symbols.end()) {
+        if (entry->second.isBroken) {
+          failSilently({});
+        }
         return &entry->second;
       }
     }
@@ -3213,7 +3903,9 @@ private:
     try {
       checkFunctionBody(function);
     } catch (CompileError &error) {
-      if (error.isPlaced || function.kind == FunctionKind::Closure) {
+      function.isBroken = true;
+      function.state = CheckState::Done;
+      if (error.isPlaced || error.isSilent || function.kind == FunctionKind::Closure) {
         throw;
       }
       std::string message = error.what();
@@ -3240,8 +3932,9 @@ private:
 
     Scope selfScope;
     selfScope.parent = &units[function.span.file]->root;
+    size_t known = failures;
     auto home = homes.find(&function);
-    if (home != homes.end()) {
+    if (home != homes.end() && function.kind == FunctionKind::Closure) {
       selfScope.parent = home->second;
     }
     if (function.kind == FunctionKind::Closure && !function.name.empty()) {
@@ -3278,7 +3971,12 @@ private:
         throw CompileError(parameter.span,
                            "an async function cannot have a rest parameter yet, pass an array instead");
       }
+      parameter.variable->span = parameter.span;
       declare(parameter.span, parameter.name).variable = parameter.variable;
+      if (parameter.name[0] != '%') {
+        parameter.variable->isDeclared = true;
+        noteVariable(parameter.span, *parameter.variable);
+      }
     }
     if (function.kind == FunctionKind::Initializer) {
       checkFieldInitializers(*function.owner);
@@ -3288,11 +3986,21 @@ private:
     }
     hoistVariables(function.body->statements);
     checkStatements(function.body->statements);
-    if (function.kind == FunctionKind::Constructor) {
+    if (function.kind == FunctionKind::Constructor && failures == known) {
       finishConstructor(*function.owner);
     }
     bool completes = flow.isReachable && !function.isAbstract;
     leaveFunction();
+    if (failures > known) {
+      function.isBroken = true;
+      function.state = CheckState::Done;
+      if (function.returnType && !function.isGenerator && !function.isAsync) {
+        for (ReturnStatement *statement : returns) {
+          attempt([&]() { checkReturnValue(*statement, *function.returnType); });
+        }
+      }
+      return;
+    }
 
     if (function.isGenerator) {
       finishGenerator(function, returns, completes);
@@ -3758,10 +4466,16 @@ private:
     if (function.returnType) {
       return;
     }
+    if (function.isBroken) {
+      failSilently(span);
+    }
     if (function.state == CheckState::Active) {
       throw CompileError(span, "'" + function.name + "' calls itself, so it needs a return type");
     }
     checkFunction(function);
+    if (!function.returnType) {
+      failSilently(span);
+    }
   }
 
   Type typeOfFunction(FunctionStatement &function, Span span) {
@@ -4649,6 +5363,9 @@ private:
     statement.variable = createVariable(statement.name, errorType(), true);
     statement.variable->isUsing = true;
     statement.variable->isCaught = true;
+    statement.variable->span = statement.nameSpan;
+    statement.variable->isDeclared = statement.name[0] != '%';
+    noteVariable(statement.nameSpan, *statement.variable);
     declare(statement.nameSpan, statement.name).variable = statement.variable;
     checkBlock(*statement.handler);
     scope = handlerScope.parent;
@@ -4665,6 +5382,32 @@ private:
   }
 
   void checkStatement(Statement &statement) {
+    if (!recovers(statement.span)) {
+      visitStatement(statement);
+      return;
+    }
+    Flow start = flow;
+    if (attempt([&]() { visitStatement(statement); })) {
+      return;
+    }
+    flow = std::move(start);
+    flow.unassigned.clear();
+    if (statement.kind == StatementKind::Return || statement.kind == StatementKind::Throw) {
+      flow = unreachable;
+    }
+    if (statement.kind != StatementKind::Variable) {
+      return;
+    }
+    for (const Declarator &declarator : static_cast<const VariableStatement &>(statement).declarators) {
+      auto entry = scope->symbols.find(declarator.name);
+      if (entry != scope->symbols.end() && entry->second.function == nullptr &&
+          (entry->second.variable == nullptr || entry->second.variable->type == Type::Void)) {
+        entry->second.isBroken = true;
+      }
+    }
+  }
+
+  void visitStatement(Statement &statement) {
     switch (statement.kind) {
     case StatementKind::Empty:
     case StatementKind::Function:
@@ -4920,6 +5663,12 @@ private:
                                                   typeName(type) + "'");
     }
     loop.variable = createVariable(loop.name, element, loop.isConst);
+    loop.variable->span = loop.nameSpan;
+    loop.variable->isDeclared = loop.name[0] != '%';
+    noteVariable(loop.nameSpan, *loop.variable);
+    if (isSequence(type)) {
+      noteRead(*loop.iterable);
+    }
     loopScope.symbols[loop.name].variable = loop.variable;
     forget(loop.assigned);
     Flow start = flow;
@@ -4961,6 +5710,11 @@ private:
       Variable *variable = createVariable(declarator.name, type, statement.isConst);
       variable->isUsing = statement.isUsing;
       variable->lacksInitializer = !declarator.initializer;
+      variable->span = declarator.span;
+      variable->isDeclared = declarator.name[0] != '%' && declarator.name != "default";
+      variable->isLocal = variable->isDeclared && scope->parent != nullptr;
+      variable->isOwner = variable->isDeclared && declarator.initializer && ownsMemory(*declarator.initializer);
+      noteVariable(declarator.span, *variable);
       if (!declarator.initializer) {
         flow.unassigned.insert(variable);
       }
@@ -5030,6 +5784,7 @@ private:
       declaredGlobals++;
     }
     declarator.variable = &variable;
+    noteVariable(declarator.span, variable);
   }
 
   void checkBlock(BlockStatement &block) {
@@ -5888,7 +6643,22 @@ private:
     return Type::Void;
   }
 
+  void completeConsole(const MemberExpression &member) const {
+    if (member.property != completionName || member.object->kind != ExpressionKind::Identifier ||
+        static_cast<const IdentifierExpression &>(*member.object).name != "console") {
+      return;
+    }
+    for (const char *name : {"log", "info", "debug", "warn", "error"}) {
+      suggest(name, std::string(name) + "(...values): void", CompletionKind::Method);
+    }
+    failSilently(member.span);
+  }
+
   Type resolveIdentifier(IdentifierExpression &identifier) {
+    if (identifier.name == completionName) {
+      suggestNames();
+      failSilently(identifier.span);
+    }
     requireValue(identifier.name, identifier.span);
     const Symbol *symbol = lookup(identifier.name);
     if (symbol == nullptr) {
@@ -5942,6 +6712,7 @@ private:
   void useVariable(IdentifierExpression &identifier, Variable *variable) {
     identifier.variable = variable;
     variable->uses++;
+    noteVariable(identifier.span, *variable);
     if (variable->isGlobal && currentFunction != nullptr) {
       currentFunction->usedGlobals.insert(variable);
     }
@@ -5991,6 +6762,7 @@ private:
       throw CompileError(identifier.span, "'" + function.name + "' has type parameters, so wrap it in a function first");
     }
     Type type = typeOfFunction(function, identifier.span);
+    noteFunction(identifier.span, function);
     identifier.function = &function;
     function.isValue = true;
     if (function.kind == FunctionKind::Closure) {
@@ -6090,7 +6862,9 @@ private:
 
   Type resolveStatic(ExpressionPointer &expression) {
     auto &member = static_cast<MemberExpression &>(*expression);
+    completeStatic(member);
     const Symbol *symbol = symbolOf(*member.object);
+    noteSymbol(member.object->span, *symbol);
     std::string name = member.property;
     Span span = member.span;
     if (symbol->enumeration != nullptr) {
@@ -6099,6 +6873,7 @@ private:
       if (found == nullptr) {
         throw CompileError(span, "'" + name + "' does not exist in '" + enumeration.name + "'");
       }
+      note(span, found->span, name, enumeration.name + "." + name);
       if (enumeration.enumeration.isText) {
         expression = std::make_unique<StringExpression>(span, found->text);
       } else {
@@ -6134,6 +6909,7 @@ private:
       throw CompileError(member.span, "'" + member.property + "' does not exist on '" + typeName(type) + "'");
     }
     checkAccess(found->access, found->owner, found->name, member.span);
+    noteMember(member.span, *found);
     return *found;
   }
 
@@ -6186,6 +6962,7 @@ private:
 
   Type resolveMember(ExpressionPointer &expression) {
     auto &member = static_cast<MemberExpression &>(*expression);
+    completeConsole(member);
     if (isStaticOwner(*member.object)) {
       return resolveStatic(expression);
     }
@@ -6195,6 +6972,8 @@ private:
     allowsPartialThis = true;
     allowsStructValue = true;
     checkExpression(member.object);
+    noteRead(*member.object);
+    completeMember(member, member.object->type);
     guardOptional(member.object, member.isOptional);
     Type type = member.object->type;
     if (type.kind == TypeKind::Pointer) {
@@ -6348,6 +7127,7 @@ private:
       member.name = name;
       member.type = type;
       member.isReadonly = isConstant;
+      member.span = span;
       members.push_back(std::move(member));
     };
     for (ObjectEntry &entry : object.entries) {
@@ -6368,6 +7148,7 @@ private:
         throw CompileError(entry.span, "'" + entry.name + "' appears twice in this object");
       }
       if (target == nullptr) {
+        note(entry.span, entry.span, entry.name, entry.name);
         Type type = checkExpression(entry.value);
         requireElementType(*entry.value);
         if (type == Type::Void) {
@@ -6376,10 +7157,16 @@ private:
         provide(entry.name, type, entry.span, false);
         continue;
       }
+      if (entry.name == completionName) {
+        for (const Member &member : target->members) {
+          suggestMember(member);
+        }
+      }
       const Member *wanted = findMember(*target, entry.name);
       if (wanted == nullptr) {
         throw CompileError(entry.span, "'" + entry.name + "' does not exist on '" + typeName(*expected) + "'");
       }
+      noteMember(entry.span, *wanted);
       checkExpression(entry.value, &wanted->type);
       coerce(entry.value, wanted->type);
       provide(entry.name, wanted->type, entry.span, false);
@@ -6515,6 +7302,7 @@ private:
   Type resolveIndex(ExpressionPointer &expression) {
     auto &index = static_cast<IndexExpression &>(*expression);
     checkExpression(index.object);
+    noteRead(*index.object);
     guardOptional(index.object, index.isOptional);
     if (literalBase(index.object->type)) {
       decay(index.object);
@@ -7155,6 +7943,8 @@ private:
     allowsPartialThis = true;
     allowsStructValue = true;
     Type type = checkExpression(member.object);
+    noteRead(*member.object);
+    completeMember(member, type);
     if (type.kind == TypeKind::Pointer && member.property == "value") {
       return resolvePointerMember(target);
     }
@@ -7838,7 +8628,7 @@ private:
     const std::string &name = static_cast<const IdentifierExpression &>(*call.callee).name;
     const Symbol *symbol = lookup(name);
     if (symbol == nullptr || symbol->function == nullptr || symbol->function->span.file != program.globals.at("JSON") ||
-        program.isLibrary(call.span.file)) {
+        (program.isLibrary(call.span.file) && sources[call.span.file].path != "<trust:test>")) {
       return std::nullopt;
     }
     jsonSpan = call.span;
@@ -7909,6 +8699,13 @@ private:
     if (call.callee->kind == ExpressionKind::Index) {
       nameIndex(call.callee);
     }
+    if (call.callee->kind == ExpressionKind::Member) {
+      completeConsole(static_cast<const MemberExpression &>(*call.callee));
+    } else if (call.callee->kind == ExpressionKind::Identifier &&
+               static_cast<const IdentifierExpression &>(*call.callee).name == completionName) {
+      suggestNames();
+      failSilently(call.callee->span);
+    }
     openNamespace(call.callee);
     if (std::optional<Type> result = resolveJson(call, expected)) {
       return *result;
@@ -7953,6 +8750,7 @@ private:
         throw CompileError(call.span, "'" + name + "' is a class, so it needs 'new'");
       }
       if (symbol->function != nullptr) {
+        noteFunction(call.callee->span, *symbol->function);
         return resolveFunctionCall(call, *symbol->function);
       }
     }
@@ -8080,6 +8878,7 @@ private:
     noteThrow(method, call.span);
     call.callKind = CallKind::Method;
     call.function = &method;
+    noteReceiver(*member.object, method);
     call.provided = checkArguments(call.arguments, method, found.name, call.span);
     static const std::set<std::string> views = {"keys", "values", "entries"};
     call.isFresh = method.isGenerator || isLibraryResult(method) ||
@@ -8089,10 +8888,13 @@ private:
   }
 
   Type resolveStaticMethod(CallExpression &call, const MemberExpression &member) {
+    completeStatic(member);
     const Symbol *symbol = symbolOf(*member.object);
+    noteSymbol(member.object->span, *symbol);
     if (symbol->declaration != nullptr) {
       if (FunctionStatement *method = findStaticMethod(symbol->declaration, member.property)) {
         checkAccess(method->access, method->owner, method->name, member.span);
+        noteFunction(member.span, *method);
         return resolveFunctionCall(call, *method);
       }
     }
@@ -8265,6 +9067,11 @@ private:
       noteBorrowed(*call.arguments[0]);
       return useBuiltin(call, Builtin::CopyErrorText, Type::String);
     }
+    if (name == "errorPlace" && program.isLibrary(call.span.file)) {
+      checkArgument(call.arguments[0], errorType());
+      call.isFresh = true;
+      return useBuiltin(call, Builtin::ErrorPlace, Type::String);
+    }
     if (name == "hashValue" && call.span.file == program.prelude) {
       requireKey(checkExpression(call.arguments[0]), call.span);
       return useBuiltin(call, Builtin::HashValue, Type::Unumber32);
@@ -8305,6 +9112,9 @@ private:
       }
       checkFreeable(*call.arguments[0]);
       return useBuiltin(call, Builtin::Free, Type::Void);
+    }
+    if ((name == "createArena" || name == "setAllocator") && isOwnFile(call.span.file)) {
+      usesAllocator = true;
     }
     if (name == "createArena") {
       requireCount(call, name, 0, 0);
@@ -8354,6 +9164,7 @@ private:
       allowsPartialThis = found != nullptr && found->kind == MemberKind::Field;
     }
     checkExpression(member.object);
+    completeMember(member, member.object->type);
     guardOptional(member.object, member.isOptional);
     shareBase(member.object, member.property);
     Type type = member.object->type;
@@ -8524,6 +9335,9 @@ private:
     std::vector<ExpressionPointer> &arguments = call.arguments;
     Type type = member.object->type;
     requireElementType(*member.object);
+    if (name != "view" && name != "sort") {
+      noteRead(*member.object);
+    }
     bool isGrowable = type.kind == TypeKind::Array;
     if (type.isReadonly && (name == "push" || name == "pop" || name == "sort")) {
       throw CompileError(call.span, "'" + typeName(type) + "' cannot be changed");
@@ -8589,6 +9403,7 @@ private:
       if (checkExpression(argument) == Type::Void) {
         throw CompileError(argument->span, "printing a void value is not supported yet");
       }
+      noteRead(*argument);
       decay(argument);
       if (!isText(argument->type) && !isPrintable(argument->type)) {
         std::string message = "printing '" + typeName(argument->type) + "' is not supported yet";
@@ -8648,6 +9463,32 @@ private:
     return *target;
   }
 
+  const char *testSibling(CallExpression &call, const std::string &name) {
+    size_t position = call.arguments.size() - 1;
+    if (call.arguments.empty() || (name != "test" && name != "expect")) {
+      return nullptr;
+    }
+    ExpressionPointer &argument = call.arguments[position];
+    bool isAsync = false;
+    if (argument->kind == ExpressionKind::Function) {
+      isAsync = static_cast<const FunctionExpression &>(*argument).function->isAsync;
+    } else {
+      Type given = checkExpression(argument);
+      checkedArguments.insert(argument.get());
+      if (given.kind != TypeKind::Function) {
+        return nullptr;
+      }
+      isAsync = isPromise(given.signature->result);
+    }
+    if (name == "expect") {
+      return "expectCall";
+    }
+    if (isAsync) {
+      return "testAsync";
+    }
+    return nullptr;
+  }
+
   Type resolveFunctionCall(CallExpression &call, FunctionStatement &declared) {
     if (isEarly) {
       prepareFunction(declared);
@@ -8664,6 +9505,11 @@ private:
       }
       if (given.kind == TypeKind::Function && isPromise(given.signature->result)) {
         return resolveFunctionCall(call, siblingFunction(declared, "spawnAsync"));
+      }
+    }
+    if (program.isLibrary(declared.span.file) && !program.isLibrary(call.span.file)) {
+      if (const char *sibling = testSibling(call, declared.name)) {
+        return resolveFunctionCall(call, siblingFunction(declared, sibling));
       }
     }
     FunctionStatement &function = chooseFunction(call, declared);
@@ -8705,8 +9551,9 @@ private:
 
 }
 
-void check(Program &program) {
-  Checker(program).run();
+bool check(Program &program, const std::vector<SourceFile> &sources) {
+  Checker(program, sources).run();
+  return program.errors.empty();
 }
 
 }

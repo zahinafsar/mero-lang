@@ -39,7 +39,7 @@ const fibonacci = `function fibonacci(n: number32): number32 {
 console.log("fibonacci(30) =", fibonacci(30));`;
 
 const fibonacciRun: TerminalLine[] = [
-  command("trust build fibonacci.ts --release"),
+  command("trust build fibonacci.tr --release"),
   command("./fibonacci"),
   { kind: "accent", text: "fibonacci(30) = 832040" },
 ];
@@ -66,28 +66,28 @@ const scenarios: {
   {
     tab: "While you work",
     about: "Debug builds stop at the first overflow and name the line.",
-    file: "overflow.ts",
+    file: "overflow.tr",
     code: overflow,
     line: 2,
     column: 7,
     isMarked: true,
     output: [
-      command("trust build overflow.ts"),
+      command("trust build overflow.tr"),
       command("./overflow"),
       { kind: "error", text: "panic: integer overflow" },
-      { kind: "output", text: "  at overflow.ts:2:7" },
+      { kind: "output", text: "  at overflow.tr:2:7" },
     ],
   },
   {
     tab: "When you ship",
     about: "Release builds drop the overflow checks and optimize for speed.",
-    file: "overflow.ts",
+    file: "overflow.tr",
     code: overflow,
     line: 3,
     column: 20,
     isMarked: false,
     output: [
-      command("trust build overflow.ts --release"),
+      command("trust build overflow.tr --release"),
       command("./overflow"),
       { kind: "accent", text: "-128" },
     ],
@@ -95,16 +95,16 @@ const scenarios: {
   {
     tab: "When you slip",
     about: "Compile errors point at the exact spot and suggest the fix.",
-    file: "cart.ts",
+    file: "cart.tr",
     code: cart,
     line: 3,
     column: 9,
     isMarked: true,
     output: [
-      command("trust build cart.ts"),
+      command("trust build cart.tr"),
       {
         kind: "error",
-        text: "cart.ts:3:9: error: type 'number' cannot be used as 'number64' without a conversion, write number64(...)",
+        text: "cart.tr:3:9: error: type 'number' cannot be used as 'number64' without a conversion, write number64(...)",
       },
       { kind: "output", text: "  total = price;" },
       { kind: "error", text: "          ^" },
@@ -173,7 +173,7 @@ const missing = ["Packages", "Debugger support", "Language server"];
         <a class="text-link" href={link("/docs/functions/")}>Learn about functions</a>
       </div>
       <div class="window-stack">
-        <Editor file="fibonacci.ts" code={fibonacci} line={8} column={47} />
+        <Editor file="fibonacci.tr" code={fibonacci} line={8} column={47} />
         <Terminal lines={fibonacciRun} />
       </div>
     </section>

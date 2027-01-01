@@ -32,7 +32,7 @@ const status = find("status");
 const position = find("position");
 
 const modeOptions = ["", "--release", "--release-fast"];
-const usage = "Commands:\n  trust run <file.ts> [--release | --release-fast]\n  ls\n  cat <file>\n  clear\n";
+const usage = "Commands:\n  trust run <file.tr> [--release | --release-fast]\n  ls\n  cat <file>\n  clear\n";
 let compiler: Worker | undefined;
 let program: Worker | undefined;
 let job: Job | undefined;
@@ -265,8 +265,8 @@ newFileInput.addEventListener("blur", () => {
 newFileForm.addEventListener("submit", (event) => {
   event.preventDefault();
   let name = newFileInput.value.trim();
-  if (!name.endsWith(".ts")) {
-    name += ".ts";
+  if (!/\.(tr|ts)$/.test(name)) {
+    name += ".tr";
   }
   let problem = "";
   if (!isFileName(name)) {

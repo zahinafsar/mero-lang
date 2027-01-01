@@ -3,7 +3,7 @@ title: Status and roadmap
 description: What works in trust today, what does not, and the order it will be built in.
 ---
 
-trust has finished 6 of 10 milestones: the first four, the seventh and the eighth. The library of the fifth is done too. It is ready to try, but not to build real software with.
+trust has finished 7 of 10 milestones: all up to the eighth, except that the macOS download of the fifth is not signed yet. It is ready to try, but not to build real software with.
 
 ## Works today
 
@@ -39,6 +39,9 @@ trust has finished 6 of 10 milestones: the first four, the seventh and the eight
 - C libraries: calling them, and building static and shared libraries from trust
 - Debug and release builds for macOS, Linux and Windows, from any of them to any other
 - WebAssembly for hosts with WASI
+- Every compile error at once, and warnings for unused names, dead code and missing frees
+- Panic traces, and source lines and variables in `lldb` and `gdb`
+- A formatter, a test runner, a language server and a VS Code extension
 
 ## Not supported yet
 
@@ -57,8 +60,8 @@ trust has finished 6 of 10 milestones: the first four, the seventh and the eight
 | 2. Memory | Done |
 | 3. Types | Done |
 | 4. Full typing | Done |
-| 5. Command line tools | The library is done. `trust check`, a signed download and Homebrew are left |
-| 6. Developer tools | Debug info, language server, formatter and test runner |
+| 5. Command line tools | Done, except for a signed macOS download |
+| 6. Developer tools | Done |
 | 7. Platforms | Done |
 | 8. Servers | Done |
 | 9. Ecosystem | Packages and the remaining language features |

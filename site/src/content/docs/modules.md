@@ -3,7 +3,7 @@ title: Modules
 description: Split a program into files with import and export.
 ---
 
-`export` makes a name available to other files. This is `shapes.ts`:
+`export` makes a name available to other files. This is `shapes.tr`:
 
 ```ts
 export interface Size {
@@ -16,7 +16,7 @@ export function area(size: Size): number {
 }
 ```
 
-`main.ts` uses it with `import`:
+`main.tr` uses it with `import`:
 
 ```ts
 import { area } from "./shapes";
@@ -28,12 +28,12 @@ console.log(area(size));
 Build the main file. The compiler finds the rest:
 
 ```sh
-trust build main.ts
+trust build main.tr
 ```
 
 ## Paths
 
-A path starts with `./` or `../`. `"./shapes"` finds `shapes.ts`, and then `shapes/index.ts`. You can also write the ending, as in `"./shapes.ts"`.
+A path starts with `./` or `../`. `"./shapes"` finds `shapes.tr`, then `shapes.ts`, and then `index.tr` or `index.ts` in the folder `shapes`. You can also write the ending, as in `"./shapes.tr"`.
 
 ## Forms
 

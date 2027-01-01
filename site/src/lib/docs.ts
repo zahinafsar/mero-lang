@@ -5,7 +5,7 @@ const outline = [
   { title: "Get started", pages: ["introduction", "installation", "first-program", "editor-setup"] },
   { title: "Language", pages: ["variables", "number-types", "operators", "control-flow", "functions", "strings", "arrays", "objects", "classes", "unions", "tuples-and-casts", "generics", "type-operators", "collections", "iterators", "error-handling", "modules", "memory", "async", "threads", "c-libraries"] },
   { title: "Library", pages: ["files", "processes", "json", "regular-expressions", "math-and-time", "networking", "http", "cryptography"] },
-  { title: "Compiler", pages: ["command-line", "platforms", "build-modes", "errors"] },
+  { title: "Tools", pages: ["command-line", "testing", "debugging", "profiling", "platforms", "build-modes", "errors"] },
   { title: "Project", pages: ["status", "benchmarks", "contributing"] },
 ];
 

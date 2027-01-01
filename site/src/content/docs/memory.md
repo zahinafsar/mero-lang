@@ -81,15 +81,15 @@ Debug builds check every use of memory:
 
 ```text
 panic: use after free
-  at main.ts:3:13
-  freed at main.ts:2:1
+  at main.tr:3:13
+  freed at main.tr:2:1
 ```
 
 They also list what was never freed when the program ends:
 
 ```text
 leak: 2 allocations were never freed
-  at main.ts:3:8
+  at main.tr:3:8
 ```
 
 Release builds do not check this. Always test with a debug build first.

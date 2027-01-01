@@ -29,8 +29,19 @@ const std::array<std::pair<Type, const char *>, 14> typeNames = {{
     {Type::Allocator, "Allocator"},
 }};
 
+struct Interned {
+  std::vector<std::unique_ptr<Type>> elements;
+  std::vector<std::unique_ptr<Type>> steps;
+  std::vector<std::unique_ptr<Shape>> shapes;
+  std::vector<std::unique_ptr<Literal>> literals;
+  std::vector<std::unique_ptr<Signature>> signatures;
+  std::vector<std::unique_ptr<Alternatives>> alternatives;
+};
+
+Interned interned;
+
 const Type *intern(Type type) {
-  static std::vector<std::unique_ptr<Type>> known;
+  std::vector<std::unique_ptr<Type>> &known = interned.elements;
   for (const std::unique_ptr<Type> &candidate : known) {
     if (*candidate == type) {
       return candidate.get();
@@ -41,8 +52,7 @@ const Type *intern(Type type) {
 }
 
 std::vector<std::unique_ptr<Shape>> &shapes() {
-  static std::vector<std::unique_ptr<Shape>> known;
-  return known;
+  return interned.shapes;
 }
 
 bool isSameShape(const Shape *left, const Shape *right) {
@@ -116,7 +126,7 @@ std::string unionName(const std::vector<Type> &members) {
 }
 
 Type createLiteral(Literal literal) {
-  static std::vector<std::unique_ptr<Literal>> known;
+  std::vector<std::unique_ptr<Literal>> &known = interned.literals;
   Type type;
   type.kind = TypeKind::Literal;
   for (const std::unique_ptr<Literal> &candidate : known) {
@@ -200,7 +210,7 @@ bool Type::operator==(const Type &other) const {
 }
 
 Type functionOf(std::vector<Type> parameters, Type result) {
-  static std::vector<std::unique_ptr<Signature>> known;
+  std::vector<std::unique_ptr<Signature>> &known = interned.signatures;
   while (!parameters.empty() && parameters.back() == Type::Undefined) {
     parameters.pop_back();
   }
@@ -274,7 +284,7 @@ Type unionOf(const std::vector<Type> &types) {
   if (members.size() == 1) {
     return members[0];
   }
-  static std::vector<std::unique_ptr<Alternatives>> known;
+  std::vector<std::unique_ptr<Alternatives>> &known = interned.alternatives;
   known.push_back(std::make_unique<Alternatives>(Alternatives{std::move(members)}));
   Type type;
   type.kind = TypeKind::Union;
@@ -359,6 +369,10 @@ const std::vector<std::unique_ptr<Shape>> &allShapes() {
   return shapes();
 }
 
+void resetTypes() {
+  interned = Interned();
+}
+
 std::vector<Member> declaredMembers(const Shape &shape) {
   std::vector<Member> members = shape.members;
   std::sort(members.begin(), members.end(),
@@ -400,7 +414,7 @@ Type readonlyOf(Type type) {
 }
 
 Type tupleOf(std::vector<Type> elements) {
-  static std::vector<std::unique_ptr<Alternatives>> known;
+  std::vector<std::unique_ptr<Alternatives>> &known = interned.alternatives;
   known.push_back(std::make_unique<Alternatives>(Alternatives{std::move(elements)}));
   Type type;
   type.kind = TypeKind::Tuple;
@@ -411,7 +425,7 @@ Type tupleOf(std::vector<Type> elements) {
 Type stepOf(Type value, Type result) {
   Type type = tupleOf({Type::Boolean, unionOf({value, result})});
   type.isStep = true;
-  static std::vector<std::unique_ptr<Type>> known;
+  std::vector<std::unique_ptr<Type>> &known = interned.steps;
   known.push_back(std::make_unique<Type>(tupleOf({value, result})));
   type.element = known.back().get();
   return type;

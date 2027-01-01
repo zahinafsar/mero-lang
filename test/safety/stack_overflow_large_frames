@@ -8,6 +8,18 @@ console.log(f(1));
 #}
 #check debug panic {
 panic: stack overflow
+  at test.ts:3:10 in f
+  at test.ts:3:10 in f
+  at test.ts:3:10 in f
+  at test.ts:3:10 in f
+  at test.ts:3:10 in f
+  at test.ts:3:10 in f
+  at test.ts:3:10 in f
+  at test.ts:3:10 in f
+  ... N more calls
+  at test.ts:3:10 in f
+  at test.ts:3:10 in f
+  at test.ts:6:13
 #}
 #check release panic {
 panic: stack overflow

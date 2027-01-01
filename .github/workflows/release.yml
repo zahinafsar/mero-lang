@@ -132,8 +132,8 @@ jobs:
           mkdir unpacked
           tar -xzf "dist/trust-${{ matrix.name }}.tar.gz" -C unpacked
           test "$(./unpacked/trust/bin/trust --version)" = "trust $(cat VERSION)"
-          ./unpacked/trust/bin/trust run examples/hello.ts
-          ./unpacked/trust/bin/trust build examples/hello.ts -o hello --release
+          ./unpacked/trust/bin/trust run examples/hello.tr
+          ./unpacked/trust/bin/trust build examples/hello.tr -o hello --release
           ./hello
 
       - uses: actions/upload-artifact@v7
@@ -192,9 +192,9 @@ jobs:
         shell: pwsh
         run: |
           Expand-Archive dist/trust-windows-x64.zip unpacked
-          ./unpacked/trust/bin/trust.exe run examples/hello.ts
+          ./unpacked/trust/bin/trust.exe run examples/hello.tr
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./unpacked/trust/bin/trust.exe build examples/hello.ts -o hello.exe --release
+          ./unpacked/trust/bin/trust.exe build examples/hello.tr -o hello.exe --release
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./hello.exe
 
@@ -204,9 +204,34 @@ jobs:
           path: dist
           if-no-files-found: error
 
+  editor:
+    name: Package the editor extension
+    needs: version
+    if: needs.version.outputs.is_new == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Package
+        working-directory: editor
+        run: |
+          npm ci
+          npm run package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-editor
+          path: editor/trust-lang.vsix
+          if-no-files-found: error
+
   publish:
     name: Publish the release
-    needs: [version, build, windows]
+    needs: [version, build, windows, editor]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -225,6 +250,7 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.vsix
 
       - name: Create the GitHub release
         env:

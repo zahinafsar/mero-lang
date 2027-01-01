@@ -16,6 +16,6 @@ free(list);
 #}
 #check debug panic {
 panic: data race: two threads use this value at the same time without a lock
-  at test.ts:9:15
+  at test.ts:9:15 in an unnamed function
   changed by another thread at test.ts:5:8
 #}

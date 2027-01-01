@@ -6,5 +6,5 @@ console.log(1);
 #check stdout {
 #}
 #check stderr {
-the input must be a .ts file
+the input must be a .tr file
 #}

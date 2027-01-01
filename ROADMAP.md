@@ -4,11 +4,8 @@ The order may change as the language grows.
 
 ## Up next
 
-The library of milestone 5 is done. What is left of it:
-
-1. [ ] `trust check`
-2. [ ] Signed macOS download and Homebrew formula
-3. [ ] A real CLI tool written in trust
+1. [ ] Sign the macOS download, which needs a paid Apple account
+2. [ ] Milestone 9: packages
 
 ## Open decisions
 
@@ -119,24 +116,24 @@ Release:
 
 - [x] `trust run`
 - [x] `trust --version`
-- [ ] `trust check`
-- [ ] Bundle LLVM, so users do not need Homebrew
-- [ ] Signed macOS download and Homebrew formula
-- [ ] CI that builds and tests every change
-- [ ] Getting started guide and language reference
-- [ ] At least one real CLI tool written in trust
+- [x] `trust check`
+- [x] Bundle LLVM, so users do not need Homebrew
+- [ ] Signed macOS download
+- [x] CI that builds and tests every change
+- [x] Getting started guide and language reference
+- [x] At least one real CLI tool written in trust: `examples/search`
 
-### 6. Developer tools
+### 6. Developer tools (done)
 
-- [ ] Report several errors at once instead of stopping at the first
-- [ ] Warnings: unused variables, unreachable code, missing frees
-- [ ] Debug info, so `lldb` shows trust source lines and variables
-- [ ] Stack traces on panic
-- [ ] Language server: errors, completion, hover, go to definition, rename
-- [ ] VS Code extension and a custom file extension
-- [ ] `trust fmt`
-- [ ] `trust test`
-- [ ] Profiling guide or built-in profiler support
+- [x] Report several errors at once instead of stopping at the first
+- [x] Warnings: unused variables, unreachable code, missing frees
+- [x] Debug info, so `lldb` shows trust source lines and variables
+- [x] Stack traces on panic
+- [x] Language server: errors, completion, hover, go to definition, rename
+- [x] VS Code extension and the file extension `.tr`
+- [x] `trust fmt`
+- [x] `trust test`
+- [x] Profiling guide and `--profile`
 
 ### 7. Platforms and C interop (done)
 
@@ -211,14 +208,15 @@ All of these must be true before 1.0:
 - `text[0]` and `.length` count UTF-8 bytes, so indexing can split a character outside ASCII
 - `free` releases an array or object but not the values stored in it. Classes can do that in `dispose`
 - A base constructor that calls an overridden method sees the derived fields before they are set
-- Editors do not know `defer`, and report errors on it
-- Generic code is checked only for the types it is used with
+- Generic code is checked only for the types it is used with, also in the editor
 - `instanceof` does not work on a value typed as an interface
 - Generators inside functions cannot use outer variables, and a generator has no `throw()`
 - Tuples cannot have optional or rest elements
 - Arrays cannot be passed as `Iterable<T>`
 - An error freed through an interface type leaks its message
-- Editors treat sized types as plain `number`, so only the compiler reports missing conversions
+- The debugger shows values but cannot run trust expressions, and was not tried on Windows
+- The warning for missing frees only sees values that never leave their function
+- Panic traces stop at the last `await`
 - Plain `number` is always a 64-bit float. Use `number32` in hot loops
 - `JSON.stringify` does not call `toJSON` on your own classes, and has no replacer
 - Regular expressions have no `\p{...}`, and some patterns can take extremely long on certain text

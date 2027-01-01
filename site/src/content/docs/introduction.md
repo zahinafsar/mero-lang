@@ -3,7 +3,7 @@ title: Introduction
 description: What trust is, who it is for, and what to expect from it today.
 ---
 
-trust is a small programming language that compiles to machine code. `trust build main.ts` turns a source file into a native program. The program runs by itself: there is no virtual machine and no garbage collector.
+trust is a small programming language that compiles to machine code. `trust build main.tr` turns a source file into a native program. The program runs by itself: there is no virtual machine and no garbage collector.
 
 ```ts
 function average(a: number, b: number) {

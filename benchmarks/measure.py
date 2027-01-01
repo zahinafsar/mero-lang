@@ -68,7 +68,7 @@ def main():
     suffix = ""
     if sys.platform == "win32" or (arguments.target or "").startswith("windows"):
         suffix = ".exe"
-    names = arguments.names or sorted(path.stem for path in ROOT.glob("*.ts"))
+    names = arguments.names or sorted(path.stem for path in ROOT.glob("*.tr"))
     programs = {}
     with tempfile.TemporaryDirectory(prefix="trust-benchmark-") as temporary:
         directory = pathlib.Path(temporary)
@@ -76,7 +76,7 @@ def main():
             results = {}
             outputs = {}
             program = directory / f"{name}-trust{suffix}"
-            command = [arguments.trust.resolve(), "build", ROOT / f"{name}.ts", "-o", program, "--release"]
+            command = [arguments.trust.resolve(), "build", ROOT / f"{name}.tr", "-o", program, "--release"]
             if arguments.target:
                 command += ["--target", arguments.target]
             results["trust"], outputs["trust"] = measure_native(
@@ -90,7 +90,9 @@ def main():
                     command, program, directory, arguments.runs, True, arguments.strip
                 )
             if arguments.node and name in NODE_PROGRAMS:
-                elapsed, outputs["node"] = median_of([arguments.node, ROOT / f"{name}.ts"], directory, 3)
+                copy = directory / f"{name}.ts"
+                shutil.copyfile(ROOT / f"{name}.tr", copy)
+                elapsed, outputs["node"] = median_of([arguments.node, copy], directory, 3)
                 results["node"] = {"run": elapsed}
             if len(set(outputs.values())) != 1:
                 raise SystemExit(f"{name} does not print the same in every language")

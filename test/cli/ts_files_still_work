@@ -1,0 +1,16 @@
+#write main.ts {
+import { add } from "./math";
+console.log(add(1, 2));
+#}
+#write math.ts {
+export function add(a: number, b: number): number {
+  return a + b;
+}
+#}
+#trust run main.ts
+#check exit 0
+#check stdout {
+3
+#}
+#check stderr {
+#}

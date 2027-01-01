@@ -7,7 +7,8 @@ console.log(divide(6, 0));
 #}
 #check debug panic {
 panic: division by zero
-  at test.ts:2:12
+  at test.ts:2:12 in divide
+  at test.ts:5:13
 #}
 #check debug stdout {
 2

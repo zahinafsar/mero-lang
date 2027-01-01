@@ -49,6 +49,7 @@ compiler_objects=()
 for file in "$root"/src/*.cpp "$root"/wasm/{builder,backend,compiler}.cpp "$root/runtime/pattern.cpp"; do
   case "$file" in
     "$root"/src/main.cpp | "$root"/src/linker.cpp | "$root"/src/process.cpp) continue ;;
+    "$root"/src/debug.cpp | "$root"/src/format.cpp | "$root"/src/server.cpp) continue ;;
   esac
   object="$output/$(basename "$(dirname "$file")")-$(basename "$file" .cpp).o"
   em++ -std=c++20 -Oz -Wall -Wextra -fwasm-exceptions -fno-rtti -Wno-trigraphs -I"$output" -c "$file" -o "$object" &

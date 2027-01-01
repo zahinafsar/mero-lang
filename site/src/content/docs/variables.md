@@ -77,7 +77,7 @@ let total = 1;
 ```
 
 ```text
-main.ts:4:1: error: this call can use 'total' before it is declared
+main.tr:4:1: error: this call can use 'total' before it is declared
   read();
   ^
 ```

@@ -50,7 +50,8 @@ bool mentions(const std::string &text, const std::string &name) {
 
 class Loader {
 public:
-  Loader(std::vector<SourceFile> &sources, bool isWeb) : sources(sources), isWeb(isWeb) {}
+  Loader(std::vector<SourceFile> &sources, bool isWeb, const Overlay &overlay)
+      : sources(sources), isWeb(isWeb), overlay(overlay) {}
 
   Program run(const fs::path &input) {
     visit(input, true);
@@ -59,6 +60,9 @@ public:
       if (!files.contains(keyOf(path))) {
         visit(path, false);
       }
+    }
+    if (!program.errors.empty()) {
+      return std::move(program);
     }
     loadGlobals();
     program.prelude = sources.size();
@@ -78,6 +82,7 @@ private:
   Program program;
   std::vector<SourceFile> &sources;
   bool isWeb;
+  const Overlay &overlay;
   std::map<fs::path, size_t> files;
   std::vector<fs::path> typeOnly;
 
@@ -100,7 +105,7 @@ private:
     if (isLibrary(path) || isForeign(path)) {
       return path;
     }
-    return fs::canonical(path);
+    return fs::weakly_canonical(path);
   }
 
   bool usesGlobal(const LibraryGlobal &global) const {
@@ -108,7 +113,8 @@ private:
       const Module &module = *program.modules[file];
       bool needsPattern = (module.hasPattern || mentions(sources[file].text, "replaceAll")) &&
                           std::string(global.file) == "regexp";
-      if (!module.isLibrary && (needsPattern || mentions(sources[file].text, global.name))) {
+      bool isChecked = !module.isLibrary || sources[file].path == "<trust:test>";
+      if (isChecked && (needsPattern || mentions(sources[file].text, global.name))) {
         return true;
       }
     }
@@ -135,10 +141,17 @@ private:
                           [this](size_t file) { return program.modules[file]->isLibrary; });
   }
 
-  static SourceFile read(const fs::path &path) {
+  SourceFile read(const fs::path &path) {
     if (isLibrary(path)) {
       std::string name = path.generic_string();
       return {name, findLibrary(name.substr(7, name.size() - 8))->text};
+    }
+    if (!overlay.empty()) {
+      std::error_code ignored;
+      auto entry = overlay.find(fs::weakly_canonical(path, ignored));
+      if (entry != overlay.end()) {
+        return {path.generic_string(), entry->second};
+      }
     }
     std::ifstream stream(path, std::ios::binary);
     if (!stream) {
@@ -160,22 +173,33 @@ private:
     }
     files[keyOf(path)] = file;
     program.modules.push_back(nullptr);
-    if (isForeign(path)) {
-      program.modules[file] =
-          std::make_unique<Module>(parseForeign(sources[file].text, file, foreignSources.at(path).name));
-    } else {
-      program.modules[file] = std::make_unique<Module>(parse(sources[file].text, file));
+    try {
+      if (isForeign(path)) {
+        program.modules[file] =
+            std::make_unique<Module>(parseForeign(sources[file].text, file, foreignSources.at(path).name));
+      } else {
+        program.modules[file] = std::make_unique<Module>(parse(sources[file].text, file));
+      }
+    } catch (const CompileError &error) {
+      program.errors.push_back(error);
+      program.modules[file] = std::make_unique<Module>();
     }
     program.usesThreads = program.usesThreads || path == "<trust:thread>";
     program.usesSecurity = program.usesSecurity || path == "<trust:tls>" || path == "<trust:crypto>";
     Module &module = *program.modules[file];
     module.isEvaluated = isEvaluated || isLibrary(path);
     module.isLibrary = isLibrary(path);
+    module.isForeign = isForeign(path);
     for (ModuleRequest &request : module.requests) {
-      if (request.specifier.starts_with("c:")) {
-        request.path = resolveForeign(path, module, request);
-      } else {
-        request.path = resolve(path, request);
+      try {
+        if (request.specifier.starts_with("c:")) {
+          request.path = resolveForeign(path, module, request);
+        } else {
+          request.path = resolve(path, request);
+        }
+      } catch (const CompileError &error) {
+        program.errors.push_back(error);
+        continue;
       }
       if (request.isTypeOnly) {
         typeOnly.push_back(request.path);
@@ -220,7 +244,7 @@ private:
     return key;
   }
 
-  static bool declaresForeign(const fs::path &path, const std::string &name) {
+  bool declaresForeign(const fs::path &path, const std::string &name) {
     return parse(read(path).text, 0).foreignModules.contains(name);
   }
 
@@ -251,8 +275,8 @@ private:
     }
     fs::path base = (importer.parent_path() / name).lexically_normal();
     std::vector<fs::path> candidates = {base};
-    if (base.extension() != ".ts") {
-      candidates = {base.string() + ".ts", base / "index.ts"};
+    if (!isSourceFile(base)) {
+      candidates = {base.string() + ".tr", base.string() + ".ts", base / "index.tr", base / "index.ts"};
     }
     for (const fs::path &candidate : candidates) {
       std::error_code ignored;
@@ -266,8 +290,45 @@ private:
 
 }
 
-Program load(const fs::path &input, std::vector<SourceFile> &sources, bool isWeb) {
-  return Loader(sources, isWeb).run(input);
+bool isSourceFile(const fs::path &path) {
+  return path.extension() == ".tr" || path.extension() == ".ts";
+}
+
+static void addSources(const fs::path &folder, std::set<fs::path> &found) {
+  for (const fs::directory_entry &entry : fs::directory_iterator(folder)) {
+    const std::string name = entry.path().filename().generic_string();
+    if (name.starts_with(".") || name == "node_modules") {
+      continue;
+    }
+    if (entry.is_directory() && !entry.is_symlink()) {
+      addSources(entry.path(), found);
+    } else if (entry.is_regular_file() && isSourceFile(entry.path()) && !name.ends_with(".d.ts")) {
+      found.insert(entry.path().lexically_normal());
+    }
+  }
+}
+
+std::vector<fs::path> findSources(const std::vector<std::string> &paths) {
+  std::set<fs::path> found;
+  if (paths.empty()) {
+    addSources(".", found);
+  }
+  for (const std::string &path : paths) {
+    if (fs::is_directory(path)) {
+      addSources(path, found);
+    } else if (!fs::exists(path)) {
+      throw std::runtime_error("cannot find " + path);
+    } else if (!isSourceFile(path)) {
+      throw std::runtime_error(path + " is not a .tr file");
+    } else {
+      found.insert(path);
+    }
+  }
+  return {found.begin(), found.end()};
+}
+
+Program load(const fs::path &input, std::vector<SourceFile> &sources, bool isWeb, const Overlay &overlay) {
+  return Loader(sources, isWeb, overlay).run(input);
 }
 
 }

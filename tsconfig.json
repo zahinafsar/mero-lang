@@ -5,5 +5,5 @@
     "noEmit": true,
     "moduleDetection": "force"
   },
-  "include": ["lib", "examples"]
+  "include": ["lib"]
 }

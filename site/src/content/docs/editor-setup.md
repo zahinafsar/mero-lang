@@ -1,34 +1,39 @@
 ---
 title: Editor setup
-description: Get completion and highlighting for trust files.
+description: Errors, completion and debugging for trust in your editor.
 ---
 
-trust has no editor extension of its own yet. Its files end in `.ts`, so your editor's TypeScript support can highlight and complete them. The sized number types and the library need a small declaration file.
+## VS Code and Cursor
 
-If you used the install script, copy it into your project:
+Download `trust-lang.vsix` from the [releases page](https://github.com/zahinafsar/trust-lang/releases) and install it:
 
 ```sh
-cp ~/.trust/lib/trust.d.ts .
+code --install-extension trust-lang.vsix
 ```
 
-If you built from source, it is `lib/trust.d.ts` in the repository.
+For Cursor, use `cursor` instead of `code`.
 
-Then add a `tsconfig.json` next to it:
+It works on `.tr` files and brings:
 
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "strict": true,
-    "noEmit": true,
-    "moduleDetection": "force"
-  },
-  "include": ["."]
-}
+- Highlighting
+- Errors and warnings while you type
+- Completion, and types when you point at a name
+- Go to definition, find references and rename
+- Formatting with [`trust fmt`](../command-line/#format)
+- Buttons to run and [debug](../debugging/) the open file
+
+The extension uses the `trust` on your `PATH`. Set `trust.path` in the settings if yours is somewhere else.
+
+## Other editors
+
+`trust lsp` is a language server. It talks over standard input and output, so any editor with support for the Language Server Protocol can use it. In Neovim 0.11 or later:
+
+```lua
+vim.filetype.add({ extension = { tr = "trust" } })
+vim.lsp.config("trust", { cmd = { "trust", "lsp" }, filetypes = { "trust" } })
+vim.lsp.enable("trust")
 ```
 
-## What the editor cannot see
+## Generic code
 
-The declaration file tells the editor that every sized type is a plain `number`. It will not warn about a missing conversion or a literal that is too large. The trust compiler reports both when you build.
-
-Editors also do not know `defer` and `using` with strings and arrays, so they mark them as errors. The compiler accepts them.
+The compiler checks a generic function for the types it is used with. Until something calls it, the editor shows no errors or completion inside it.

@@ -221,6 +221,17 @@ bool hasAppleTools() {
 #endif
 }
 
+void keepDebugInfo(const fs::path &output) {
+  for (const char *folder : {"/Library/Developer/CommandLineTools/usr/bin", "/var/db/xcode_select_link/usr/bin",
+                             "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"}) {
+    fs::path tool = fs::path(folder) / "dsymutil";
+    if (fs::exists(tool)) {
+      runCommand({tool.string(), fs::absolute(output).string()});
+      return;
+    }
+  }
+}
+
 void linkForMac(const std::string &object, const LinkOptions &options, const Program &program) {
   bool usesObjects = hasOwnRuntime(options.target);
   bool usesApple = hasAppleTools();
@@ -275,6 +286,9 @@ void linkForMac(const std::string &object, const LinkOptions &options, const Pro
   }
   if (runCommand(command) != 0) {
     throw std::runtime_error("linking failed");
+  }
+  if (options.keepsDebugInfo) {
+    keepDebugInfo(options.output);
   }
 }
 

@@ -151,7 +151,7 @@ main() {
   rm -rf "$root/bin/platforms"
   rm -f "$root/bin/runtime.o" "$root/bin/secure.o" "$root/bin/libssl.a" "$root/bin/libcrypto.a"
   mv -f "$temporary/trust/bin/"* "$root/bin/"
-  mv -f "$temporary/trust/lib/trust.d.ts" "$root/lib/trust.d.ts"
+  mv -f "$temporary/trust/lib/"* "$root/lib/"
   mv -f "$temporary/trust/licenses/"* "$root/licenses/"
 
   echo "Installed trust to $root/bin/trust"

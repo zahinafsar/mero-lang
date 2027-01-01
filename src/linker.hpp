@@ -19,6 +19,7 @@ struct LinkOptions {
   std::filesystem::path output;
   OutputKind kind = OutputKind::Program;
   bool isTargetChosen = false;
+  bool keepsDebugInfo = false;
   Target target = hostTarget();
   std::vector<std::string> folders;
   std::vector<std::string> objects;

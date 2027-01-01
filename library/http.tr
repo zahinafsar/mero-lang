@@ -837,4 +837,3 @@ export async function fetch(url: string, options: FetchOptions = noFetchOptions)
     }
   }
 }
-

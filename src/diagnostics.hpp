@@ -23,6 +23,8 @@ public:
 
   Span span;
   bool isPlaced = false;
+  bool isSilent = false;
+  bool isWarning = false;
 };
 
 std::string formatError(const SourceFile &source, const CompileError &error);

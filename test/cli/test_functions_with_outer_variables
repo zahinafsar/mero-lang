@@ -1,0 +1,27 @@
+#write a.test.tr {
+import { expect, test } from "trust:test";
+function fail(text: string): void {
+  throw new Error(text);
+}
+
+test("catches", () => {
+  const text = "broken";
+  const named = () => { fail(text); };
+  defer free(named);
+  expect(() => { fail(text); }).toThrow("broken");
+  expect(named).toThrow("broken");
+  expect(() => { fail(text); }).not.toThrow("other");
+  expect(() => text.length).not.toThrow();
+});
+#}
+#trust test
+#check exit 0
+#check stdout {
+a.test.tr
+  ok    catches
+  1 passed, 0 failed
+
+1 of 1 test files passed
+#}
+#check stderr {
+#}

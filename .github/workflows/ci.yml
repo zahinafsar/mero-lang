@@ -63,17 +63,21 @@ jobs:
         run: make -j"$(getconf _NPROCESSORS_ONLN)"
 
       - name: Run the test suite
-        run: python3 test/run.py
+        run: |
+          python3 test/run.py
+          python3 test/server.py
+          ./build/trust test examples
+          ./build/trust fmt --check examples library benchmarks
 
       - name: Run the example program
         run: |
-          ./build/trust build examples/hello.ts -o hello --release
+          ./build/trust build examples/hello.tr -o hello --release
           ./hello
 
       - name: Build for every platform
         run: |
           for target in macos-arm64 macos-x64 linux-x64 linux-arm64 linux-x64-gnu linux-arm64-gnu windows-x64 wasm; do
-            ./build/trust build examples/hello.ts --release --target "$target" -o "hello-$target"
+            ./build/trust build examples/hello.tr --release --target "$target" -o "hello-$target"
           done
 
       - uses: actions/setup-node@v7
@@ -129,7 +133,7 @@ jobs:
         run: python3 test/run.py behavior/ errors/ safety/
 
       - name: Run the example program
-        run: ./build/trust.exe run examples/hello.ts
+        run: ./build/trust.exe run examples/hello.tr
 
   site:
     name: Build the website

@@ -1,0 +1,4 @@
+/node_modules/
+/dist/
+/trust_lldb.py
+/*.vsix

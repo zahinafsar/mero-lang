@@ -10,7 +10,7 @@ await use();
 #}
 #check debug panic {
 panic: this promise is already being awaited
-  at test.ts:5:3
+  at test.ts:5:3 in use
 #}
 #check release panic {
 panic: this promise is already being awaited

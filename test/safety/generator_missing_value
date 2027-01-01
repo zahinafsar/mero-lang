@@ -15,7 +15,8 @@ other.next();
 #}
 #check debug panic {
 panic: this yield needs a value, so call next with one
-  at test.ts:2:18
+  at test.ts:2:18 in ask
+  at test.ts:10:7
 #}
 #check release stdout {
 4

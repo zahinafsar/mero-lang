@@ -1,5 +1,7 @@
 #pragma once
 
+#include "diagnostics.hpp"
+
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -144,6 +146,7 @@ struct Member {
   FunctionStatement *method = nullptr;
   FunctionStatement *setter = nullptr;
   size_t position = 0;
+  Span span;
 };
 
 struct Shape {
@@ -187,6 +190,7 @@ std::optional<Type> literalBase(Type type);
 std::string typeOfName(Type type);
 Shape *createShape(const std::string &name);
 const std::vector<std::unique_ptr<Shape>> &allShapes();
+void resetTypes();
 void completeShape(Shape &shape);
 std::vector<Member> declaredMembers(const Shape &shape);
 const Member *findMember(const Shape &shape, const std::string &name);

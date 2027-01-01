@@ -84,12 +84,12 @@ There are also `makeDirectory`, `removeDirectory` for an empty folder, `temporar
 ```ts
 import { basename, extname, join } from "trust:path";
 
-using path = join("src", "../lib", "main.ts");
+using path = join("src", "../lib", "main.tr");
 console.log(path, basename(path), extname(path));
 ```
 
 ```text
-lib/main.ts main.ts .ts
+lib/main.tr main.tr .tr
 ```
 
 `trust:path` has `join`, `resolve`, `normalize`, `relative`, `dirname`, `basename`, `extname` and `isAbsolute`. `dirname`, `basename` and `extname` point into the path you pass, so they need no memory.

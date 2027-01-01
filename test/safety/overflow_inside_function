@@ -6,7 +6,8 @@ console.log(add(65530, 10));
 #}
 #check debug panic {
 panic: integer overflow
-  at test.ts:2:12
+  at test.ts:2:12 in add
+  at test.ts:4:13
 #}
 #check release stdout {
 4

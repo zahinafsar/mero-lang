@@ -2,5 +2,5 @@
 import { floor } from "trust:math";
 #}
 #check errors {
-test.ts:1:23: error: there is no library 'trust:math', use one of trust:crypto, trust:fs, trust:http, trust:io, trust:net, trust:path, trust:process, trust:random, trust:thread, trust:time, trust:tls
+test.ts:1:23: error: there is no library 'trust:math', use one of trust:crypto, trust:fs, trust:http, trust:io, trust:net, trust:path, trust:process, trust:random, trust:test, trust:thread, trust:time, trust:tls
 #}

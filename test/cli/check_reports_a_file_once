@@ -1,0 +1,16 @@
+#write a.tr {
+import { value } from "./b";
+console.log(value);
+#}
+#write b.tr {
+export const value: number = "a";
+#}
+#trust check
+#check exit 1
+#check stdout {
+#}
+#check stderr {
+b.tr:1:30: error: type 'string' cannot be used as 'number'
+  export const value: number = "a";
+                               ^
+#}

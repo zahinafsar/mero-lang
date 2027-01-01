@@ -88,6 +88,7 @@ public:
       bool newline = skipTrivia();
       Token token = next();
       token.newlineBefore = newline;
+      token.end = position.offset;
       endsValue = isValueEnd(token);
       afterDot = token.text == "." || token.text == "?.";
       tokens.push_back(token);

@@ -3,7 +3,7 @@ title: Your first program
 description: Write, build and run a small program.
 ---
 
-Create a file called `hello.ts`:
+Create a file called `hello.tr`:
 
 ```ts
 function fibonacci(n: number32): number32 {
@@ -21,7 +21,7 @@ console.log("fibonacci(30) =", fibonacci(30));
 ## Run it
 
 ```sh
-trust run hello.ts
+trust run hello.tr
 ```
 
 ```text
@@ -33,7 +33,7 @@ fibonacci(30) = 832040
 `trust build` writes a program you can keep and run without trust:
 
 ```sh
-trust build hello.ts
+trust build hello.tr
 ./hello
 ```
 
@@ -44,7 +44,7 @@ The program is named after the source file. Use `-o` to choose another name.
 The default is a debug build, which checks every integer operation. Add `--release` for an optimized program:
 
 ```sh
-trust build hello.ts --release
+trust build hello.tr --release
 ```
 
 [Build modes](../build-modes/) explains the difference.
@@ -55,7 +55,16 @@ Change both `number32` types to `number16` and run a debug build. The result doe
 
 ```text
 panic: integer overflow
-  at hello.ts:5:27
+  at hello.tr:5:27 in fibonacci
+  at hello.tr:5:10 in fibonacci
+  at hello.tr:5:10 in fibonacci
+  at hello.tr:5:10 in fibonacci
+  at hello.tr:5:10 in fibonacci
+  at hello.tr:5:10 in fibonacci
+  at hello.tr:5:10 in fibonacci
+  at hello.tr:8:32
 ```
+
+The first line is where it happened. The others are the calls that led there.
 
 [Number types](../number-types/) lists what each type can hold.

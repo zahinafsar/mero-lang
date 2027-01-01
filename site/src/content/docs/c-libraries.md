@@ -154,7 +154,7 @@ An error that leaves a callback ends the program. C must call it on the thread t
 A library in an unusual folder needs `--library-path <folder>`. `--link <file>` adds an object file or a library by its path:
 
 ```sh
-trust build main.ts --library-path ./libs --link extra.o
+trust build main.tr --library-path ./libs --link extra.o
 ```
 
 On macOS, C libraries need Apple's command line tools. For Linux, see [static and glibc programs](../platforms/#linux).
@@ -180,7 +180,7 @@ export function release(text: CString): void {
 ```
 
 ```sh
-trust build shapes.ts --library static
+trust build shapes.tr --library static
 cc main.c libshapes.a -lc++ -lm -o main
 ```
 

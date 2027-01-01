@@ -6,7 +6,7 @@ import createCompiler from "../build/wasm/compiler.mjs";
 const modes = { "--release": 1, "--release-fast": 2 };
 const [command, input, ...options] = process.argv.slice(2);
 if (command !== "build" || input === undefined) {
-  console.error("Usage: wasm/trust.mjs build <file.ts> -o <path> [--release | --release-fast]");
+  console.error("Usage: wasm/trust.mjs build <file.tr> -o <path> [--release | --release-fast]");
   process.exit(1);
 }
 let mode = 0;
@@ -34,7 +34,7 @@ const compiler = await createCompiler({
 compiler.FS.mkdir("/work");
 compiler.FS.chdir("/work");
 for (const entry of readdirSync(".", { recursive: true, withFileTypes: true })) {
-  if (entry.isFile() && entry.name.endsWith(".ts")) {
+  if (entry.isFile() && /\.(tr|ts)$/.test(entry.name)) {
     const path = join(entry.parentPath, entry.name);
     compiler.FS.mkdirTree(join("/work", dirname(path)));
     compiler.FS.writeFile(join("/work", path), readFileSync(path));

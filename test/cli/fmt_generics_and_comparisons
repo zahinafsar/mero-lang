@@ -1,0 +1,33 @@
+#write main.tr {
+const ages=new Map<string,Array<number>>()
+const less=1<2
+const both=1<2&&3>(2)
+const shifted=8>>1
+function pick<T>(list:T[],index:number):T{return list[index]}
+const value=less?-1:+2
+const text=`${ value }px`
+for(let i=0;i<3;i++){}
+label:for(;;){break label}
+let maybe:number|null=null
+maybe!
+#}
+#trust fmt
+#check exit 0
+#check stdout {
+main.tr
+#}
+#check stderr {
+#}
+#check file main.tr {
+const ages = new Map<string, Array<number>>()
+const less = 1 < 2
+const both = 1 < 2 && 3 > (2)
+const shifted = 8 >> 1
+function pick<T>(list: T[], index: number): T { return list[index] }
+const value = less ? -1 : +2
+const text = `${value}px`
+for (let i = 0; i < 3; i++) {}
+label: for (;;) { break label }
+let maybe: number | null = null
+maybe!
+#}

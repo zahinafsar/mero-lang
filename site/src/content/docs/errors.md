@@ -8,18 +8,18 @@ description: How to read compile errors and runtime panics.
 A compile error shows the file, line and column, then the line itself with a marker under the problem:
 
 ```text
-cart.ts:3:9: error: type 'number' cannot be used as 'number64' without a conversion, write number64(...)
+cart.tr:3:9: error: type 'number' cannot be used as 'number64' without a conversion, write number64(...)
   total = price;
           ^
 ```
 
-The compiler stops at the first error, so fix it and build again. Nothing is written when a build fails.
+The compiler shows every error it finds, and leaves out those that only follow from another one. Nothing is written when a build fails.
 
 If trust does not support a feature yet, the message ends with "not supported yet".
 
 ## Panics
 
-A panic stops a running program. It prints the reason and position to stderr, and the program exits with code 1. Everything printed before the panic still appears.
+A panic stops a running program. It prints the reason and position to stderr, and the program exits with code 1. Debug builds also show the [calls that led there](../debugging/#panic-traces). Everything printed before the panic still appears.
 
 | Message | Cause | When |
 |---|---|---|

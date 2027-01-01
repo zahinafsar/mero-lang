@@ -23,6 +23,7 @@ struct Token {
   TokenKind kind = TokenKind::End;
   std::string text;
   Span span;
+  size_t end = 0;
   bool newlineBefore = false;
   NumericConstant number;
   std::string flags;

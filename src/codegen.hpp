@@ -17,6 +17,7 @@ enum class BuildMode {
 struct CodegenOptions {
   BuildMode mode = BuildMode::Debug;
   bool tuneForHost = false;
+  bool keepsLines = false;
   Target target;
   std::vector<SourceFile> sources;
   std::string objectPath;
