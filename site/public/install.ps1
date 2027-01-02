@@ -122,10 +122,10 @@ function Install-Mero([string]$Version) {
       if (Test-Path $target) {
         Remove-Item -Recurse -Force $target
       }
-      Move-Item (Join-Path $temporary "mero/$folder") $target
+      Copy-Item -Recurse (Join-Path $temporary "mero/$folder") $target
     }
   } finally {
-    Remove-Item -Recurse -Force $temporary
+    Remove-Item -Recurse -Force $temporary -ErrorAction SilentlyContinue
   }
 
   $bin = Join-Path $root "bin"
