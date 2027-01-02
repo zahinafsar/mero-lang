@@ -83,15 +83,11 @@ function Install-Mero([string]$Version) {
   $releases = "https://github.com/zahinafsar/mero-lang/releases"
 
   if (-not $Version) {
-    foreach ($page in "$releases/latest", "$releases.atom") {
-      $content = (Invoke-WebRequest $page -UseBasicParsing).Content
-      if ($content -is [byte[]]) {
-        $content = [Text.Encoding]::UTF8.GetString($content)
-      }
-      if ($content -match '/releases/tag/([^"&?#]+)"') {
-        $Version = $Matches[1]
-        break
-      }
+    $response = [Net.WebRequest]::Create("$releases/latest").GetResponse()
+    $newest = $response.ResponseUri.AbsoluteUri
+    $response.Dispose()
+    if ($newest -match '/releases/tag/([^/?#]+)$') {
+      $Version = $Matches[1]
     }
     if (-not $Version) {
       throw "there is no release yet"
